@@ -18,11 +18,11 @@ __all__ = ["bands"]
 # subqueries are right for one batch and wrong for the whole archive (AGENTS.md,
 # a per-race constant is never computed per row).
 _ALL_SQL = """
-WITH b AS (SELECT trial_date, trial_no, venue, count(*) AS n, min(finish_time) AS best
-             FROM trials GROUP BY trial_date, trial_no, venue)
+WITH b AS (SELECT trial_date, venue, trial_no, count(*) AS n, min(finish_time) AS best
+             FROM trials GROUP BY trial_date, venue, trial_no)
 SELECT t.*, b.n AS field_size, b.best AS best_time
   FROM trials t
-  JOIN b ON b.trial_date = t.trial_date AND b.trial_no = t.trial_no AND b.venue IS t.venue
+  JOIN b USING (trial_date, venue, trial_no)
  ORDER BY t.horse_name, t.trial_date DESC, t.trial_no DESC
 """
 

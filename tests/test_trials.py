@@ -474,8 +474,8 @@ def test_the_table_is_kept_until_a_trial_or_a_result_lands(db):
     conn = get_conn(db)
     first = trial_cal.calibration(conn=conn)
     assert trial_cal.calibration(conn=conn) is first
-    conn.execute("INSERT INTO trials (trial_date, trial_no, horse_name, place) "
-                 "VALUES ('2026-05-02', 1, 'NEW ONE', 1)")
+    conn.execute("INSERT INTO trials (trial_date, venue, trial_no, horse_name, place) "
+                 "VALUES ('2026-05-02', 'ST', 1, 'NEW ONE', 1)")
     conn.commit()
     assert trial_cal.calibration(conn=conn) is not first
     conn.close()

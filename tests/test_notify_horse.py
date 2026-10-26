@@ -112,7 +112,7 @@ def test_book_a_horse_that_has_only_trialled(db, tg, monkeypatch):
     booked = []
     monkeypatch.setattr(write_book, "promote_to_blackbook",
                         lambda name, **k: booked.append({"name": name, **k}) or {"id": "bb_2"})
-    db.execute("INSERT INTO trials (trial_date, trial_no, horse_name) VALUES ('2026-12-04', 3, 'NEW STAR')")
+    db.execute("INSERT INTO trials (trial_date, venue, trial_no, horse_name) VALUES ('2026-12-04', 'ST', 3, 'NEW STAR')")
     inbound.handle(say("/book new star"), now=NOW)
     assert "its trial 2026-12-04 batch 3" in tg["send"][-1]["text"]
     inbound.handle(say("Drew away like a good one"), now=NOW + dt.timedelta(minutes=1))
@@ -123,7 +123,7 @@ def test_book_a_horse_that_has_only_trialled(db, tg, monkeypatch):
 
 
 def test_note_offers_the_trial_when_it_is_newer(db, tg):
-    db.execute("INSERT INTO trials (trial_date, trial_no, horse_name) VALUES ('2026-12-07', 1, 'JIN SHENG')")
+    db.execute("INSERT INTO trials (trial_date, venue, trial_no, horse_name) VALUES ('2026-12-07', 'ST', 1, 'JIN SHENG')")
     inbound.handle(say("/note jin sheng"), now=NOW)
     data = [b["callback_data"] for row in tg["send"][-1]["buttons"] for b in row]
     assert data == ["n|20261207|1|JIN SHENG", "nr|20261206|4|1"]

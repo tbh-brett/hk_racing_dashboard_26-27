@@ -75,7 +75,7 @@ def _history(conn):
           venue="HV", distance=1650)
     _pace(conn, "2026-09-01", 1, 1, "Leader")
     _pace(conn, "2026-09-28", 1, 1, "On-Pace")
-    conn.execute("INSERT INTO trials (trial_date, trial_no, horse_name) VALUES ('2026-10-08', 1, 'ALPHA')")
+    conn.execute("INSERT INTO trials (trial_date, venue, trial_no, horse_name) VALUES ('2026-10-08', 'ST', 1, 'ALPHA')")
     _race(conn, "2026-10-18", 1, [(1, "ALPHA", 3, 4.0, 2, "B1", "A Rider (-2)", None),
                                   (2, "BRAVO", 1, 2.0, 9, "TT", "B Rider", None),
                                   (3, "OTHER", 2, 8.0, 3, None, "B Rider", None)], cls="5")

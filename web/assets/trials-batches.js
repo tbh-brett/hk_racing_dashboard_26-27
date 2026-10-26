@@ -47,7 +47,7 @@ export function renderHorse() {
                                   { archived: r.archived });
       if (turl) {
         const play = replayLink(turl, '▶ REPLAY', 'batch-replay',
-          `trial replay — ${r.trial_date} batch ${r.trial_no}`);
+          `trial replay — ${r.trial_date} batch ${r.trial_no} at ${r.venue}`);
         head.append(play);
       }
       box.append(head);
@@ -164,7 +164,7 @@ export function renderBatches() {
                                 { archived: b.archived });
     if (turl) {
       const play = replayLink(turl, '▶ REPLAY', 'batch-replay',
-        `trial replay — ${b.trial_date} batch ${b.trial_no}`);
+        `trial replay — ${b.trial_date} batch ${b.trial_no} at ${b.venue}`);
       head.append(play);
     }
     box.append(head);

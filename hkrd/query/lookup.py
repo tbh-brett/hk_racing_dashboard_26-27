@@ -306,11 +306,14 @@ def _search_trials(conn: Connection, filters: dict[str, Any],
                t.section_times, t.running_positions, t.venue, t.surface,
                t.gear, t.comment_text,
                (SELECT count(*) FROM trials f
-                 WHERE f.trial_date = t.trial_date
+                 WHERE f.trial_date = t.trial_date AND f.venue = t.venue
                    AND f.trial_no = t.trial_no) AS field_size
         FROM trials t
         WHERE {' AND '.join(clauses)}
-        ORDER BY t.trial_date DESC, t.trial_no DESC,
+        -- The key's own order, all descending, so SQLite reads it backwards
+        -- and stops at the limit: 1 ms. Leaving venue out sorted every trial
+        -- in the archive first and took 36 ms.
+        ORDER BY t.trial_date DESC, t.venue DESC, t.trial_no DESC,
                  t.place IS NULL, t.place LIMIT ?
     """, [*params, limit]).fetchall()
 

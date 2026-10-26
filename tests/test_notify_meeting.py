@@ -86,11 +86,11 @@ def test_race_morning_is_four_hours_before_race_one(db):
 
 
 def test_a_trial_day_counts_only_with_a_book_horse_in_it(db):
-    db.execute("INSERT INTO trials (trial_date, trial_no, horse_name) VALUES ('2026-12-08', 3, 'NOBODY')")
+    db.execute("INSERT INTO trials (trial_date, venue, trial_no, horse_name) VALUES ('2026-12-08', 'ST', 3, 'NOBODY')")
     assert "trials_book" not in kinds(meeting_calls.due(db, now=at("2026-12-08", "13:00")))
     book(db, "GEORGIAN SIGMA")
-    db.execute("INSERT INTO trials (trial_date, trial_no, horse_name) VALUES"
-               " ('2026-12-08', 4, 'GEORGIAN SIGMA')")
+    db.execute("INSERT INTO trials (trial_date, venue, trial_no, horse_name) VALUES"
+               " ('2026-12-08', 'ST', 4, 'GEORGIAN SIGMA')")
     found = [c for c in meeting_calls.due(db, now=at("2026-12-08", "13:00"))
              if c["kind"] == "trials_book"]
     assert [c["key"] for c in found] == ["trials_book:2026-12-08"]
@@ -167,8 +167,8 @@ def test_a_note_tap_asks_and_the_reply_is_written(db, monkeypatch):
     monkeypatch.setattr(telegram, "answer", lambda *a, **k: None)
     monkeypatch.setattr(write_notes, "save_trial_note",
                         lambda horse, td, no, note, db=None, **k: saved.append((horse, td, no, note)))
-    db.execute("INSERT INTO trials (trial_date, trial_no, horse_name) VALUES"
-               " ('2026-12-04', 3, 'GEORGIAN SIGMA')")
+    db.execute("INSERT INTO trials (trial_date, venue, trial_no, horse_name) VALUES"
+               " ('2026-12-04', 'ST', 3, 'GEORGIAN SIGMA')")
     cq = {"callback_query": {"id": "c", "data": "n|20261204|3|GEORGIAN SIGMA", "from": {"id": 876},
                              "message": {"message_id": 9, "chat": {"id": 876}}}}
     inbound.handle(cq, now=at("2026-12-08", "13:00"))

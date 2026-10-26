@@ -34,7 +34,7 @@ from bs4 import BeautifulSoup
 from hkrd.ingest._client import NotFound, fetch_html, urls
 
 __all__ = ["TrialsError", "parse_trial_day", "parse_batch", "fetch_day",
-           "parse_day_list", "list_days"]
+           "parse_day_list", "list_days", "venue_of"]
 
 
 class TrialsError(ValueError):
@@ -193,9 +193,7 @@ def parse_batch(header_text: str, meta_text: str, table, *,
     return {
         "trial_no": int(batch_no.group(1)) if batch_no else None,
         "course": course,
-        "venue": ("ST" if "SHA TIN" in course.upper()
-                  else "HV" if "HAPPY VALLEY" in course.upper()
-                  else "CH" if "CONGHUA" in course.upper() else None),
+        "venue": venue_of(course),
         "surface": "AWT" if "ALL WEATHER" in course.upper() else "Turf",
         # Published in the batch header. The legacy import dropped it, which is
         # why no trial in the archive has one.
@@ -206,6 +204,18 @@ def parse_batch(header_text: str, meta_text: str, table, *,
                           if sectional else []),
         "runners": runners,
     }
+
+
+def venue_of(course: str | None) -> str | None:
+    """ST, HV or CH from the course name HKJC prints in the batch header.
+
+    The venue is part of a batch's key (`store/schema.sql`), so every writer
+    reads it here. The legacy import had its own rule, "Sha Tin or else Happy
+    Valley", and filed 3,342 Conghua trials under HV.
+    """
+    text = (course or "").upper()
+    return ("ST" if "SHA TIN" in text else "HV" if "HAPPY VALLEY" in text
+            else "CH" if "CONGHUA" in text else None)
 
 
 def _validate(runners: list[dict[str, Any]], source: str) -> None:

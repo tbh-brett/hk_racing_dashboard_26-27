@@ -185,6 +185,14 @@ CREATE TABLE IF NOT EXISTS market_close (
   PRIMARY KEY (race_date, race_no)
 );
 
+-- A BATCH IS (DATE, VENUE, NUMBER). HKJC numbers each venue's batches from 1
+-- and two venues trial on the same morning: on 2026-08-25 Sha Tin batch 1 and
+-- Conghua batch 1 were two different ten-horse trials. Keyed on (date, number)
+-- the table could not say so, and every reader had to remember to add venue
+-- itself; by 31 Dec 2026, 98 batches in the archive were two under one number. Venue
+-- is NOT NULL because it is part of the key -- a NULL would make every row of
+-- its batch distinct from every other and the upsert would never match one.
+-- `store/migrate_trials` rebuilds an older table.
 CREATE TABLE IF NOT EXISTS trials (
   trial_date        TEXT    NOT NULL,
   trial_no          INTEGER NOT NULL,
@@ -195,7 +203,7 @@ CREATE TABLE IF NOT EXISTS trials (
   finish_time       REAL,
   section_times     TEXT,
   running_positions TEXT,
-  venue             TEXT,
+  venue             TEXT    NOT NULL,       -- ST | HV | CH, read off course
   course            TEXT,                   -- the course name as published
   surface           TEXT,
   distance          INTEGER,                -- published in the batch header;
@@ -208,7 +216,7 @@ CREATE TABLE IF NOT EXISTS trials (
   lengths_behind    REAL,
   gear              TEXT,
   comment_text      TEXT,
-  PRIMARY KEY (trial_date, trial_no, horse_name)
+  PRIMARY KEY (trial_date, venue, trial_no, horse_name)
 );
 -- A horse's trials: the Form Guide's lines, the card's "latest trial" in the
 -- model's scoring key. Seven seasons once backfilled, so not a scan per runner.
@@ -502,6 +510,11 @@ CREATE TABLE IF NOT EXISTS run_notes (
 -- They are also different KINDS of observation — "cruised, never asked" is a
 -- statement about intent, which is what a trial is for, and it must not read
 -- as a comment on a race the horse ran.
+--
+-- No venue in the key, unlike `trials`, and none is needed: the note is about
+-- a HORSE, and a horse trials once a morning. Measured 26 Oct 2026: no horse
+-- in 9,890 trial rows trialled twice on one date, and each of the 135 notes
+-- matches exactly one trial row.
 CREATE TABLE IF NOT EXISTS trial_notes (
   horse_name TEXT    NOT NULL,
   trial_date TEXT    NOT NULL,

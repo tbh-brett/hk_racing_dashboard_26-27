@@ -101,7 +101,7 @@ def stamp(when: dt.datetime) -> str:
 
 # ── replies that find their question ─────────────────────────────────────────
 def test_a_reply_to_the_wrong_message_finds_the_open_question(db, tg, writes):
-    db.execute("INSERT INTO trials (trial_date, trial_no, horse_name) VALUES ('2026-12-07', 1, 'JIN SHENG')")
+    db.execute("INSERT INTO trials (trial_date, venue, trial_no, horse_name) VALUES ('2026-12-07', 'ST', 1, 'JIN SHENG')")
     outbox.prompt_put(db, "60", "trial_note", "2026-12-07", 1, None,
                       {"horse_name": "JIN SHENG"}, at=stamp(at("17:36")))
     # Replied to the trials list (message 41), not to the question (60).

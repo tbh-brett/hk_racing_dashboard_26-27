@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from hkrd.ingest.dividends import refile
+from hkrd.ingest.trials import venue_of
 from hkrd.store import upsert
 from hkrd.store.coerce import CoerceError, to_date
 from hkrd.store.connect import db_path, get_conn, init_db, transaction
@@ -142,7 +143,7 @@ def _trial_rows(doc: dict) -> list[dict]:
                 "finish_time": h.get("time"),
                 "section_times": "; ".join(batch.get("sectional_times") or []),
                 "running_positions": " ".join(str(p) for p in positions),
-                "venue": "ST" if "SHA TIN" in course.upper() else "HV",
+                "venue": venue_of(course),
                 "surface": surface, "gear": (h.get("gear") or "").strip() or None,
                 "comment_text": (h.get("comment") or "").strip() or None,
                 # Draw, rider and stable are on EVERY row of the export and

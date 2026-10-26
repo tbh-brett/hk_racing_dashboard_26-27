@@ -14,7 +14,7 @@ import { chip, nextStart, qMark, render } from './trials.js';
 /* ── batches ─────────────────────────────────────────────────────────────── */
 
 export function rowKey(r) {
-  return `${r.trial_date}:${r.trial_no}:${r.horse_name}`;
+  return `${r.trial_date}:${r.venue}:${r.trial_no}:${r.horse_name}`;
 }
 
 /** The horse's recent RACES, under the trial row that prompted the question.

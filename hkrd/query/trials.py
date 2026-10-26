@@ -128,15 +128,16 @@ def _runner(row, field_size: int, best: float | None) -> dict[str, Any]:
 # tracks (Conghua turf against Sha Tin all-weather) and every quality rating
 # was scored against a field twice its real size.
 #
-# Seven days in the archive have two venues, back to 2025-08-29.
+# Nine days in the archive have two venues, back to 2025-08-29. The table's
+# key is (date, venue, number, horse), so each subquery is one index probe.
 _BATCH_SQL = """
     SELECT t.*,
            (SELECT count(*) FROM trials f
-             WHERE f.trial_date = t.trial_date AND f.trial_no = t.trial_no
-               AND f.venue IS t.venue) field_size,
+             WHERE f.trial_date = t.trial_date AND f.venue = t.venue
+               AND f.trial_no = t.trial_no) field_size,
            (SELECT min(f.finish_time) FROM trials f
-             WHERE f.trial_date = t.trial_date AND f.trial_no = t.trial_no
-               AND f.venue IS t.venue) best_time
+             WHERE f.trial_date = t.trial_date AND f.venue = t.venue
+               AND f.trial_no = t.trial_no) best_time
     FROM trials t
 """
 
@@ -210,7 +211,7 @@ def days(*, limit: int = 60, venue: str | None = None,
         where, params = ("WHERE venue = ?", [venue]) if venue else ("", [])
         rows = conn.execute(f"""
             SELECT trial_date,
-                   count(DISTINCT trial_no) batches,
+                   count(DISTINCT venue || trial_no) batches,  -- ST1 and CH1 are two
                    count(*) runners,
                    group_concat(DISTINCT venue) venues
               FROM trials {where}
@@ -567,8 +568,8 @@ def standouts(*, days: int = 21, bands: tuple[str, ...] = ("STANDOUT", "POSITIVE
             # What the REST of the batch did next is the check on the rating:
             # a standout out of a batch whose other five all won next start
             # says more about the batch than about the horse.
-            r["batch_next"] = _batch_next(conn, r["trial_date"], r["trial_no"],
-                                          exclude=r["horse_name"])
+            r["batch_next"] = _batch_next(conn, r["trial_date"], r["venue"],
+                                          r["trial_no"], exclude=r["horse_name"])
         booked = _booked(conn, [r["horse_name"] for r in picked])
         for r in picked:
             r["blackbook"] = booked.get(r["horse_name"])
@@ -582,12 +583,12 @@ def standouts(*, days: int = 21, bands: tuple[str, ...] = ("STANDOUT", "POSITIVE
             conn.close()
 
 
-def _batch_next(conn: Connection, date: str, trial_no: int, *,
+def _batch_next(conn: Connection, date: str, venue: str, trial_no: int, *,
                 exclude: str) -> list[dict[str, Any]]:
     rows = conn.execute(
         "SELECT horse_name, place FROM trials "
-        "WHERE trial_date = ? AND trial_no = ? AND horse_name != ? "
-        "ORDER BY place IS NULL, place", (date, trial_no, exclude)).fetchall()
+        "WHERE trial_date = ? AND venue = ? AND trial_no = ? AND horse_name != ? "
+        "ORDER BY place IS NULL, place", (date, venue, trial_no, exclude)).fetchall()
     nxt = _next_starts(conn, [(r["horse_name"], date) for r in rows])
     return [{"horse_name": r["horse_name"], "place": r["place"],
              "next_start": nxt[(r["horse_name"], date)]} for r in rows]

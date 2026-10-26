@@ -13,7 +13,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import upsert
+from . import migrate_trials, upsert
 
 __all__ = ["get_conn", "transaction", "init_db", "db_path", "db_file", "Connection",
            "StoreError", "CACHE_KIB", "MMAP_BYTES"]
@@ -156,6 +156,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
         _migrate_runner_lane_probs(conn)
         _migrate_dividends_kind(conn)
         _migrate_day_strikes(conn)
+        migrate_trials.rekey(conn, table_sql=_table_sql("trials"), index_sql=_index_sql("trials"))
 
 
 def _migrate_day_strikes(conn: sqlite3.Connection) -> None:
@@ -321,6 +322,12 @@ def _table_sql(table: str) -> str:
     if m is None:
         raise StoreError(f"schema.sql has no CREATE TABLE for {table}")
     return m.group(0)
+
+
+def _index_sql(table: str) -> list[str]:
+    """One table's CREATE INDEX statements, for a rebuild: they go with the old one."""
+    return re.findall(rf"^CREATE INDEX IF NOT EXISTS \w+\s+ON {table}\s*\([^;]*\);",
+                      _SCHEMA.read_text(encoding="utf-8"), re.M)
 
 
 def _migrate_book_tiers(conn: sqlite3.Connection) -> None:

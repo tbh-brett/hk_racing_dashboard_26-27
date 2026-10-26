@@ -223,12 +223,41 @@ def upsert_trials(conn: sqlite3.Connection, rows: Sequence[Row]) -> int:
             "gear": coerce.parse_gear(r.get("gear")),
             "comment_text": r.get("comment_text"),
         })
+    for row in prepared:
+        _check_trial_venue(row)
     cols = ["trial_date", "trial_no", "horse_name", "place", "finish_time",
             "section_times", "running_positions", "venue", "course", "surface",
             "distance", "going", "jockey", "trainer", "draw",
             "lengths_behind", "gear", "comment_text"]
     return _upsert(conn, "trials", cols,
-                   ["trial_date", "trial_no", "horse_name"], prepared)
+                   ["trial_date", "venue", "trial_no", "horse_name"], prepared)
+
+
+# Trials run at three tracks where races run at two: Conghua has no meetings.
+TRIAL_VENUES = frozenset({"ST", "HV", "CH"})
+_TRIAL_COURSES = (("SHA TIN", "ST"), ("HAPPY VALLEY", "HV"), ("CONGHUA", "CH"))
+
+
+def _check_trial_venue(row: dict) -> None:
+    """A trial's venue is part of its batch's key (schema.sql), so a wrong one
+    is a different batch, not just a wrong label.
+
+    The legacy import wrote 'HV' for every trial not at Sha Tin, so 3,342
+    Conghua trials were filed under Happy Valley. A scrape of the same day,
+    which writes 'CH', would then have added every runner a second time
+    instead of updating it. So a venue that the course contradicts is refused.
+    """
+    venue, course = row.get("venue"), (row.get("course") or "").upper()
+    if venue not in TRIAL_VENUES:
+        raise coerce.CoerceError(
+            f"trial venue must be one of {sorted(TRIAL_VENUES)}, got {venue!r} "
+            f"({row.get('trial_date')} T{row.get('trial_no')} "
+            f"{row.get('horse_name')})")
+    named = next((v for word, v in _TRIAL_COURSES if word in course), None)
+    if named and named != venue:
+        raise coerce.CoerceError(
+            f"trial venue {venue!r} but course {row.get('course')!r} is at "
+            f"{named} ({row.get('trial_date')} T{row.get('trial_no')})")
 
 
 VET_COLS = ("race_date", "race_no", "horse_no", "horse_name", "record_date",
