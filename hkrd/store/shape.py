@@ -17,7 +17,7 @@ import pandas as pd
 
 from .connect import Connection, transaction
 
-__all__ = ["TRIP_COLUMNS", "trip_races", "trip_runners", "trip_comments", "write_trip", "load_runs",
+__all__ = ["TRIP_COLUMNS", "trip_races", "trip_runners", "trip_comments", "write_trip", "trip_unread", "load_runs",
            "TRIP_COVERAGE_MIN", "trip_coverage", "trip_gap", "card_runs", "speed_map", "save_shape_models", "latest_shape_version", "shape_models",
            "write_shape_scores", "shape_keys"]
 
@@ -76,6 +76,26 @@ def write_trip(conn: Connection, runs: Sequence[tuple], races: Iterable[tuple], 
                          f"VALUES ({', '.join('?' for _ in cols)})", runs)
         conn.executemany("INSERT INTO race_trip (race_date, race_no, events_json, derive_version) "
                          "VALUES (?,?,?,?)", list(races))
+
+
+def trip_unread(conn: Connection) -> list[tuple[str, str | None]]:
+    """(race_date, Comments on Running) for every run whose trip was read WITHOUT a comment --
+    `has_comment` 0, or no trip row at all -- though a comment row is stored for it now.
+
+    HKJC writes the comments up five to eight days after a meeting, so a meeting's trips are first
+    read from its placeholder, on results night. Most of these rows are still that placeholder,
+    which is no comment; which of them now hold real text is `derive/trip.is_comment`'s question,
+    so the rule that writes `has_comment` is the one that reads it back. The same runs and races
+    `trip_races` and `trip_runners` read, over the whole archive: ~0.2 s on 75,000 comments."""
+    return [(r[0], r[1]) for r in conn.execute("""
+        SELECT c.race_date, c.comment_text FROM runner_comments c
+          JOIN runners u USING (race_date, race_no, horse_no)
+          JOIN races a USING (race_date, race_no)
+          LEFT JOIN runner_trip t USING (race_date, race_no, horse_no)
+         WHERE c.source = 'corunning' AND (u.win_odds > 0 OR u.place > 0)
+           AND a.distance IS NOT NULL AND coalesce(t.has_comment, 0) = 0
+           AND EXISTS (SELECT 1 FROM runners x WHERE x.race_date = c.race_date
+                          AND x.race_no = c.race_no AND x.place IS NOT NULL)""")]
 
 
 # ── the runs every shape model and table is fitted on ─────────────────────────────────────────

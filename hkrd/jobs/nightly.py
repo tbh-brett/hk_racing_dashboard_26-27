@@ -98,6 +98,8 @@ class NightlyReport:
     # error and not a warning -- it is the normal state of a meeting for its
     # first week -- but said, so a quiet night explains itself.
     pending_comments: list[str] = field(default_factory=list)
+    # Trips read again: their comments landed after them (derive_all.reread_trips).
+    trips_read: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
@@ -117,6 +119,7 @@ class NightlyReport:
         if self.derived:
             lines.append("  derived")
             lines += [f"  {line}" for line in self.derived.splitlines()]
+        lines += [f"  trips re-read      {t}" for t in self.trips_read]
         lines.append(f"  cards scored       {len(self.scored_cards):>6}")
         for c in self.scored_cards:
             lines.append(f"    {c}")
@@ -139,9 +142,9 @@ class NightlyReport:
         """What goes in job_runs.detail and, from there, onto the page."""
         if self.errors:
             return f"{len(self.errors)} error(s): {self.errors[0][:160]}"
-        if self.scraped or self.scored_cards or self.screened or self.model:
-            return "; ".join([*self.scraped, *self.scored_cards,
-                              *self.screened, *self.model])
+        done = [*self.scraped, *self.trips_read, *self.scored_cards, *self.screened, *self.model]
+        if done:
+            return "; ".join(done)
         if self.pending_comments:
             return ("waiting on HKJC's comments on running for "
                     + ", ".join(self.pending_comments))
@@ -371,14 +374,22 @@ def run(db: Path | None = None, *, today: dt.date | None = None,
         report.derived = out.render()
         report.errors.extend(out.errors)
     elif derive and commented:
-        # New comments change the tags and nothing else. The tags are what
-        # every page reads -- Form Guide, Results, Race Day, Lookup, the
-        # Blackbook -- so this is what makes the comments visible anywhere.
+        # New comments change the tags, which every page reads -- Form Guide,
+        # Results, Race Day, Lookup, the Blackbook -- and their meetings' trips,
+        # which are read again below.
         out = derive_all.run(db, only=("tags",))
         report.derived = out.render()
         report.errors.extend(out.errors)
 
     if derive:
+        # Trips read on results night, from the placeholder, whose comments are
+        # in now. Asked of the database, not this run: 21 Oct to 4 Nov 2026 sat
+        # unread with their comments stored, because nothing asked.
+        dates, out = derive_all.reread_trips(db)
+        if dates:
+            report.trips_read.append(f"{', '.join(dates)}: trips read from comments on running "
+                                     f"that landed after them, {out.written.get('runner_trip', 0):,} runs")
+        report.errors.extend(out.errors)
         # After the full derive, so a card is ranked against any results that
         # landed earlier in this same run.
         _score_cards(report, cards, db=db)
