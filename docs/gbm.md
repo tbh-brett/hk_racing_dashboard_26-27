@@ -249,3 +249,40 @@ them holds fewer than 100 trial days (a season holds ~150-163); the live model s
 production the order is: deploy, `scrape_trials --backfill 2019-05-01` (two to three hours),
 then the fit -- the next nightly after a meeting settles, or `fit_gbm` by hand. Its record is
 rebuilt because the feature version changed.
+
+## The Sha Tin straight's draw: tested, not adopted (19 Nov 2026)
+
+On the 1000 m straight the gates run the other way: the stall unit sits against the stands'
+rail and fills outward, so the TOP gate is on the rail whatever the field (the comments on
+running put it on the stands' side 99-100% of the time, in fields of 13-14 and of 11 or fewer)
+and gate 1 is the one furthest out. The model reads the gate as at a turning track: on the same
+horse, gate 1 is x1.22 against gate 6 and gate 12 x0.83 (Sha Tin 1200: x1.29, x0.80). Over the
+five test seasons gates 1-3 won 34 where it expected 56.5, overrated in every season, and the
+horse on the rail won 21 where it expected 12. That is the race-level note Race Day prints on every
+straight race (`query/gbm._draw_note`).
+
+Three fixes, fixed before any result, walk-forward against gbm-1.1 on the same frame (Fly's
+copy of 19 Nov; the recipe itself reproduced at R2 0.1326 against the record's 0.1330), at
+seeds 7 and 8:
+
+| Tried | Straight, 196 races | Other races, 3,952 | Straight 2026-27, 11 races |
+|---|---|---|---|
+| A: generic draw inputs blank on the straight; gate counted from the stands' rail as its own input | +0.017 ± 0.015 a race (t 1.16), 4 of 5 seasons | +0.002 ± 0.0015 | -0.035 ± 0.074 |
+| B: the gate mirrored on the straight, so "inside" is the rail side, plus a straight flag | +0.015 ± 0.018 (t 0.83), 2 of 5 | -0.001 ± 0.0015 | -0.026 ± 0.080 |
+| C: A's straight-only inputs added, generic inputs untouched | -0.004 ± 0.011, 1 of 5 | +0.0025 ± 0.0014 | +0.003 ± 0.072 |
+
+The bar, set beforehand, was the gate's: better on the straight with t > 1.28 and no worse
+elsewhere. None passed. Two seeds of the unchanged recipe differ by 0.004 a race on the other
+races, so their small gains are seed noise. A moves the straight's calibration the right way
+(gates 1-3 expected 56.5 -> 46.9, gates 11-14 34.2 -> 40.1 against 40 won) but what it learns
+there is mostly the absence of the turning-track curve: the new inputs take 0.2% of the split
+gain, because the straight is 5% of races and a leaf needs 200 runners. And the straight is
+moving: A's gain by season is +0.026, +0.018, +0.053, -0.022, +0.012 and -0.035 so far in
+2026-27; the rail horse won 21 v 10 expected from 2021-22 to 2024-25 and 1 v 3.2 since; in 2026-27 gates 1-3
+placed 11 times where the price expected 6.7, the widest low-high gap of any 11-race stretch
+since 2019. A fix measured on the stands' rail years would be shipped into a season that runs
+the other way.
+
+Re-test after 2026-27 (about 40 more straight races) with it as a sixth test season: the
+same three, the same rule. §14.6's course draw bias from earlier meetings (one linear slope per
+course) is the fourth thing tried; it fixed the calibration and not the score either.
