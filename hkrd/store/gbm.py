@@ -252,13 +252,17 @@ def scored_keys(conn: Connection, date: str) -> set[str]:
 
 
 _SCORE_COLS = ("race_date", "race_no", "horse_no", "stage", "p_win", "p_place", "contrib_json",
-               "facts_json", "model_version", "derive_version", "inputs_key", "scored_at")
+               "facts_json", "model_version", "derive_version", "inputs_key", "scored_at",
+               "horse_name")
 
 
 def write_scores(conn: Connection, rows: list[dict[str, Any]]) -> dict[str, int]:
     """One meeting's scores for its unrun races. 'latest' is the whole answer
     for each race it names: a runner scratched since the last score leaves it.
-    'card' is written once: a race already on the record keeps its first read."""
+    'card' is written once per horse: a race already on the record keeps its
+    first read, unless a standby has taken the number since -- HKJC gives it
+    the number of the horse it replaces, and the first read of a horse that is
+    no longer in the race is no one's first read."""
     out = {"latest": 0, "card": 0}
     if not rows:
         return out
@@ -267,13 +271,17 @@ def write_scores(conn: Connection, rows: list[dict[str, Any]]) -> dict[str, int]
     conn.execute(f"DELETE FROM runner_gbm WHERE race_date = ? AND stage = 'latest' "
                  f"AND race_no IN ({', '.join('?' * len(races))})", (date, *races))
     sql = (f"INSERT INTO runner_gbm ({', '.join(_SCORE_COLS)}) "
-           f"VALUES ({', '.join('?' * len(_SCORE_COLS))}) ON CONFLICT DO NOTHING")
+           f"VALUES ({', '.join('?' * len(_SCORE_COLS))}) "
+           f"ON CONFLICT (race_date, race_no, horse_no, stage) DO UPDATE SET "
+           + ", ".join(f"{c} = excluded.{c}" for c in _SCORE_COLS[4:])
+           + " WHERE runner_gbm.horse_name IS NOT excluded.horse_name")
     for stage in ("latest", "card"):
         before = conn.total_changes
         conn.executemany(sql, [(
             date, int(r["race_no"]), int(r["horse_no"]), stage, float(r["p_win"]),
             float(r["p_place"]), json.dumps(r["contrib"]), json.dumps(r["facts"]),
-            r["model_version"], r["derive_version"], r["inputs_key"], r["scored_at"])
+            r["model_version"], r["derive_version"], r["inputs_key"], r["scored_at"],
+            r["horse_name"])
             for r in rows])
         out[stage] = conn.total_changes - before
     return out
@@ -281,13 +289,18 @@ def write_scores(conn: Connection, rows: list[dict[str, Any]]) -> dict[str, int]
 
 def shown(conn: Connection, dates: list[str], *, stage: str = "latest") -> pd.DataFrame:
     """What the page showed for these meetings: the 'latest' score at the off,
-    or with `stage='card'` the first read, when the card landed."""
+    or with `stage='card'` the first read, when the card landed. Only a score
+    made for the horse that holds the number now: one made for the horse a
+    standby replaced was never this runner's (a benchmark with a hole in it is
+    no benchmark, `model/gbm_record.align_shown`)."""
     cols = ["race_date", "race_no", "horse_no", "p_win", "model_version"]
     if not dates:
         return pd.DataFrame(columns=cols)
     return pd.read_sql(
-        f"SELECT {', '.join(cols)} FROM runner_gbm WHERE stage = ? "
-        f"AND race_date IN ({', '.join('?' * len(dates))})", conn, params=[stage, *dates])
+        f"SELECT {', '.join('g.' + c for c in cols)} FROM runner_gbm g "
+        f"JOIN runners u ON u.race_date = g.race_date AND u.race_no = g.race_no "
+        f"AND u.horse_no = g.horse_no AND u.horse_name = g.horse_name WHERE g.stage = ? "
+        f"AND g.race_date IN ({', '.join('?' * len(dates))})", conn, params=[stage, *dates])
 
 
 def scored_dates(conn: Connection) -> list[str]:

@@ -114,7 +114,7 @@ def _score(conn: Connection, date: str, report: ScoreReport) -> None:
         weight = "declared" if declared[k] else "last run" if had_weight[i] else "median"
         rows.append({
             "race_date": date, "race_no": r["race_no"], "horse_no": r["horse_no"],
-            "p_win": p[i], "p_place": place[i], "contrib": contrib.iloc[i].to_dict(),
+            "horse_name": r["horse_name"], "p_win": p[i], "p_place": place[i], "contrib": contrib.iloc[i].to_dict(),
             "facts": {**{c: _plain(r[c]) for c in _FACTS}, "body_weight": weight,
                       "going": "declared" if going[r["race_no"]] else "assumed"},
             "model_version": live["version"], "derive_version": features.DERIVE_VERSION,

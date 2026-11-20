@@ -4,8 +4,10 @@ Race Day, the Briefing's Screen and Model Analysis all read here. Every chance
 was computed when the card was scored (`jobs/score_gbm`); this module never
 loads the model (gbm-SPEC §6), and adds only three things at read time:
 
-- a race whose field has changed since its score is renormalised over the
-  runners still in it -- a scratched horse must not hold probability (§3);
+- a race a horse has left since its score is renormalised over the runners
+  still in it -- a scratched horse must not hold probability (§3); a race a
+  standby has joined, on the number of the horse it replaced, shows nothing
+  until it is scored again (`changed`);
 - the flags (`model/gbm_flags`), at most two a runner, each with its measured
   record from the live model's walk-forward, never a typed number (§14.4);
 - what was assumed: a body weight carried from the last run, the going.
@@ -35,24 +37,49 @@ from hkrd.model.gbm_unseen import UNSEEN
 from hkrd.query import pools
 from hkrd.store.connect import Connection, db_file, get_conn
 
-__all__ = ["live", "scores", "race", "race_notes", "record", "version_fit", "unseen_records",
-           "groups_of", "GROUPS", "MAX_FLAGS"]
+__all__ = ["live", "scores", "changed", "race", "race_notes", "record", "version_fit",
+           "unseen_records", "groups_of", "GROUPS", "MAX_FLAGS"]
 
 MAX_FLAGS = 2
 _FACTS = ["prep_run", "n_prior", "l1_place", "vs", "l1_vs", "l2_vs", "l3_vs", "hab_early",
           "n_leaders", "body_weight", "going"]
 
+# Every runner on the card beside its scores, so a race can be checked whole:
+# HKJC gives a standby the number of the horse it replaces, and a score read
+# by number alone is the old horse's under the new one's name.
 _SCORES = """
-SELECT g.race_no, g.horse_no, u.horse_name, g.p_win, g.p_place, g.contrib_json,
-       g.facts_json, g.model_version, g.scored_at, c.p_win AS p_card,
+SELECT u.race_no, u.horse_no, u.horse_name, g.horse_name AS scored_name, g.p_win, g.p_place,
+       g.contrib_json, g.facts_json, g.model_version, g.scored_at, c.p_win AS p_card,
        coalesce(u.place_code, '') LIKE 'W%' AS scratched
-  FROM runner_gbm g
-  JOIN runners u USING (race_date, race_no, horse_no)
-  LEFT JOIN runner_gbm c ON c.race_date = g.race_date AND c.race_no = g.race_no
-       AND c.horse_no = g.horse_no AND c.stage = 'card'
- WHERE g.race_date = ? AND g.stage = 'latest' {race}
- ORDER BY g.race_no, g.horse_no
+  FROM runners u
+  LEFT JOIN runner_gbm g ON g.race_date = u.race_date AND g.race_no = u.race_no
+       AND g.horse_no = u.horse_no AND g.stage = 'latest'
+  LEFT JOIN runner_gbm c ON c.race_date = u.race_date AND c.race_no = u.race_no
+       AND c.horse_no = u.horse_no AND c.stage = 'card' AND c.horse_name = u.horse_name
+ WHERE u.race_date = ? {race}
+ ORDER BY u.race_no, u.horse_no
 """
+
+
+def _fields(date: str, race_no: int | None, conn: Connection) -> dict[int, list[dict]]:
+    """Each race the model has scored: every runner on the card, scored or not."""
+    by_race: dict[int, list[dict[str, Any]]] = {}
+    for r in conn.execute(_SCORES.format(race="AND u.race_no = ?" if race_no else ""),
+                          (date, race_no) if race_no else (date,)):
+        by_race.setdefault(r["race_no"], []).append(dict(r))
+    return {n: f for n, f in by_race.items() if any(r["p_win"] is not None for r in f)}
+
+
+def _changed(field: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The runners still in a race that its scores were not made for: a
+    standby on the number of the horse it replaced, or one with no score."""
+    return [r for r in field if not r["scratched"] and r["scored_name"] != r["horse_name"]]
+
+
+def changed(date: str, race_no: int, *, conn: Connection) -> list[dict[str, Any]]:
+    """Why a race the model has scored shows no chances: its new runners."""
+    field = _fields(date, race_no, conn).get(race_no, [])
+    return [{"horse_no": r["horse_no"], "horse_name": r["horse_name"]} for r in _changed(field)]
 
 
 # One entry: the promoted model of the database last asked about. Read-only
@@ -129,15 +156,17 @@ def scores(date: str, race_no: int | None = None, *,
            conn: Connection) -> dict[tuple[int, int], dict[str, Any]]:
     """Each runner still in its race: the model's win and place chance (as
     percentages), the first read when the card landed, the model's groups as
-    "x vs this field", its flags and what was assumed. Empty when unscored."""
-    rows = [dict(r) for r in conn.execute(
-        _SCORES.format(race="AND g.race_no = ?" if race_no else ""),
-        (date, race_no) if race_no else (date,)) if not r["scratched"]]
+    "x vs this field", its flags and what was assumed. Empty when unscored.
+
+    A race whose card has changed since its score -- a standby on the number
+    of the horse it replaced -- is unscored until it is scored again: one
+    runner's chance is the wrong horse's, and every other's was shared out
+    against a field that is not the one running (`changed` names who)."""
+    by_race = {n: [r for r in f if not r["scratched"]]
+               for n, f in _fields(date, race_no, conn).items() if not _changed(f)}
+    rows = [r for f in by_race.values() for r in f]
     if not rows:
         return {}
-    by_race: dict[int, list[dict[str, Any]]] = {}
-    for r in rows:
-        by_race.setdefault(r["race_no"], []).append(r)
     for field in by_race.values():
         total = sum(r["p_win"] for r in field)
         place = [r["p_place"] for r in field]
@@ -188,6 +217,14 @@ def _draw_note(conn: Connection, date: str, race_no: int, model: dict | None) ->
     return f"The model reads the draw here wrongly ({course}, five seasons): {said}."
 
 
+def _changed_note(new: list[dict[str, Any]]) -> str | None:
+    if not new:
+        return None
+    who = ", ".join(f"{r['horse_name']} at {r['horse_no']}" for r in new)
+    return (f"The card changed after the model scored this race ({who}): "
+            f"its chances are shown again once it is re-scored, within ten minutes.")
+
+
 def race_notes(date: str, race_no: int, *, conn: Connection,
                got: dict | None = None) -> dict[str, Any]:
     """What the page says about the race as a whole: which model scored it and
@@ -200,6 +237,7 @@ def race_notes(date: str, race_no: int, *, conn: Connection,
     pooled = wf.get("pooled") or {}
     return {"version": first.get("model_version"), "scored_at": first.get("scored_at"),
             "going_assumed": bool(first.get("going_assumed")),
+            "changed_note": None if got else _changed_note(changed(date, race_no, conn=conn)),
             "draw_note": _draw_note(conn, date, race_no, model),
             "gap_note": _gap_note(wf) if model else None,
             "r2": pooled.get("r2"), "r2_market": pooled.get("r2_base")}
@@ -222,6 +260,7 @@ def race(date: str, race_no: int, *, conn: Connection | None = None) -> dict[str
         notes = race_notes(date, race_no, conn=conn, got=got)
         return {"race_date": date, "race_no": race_no, "model_version": notes["version"],
                 "scored_at": notes["scored_at"], "going_assumed": notes["going_assumed"],
+                "changed_note": notes["changed_note"],
                 "draw_note": notes["draw_note"], "gap_note": notes["gap_note"],
                 "runners": runners}
     finally:

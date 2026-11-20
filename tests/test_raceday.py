@@ -97,11 +97,12 @@ def test_the_gap_is_the_model_less_the_market_in_points_and_nothing_more(db):
             conn.execute(
                 "INSERT INTO runner_gbm (race_date, race_no, horse_no, stage, p_win, p_place, "
                 "contrib_json, facts_json, model_version, derive_version, inputs_key, "
-                "scored_at) VALUES ('2026-07-15', 1, ?, 'latest', ?, ?, '{}', ?, 'gbm-test', "
-                "'feat-1.0', 'k', '2026-07-14')",
+                "scored_at, horse_name) SELECT '2026-07-15', 1, ?, 'latest', ?, ?, '{}', ?, "
+                "'gbm-test', 'feat-1.0', 'k', '2026-07-14', horse_name FROM runners "
+                "WHERE race_date = '2026-07-15' AND race_no = 1 AND horse_no = ?",
                 (no, p, min(1.0, 2 * p), json.dumps({"n_prior": 3, "prep_run": 2,
                                                      "body_weight": "declared",
-                                                     "going": "declared"})))
+                                                     "going": "declared"}), no))
     card = raceday.build_card("2026-07-15", 1, conn=conn)
     conn.close()
     for r in card["runners"]:

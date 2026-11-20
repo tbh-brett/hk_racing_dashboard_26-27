@@ -286,3 +286,32 @@ the other way.
 Re-test after 2026-27 (about 40 more straight races) with it as a sixth test season: the
 same three, the same rule. §14.6's course draw bias from earlier meetings (one linear slope per
 course) is the fourth thing tried; it fixed the calibration and not the score either.
+
+## A standby on a scored number (20 Nov 2026)
+
+HKJC gives a standby the number, and the gate, of the horse it replaces, and a score was keyed
+by number alone. On 20 Nov at 17:11 the Card button stored CURLING SWEET at 22 Nov race 2
+number 8, where S AND S GLORY had been scored on 19 Nov at 12:20; the button re-scrapes but may
+not load LightGBM (§6), so nothing re-scored the race until `project_card` at 18:20, and every
+page read S AND S GLORY's 18.7% under CURLING SWEET's name. The simulation re-ran the race at
+17:22 on the same chance. The first read, written once, would have kept it for good: 8 first
+reads from 1 Oct to 18 Nov were another horse's (WOLF COMING, SPEEDY TRIDENT, HOLMES A COURT,
+TYCOON EXPRESS, PASS LINE, THAT'S GOLD, QUICK MONEY, HAPPY UNITED). What was shown at the off
+was right every time: the race-day re-score had caught it.
+
+Now `runner_gbm.horse_name` says which horse each score was made for, and:
+- a race whose runners are not the horses its scores were made for shows no chances, on Race
+  Day, the Briefing, the Banker Desk and the ticket desk, until it is scored again, and says
+  who is new (`query/gbm.changed`); the simulation waits for it (`store/sim.card`);
+- a first read made for another horse is replaced by the new horse's first score
+  (`store/gbm.write_scores`); a horse's own first read is still written once;
+- the record pairs a result only with a score made for the horse that ran (`store/gbm.shown`);
+- `score_gbm --pending` and `score_shape --pending` run every ten minutes (`ops/crontab`), so a
+  card refreshed by hand is scored within ten minutes; an unchanged card is one query.
+
+The migration names every stored score for the runner at its number, and gives a first read
+three or more starts from its read at the off the replacement's own score at the off: the
+eight above, and three horses withdrawn by the vet that never reach the record. A horse's own
+first read moves by 0 or 1 when the archive is repaired in between (WINDLORD 19 Oct,
+ALMIGHTY LIGHTNING 4 Oct) and stays. Two debutants cannot be told apart this way; CURLING
+SWEET's is set by hand after the deploy.

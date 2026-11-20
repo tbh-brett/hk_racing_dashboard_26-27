@@ -101,7 +101,8 @@ def save_tables(conn: Connection, *, as_of: str, version: str, trained_through: 
 def card(conn: Connection, date: str) -> dict:
     """One meeting's races -- each saying whether it has gone off (pool shut or result stored) --
     and every declared runner (a scratching is not in the field) with v2's 'latest' chances, the
-    shape models' predictions and the Speed Map's style and band; NULL where none is stored."""
+    shape models' predictions and the Speed Map's style and band; NULL where none is stored -- and
+    v2's NULL too where its score was made for the horse a standby replaced on that number."""
     races = [dict(r) for r in conn.execute(
         f"SELECT r.*, NOT ({_UNRUN}) AS gone FROM races r WHERE r.race_date = ? ORDER BY r.race_no", (date,))]
     runners = [dict(r) for r in conn.execute("""
@@ -112,6 +113,7 @@ def card(conn: Connection, date: str) -> dict:
           FROM runners u
           LEFT JOIN runner_gbm g ON g.race_date = u.race_date AND g.race_no = u.race_no
                                 AND g.horse_no = u.horse_no AND g.stage = 'latest'
+                                AND g.horse_name = u.horse_name
           LEFT JOIN runner_shape s USING (race_date, race_no, horse_no)
           LEFT JOIN runner_projection p USING (race_date, race_no, horse_no)
          WHERE u.race_date = ? AND coalesce(u.place_code, '') NOT LIKE 'W%'

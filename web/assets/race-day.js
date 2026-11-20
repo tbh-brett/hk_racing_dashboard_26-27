@@ -1470,7 +1470,7 @@ function renderFoot() {
         ? ` · FIVE SEASONS R² ${m.r2.toFixed(3)} AGAINST THE PRICE'S ${m.r2_market.toFixed(3)}`
         : ''));
   } else {
-    bits.push('THE MODEL HAS NOT SCORED THIS RACE');
+    bits.push((m?.changed_note ?? 'THE MODEL HAS NOT SCORED THIS RACE').toUpperCase());
   }
   if (m?.going_assumed) bits.push('GOING ASSUMED GOOD UNTIL HKJC PUBLISHES IT');
   if (m?.draw_note) bits.push(m.draw_note.toUpperCase());

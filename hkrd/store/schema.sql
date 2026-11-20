@@ -953,6 +953,7 @@ CREATE TABLE IF NOT EXISTS runner_gbm (
   derive_version TEXT    NOT NULL,
   inputs_key     TEXT    NOT NULL,      -- the card's declared facts + model, hashed
   scored_at      TEXT    NOT NULL,
+  horse_name     TEXT,                  -- the horse scored: a standby takes the number it replaces
   PRIMARY KEY (race_date, race_no, horse_no, stage)
 );
 

@@ -173,9 +173,12 @@ def facts_for(conn: Connection, runs: list[dict[str, Any]], *,
         tips[(d, n, h)].add(src)
 
     scored: dict[tuple, dict[int, float]] = defaultdict(dict)
+    # a score made for the horse a standby replaced is not this runner's
     for d, n, h, p in conn.execute(
-            f"SELECT race_date, race_no, horse_no, p_win FROM runner_gbm "
-            f"WHERE stage = 'latest' AND race_date IN ({_marks(len(dates))})", dates):
+            f"SELECT g.race_date, g.race_no, g.horse_no, g.p_win FROM runner_gbm g "
+            f"JOIN runners u ON u.race_date = g.race_date AND u.race_no = g.race_no "
+            f"AND u.horse_no = g.horse_no AND u.horse_name = g.horse_name "
+            f"WHERE g.stage = 'latest' AND g.race_date IN ({_marks(len(dates))})", dates):
         scored[(d, n)][h] = p
 
     tiered = book_tier.tiers_for(

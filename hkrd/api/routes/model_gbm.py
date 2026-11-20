@@ -26,5 +26,6 @@ def race(date: str, race_no: int) -> dict:
     them (shown, never a recommendation), the factor groups and the flags."""
     out = gbm_q.race(date, race_no)
     if not out["runners"]:
-        raise HTTPException(404, f"the model has not scored {date} race {race_no}")
+        raise HTTPException(404, out["changed_note"]
+                            or f"the model has not scored {date} race {race_no}")
     return out

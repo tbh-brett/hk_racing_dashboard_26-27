@@ -67,6 +67,15 @@
 # query and an exit; a race that has gone off is never fetched again.
 */20 10-22 * * *   nice -n 19 python -m hkrd.jobs.raceday_card --db /data/hkrd.db
 
+# Any card change, scored within ten minutes. The Card button re-scrapes inside
+# its request, and a request may never load LightGBM (gbm-SPEC §6), so the
+# model's and the shape models' scores follow from here. On 20 Nov at 17:11 a
+# standby took S AND S GLORY's number in 22 Nov race 2, and the page showed
+# CURLING SWEET at S AND S GLORY's 18.7% until project_card at 18:20. A card
+# that has not changed is one query and an exit (both fingerprint it first).
+1-59/10 * * * *   nice -n 19 python -m hkrd.jobs.score_gbm --pending --db /data/hkrd.db
+3-59/10 * * * *   nice -n 19 python -m hkrd.jobs.score_shape --pending --db /data/hkrd.db
+
 # The race-shape simulation (racesim-SPEC section 5): ONE race per run, every
 # fifteen minutes, never a card in one burst. The note at the top says one
 # vCPU; there are two since 29 Sep, but what matters for anything heavy is Fly's

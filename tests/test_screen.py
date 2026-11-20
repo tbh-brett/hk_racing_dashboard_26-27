@@ -316,9 +316,10 @@ def _scores(conn) -> None:
                  "body_weight": "last run", "going": "declared"}
         conn.execute(
             "INSERT INTO runner_gbm (race_date, race_no, horse_no, stage, p_win, p_place, "
-            "contrib_json, facts_json, model_version, derive_version, inputs_key, scored_at) "
-            "VALUES (?, 1, ?, 'latest', ?, ?, ?, ?, 'gbm-test', 'feat-1.0', 'k', ?)",
-            (TODAY, i + 1, WIN[i], float(place[i]), json.dumps(groups), json.dumps(facts), JULY))
+            "contrib_json, facts_json, model_version, derive_version, inputs_key, scored_at, "
+            "horse_name) VALUES (?, 1, ?, 'latest', ?, ?, ?, ?, 'gbm-test', 'feat-1.0', 'k', ?, ?)",
+            (TODAY, i + 1, WIN[i], float(place[i]), json.dumps(groups), json.dumps(facts), JULY,
+             name))
 
 
 def _one(races, name):

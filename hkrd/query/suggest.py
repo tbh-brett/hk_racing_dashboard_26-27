@@ -228,8 +228,11 @@ def _form_reads(conn: Connection, date: str) -> dict[str, dict]:
         "SELECT race_no, horse_no, p_lead FROM runner_shape WHERE race_date = ? "
         "AND p_lead IS NOT NULL", (date,))}
     p: dict[int, dict[int, float]] = {}
-    for r in conn.execute("SELECT race_no, horse_no, p_win FROM runner_gbm "
-                          "WHERE race_date = ? AND stage = 'latest'", (date,)):
+    # a score made for the horse a standby replaced is not this runner's
+    for r in conn.execute("SELECT g.race_no, g.horse_no, g.p_win FROM runner_gbm g "
+                          "JOIN runners u ON u.race_date = g.race_date AND u.race_no = g.race_no "
+                          "AND u.horse_no = g.horse_no AND u.horse_name = g.horse_name "
+                          "WHERE g.race_date = ? AND g.stage = 'latest'", (date,)):
         p.setdefault(r["race_no"], {})[r["horse_no"]] = r["p_win"]
     rank = {(n, h): i + 1 for n, m in p.items()
             for i, h in enumerate(sorted(m, key=lambda x: (-m[x], x)))}

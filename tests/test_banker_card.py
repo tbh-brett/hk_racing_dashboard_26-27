@@ -123,8 +123,10 @@ def test_the_model_and_the_live_market_are_read_when_given(db):
         _race(db, DAY, 1, _field(["A", "B", "C", "D", "E"]))
         for h, p in ((1, 0.1), (2, 0.4), (3, 0.2), (4, 0.25), (5, 0.05)):
             db.execute("INSERT INTO runner_gbm (race_date, race_no, horse_no, stage, p_win, "
-                       "model_version, derive_version, inputs_key, scored_at) VALUES "
-                       "(?, 1, ?, 'latest', ?, 'm', 'd', 'k', 'now')", (DAY, h, p))
+                       "model_version, derive_version, inputs_key, scored_at, horse_name) "
+                       "SELECT ?, 1, ?, 'latest', ?, 'm', 'd', 'k', 'now', horse_name "
+                       "FROM runners WHERE race_date = ? AND race_no = 1 AND horse_no = ?",
+                       (DAY, h, p, DAY, h))
     runs = [{"race_date": DAY, "race_no": 1, "horse_no": h, "horse_name": n}
             for h, n in ((1, "A"), (3, "C"))]
     f = banker_facts.facts_for(db, runs, market={(DAY, 1, 1): 1, (DAY, 1, 3): 5})

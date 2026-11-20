@@ -247,8 +247,10 @@ def test_each_candidate_carries_its_chance_of_leading_and_the_models_rank(db):
                    (DAY,))
         for h, p in ((3, 0.2), (9, 0.05), (1, 0.4)):
             db.execute("INSERT INTO runner_gbm (race_date, race_no, horse_no, stage, p_win, "
-                       "model_version, derive_version, inputs_key, scored_at) VALUES "
-                       "(?, 1, ?, 'latest', ?, 'm', 'd', 'k', 'now')", (DAY, h, p))
+                       "model_version, derive_version, inputs_key, scored_at, horse_name) "
+                       "SELECT ?, 1, ?, 'latest', ?, 'm', 'd', 'k', 'now', horse_name "
+                       "FROM runners WHERE race_date = ? AND race_no = 1 AND horse_no = ?",
+                       (DAY, h, p, DAY, h))
     race = suggest.meeting(DAY, conn=db)["races"][0]
     b = {c["banker"]["horse_no"]: c["banker"] for c in race["candidates"]}
     assert (b[3]["lead_pct"], b[3]["model_rank"], b[9]["model_rank"]) == (29.0, 2, 3)

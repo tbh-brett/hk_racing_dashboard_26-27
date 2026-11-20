@@ -52,7 +52,8 @@ def _seed(db: Path, races: list[dict]) -> None:
                                               draw=h["draw"], jockey=h["jockey"], trainer=h["trainer"],
                                               actual_weight=h["wt"], rating=h["rating"], gear=h["gear"])
                                          for h in r["runners"]])
-            gbm_store.write_scores(conn, [dict(race_date=DATE, race_no=r["no"], horse_no=h["no"], p_win=h["p_win"],
+            gbm_store.write_scores(conn, [dict(race_date=DATE, race_no=r["no"], horse_no=h["no"],
+                                               horse_name=h["name"], p_win=h["p_win"],
                                                p_place=h["p_place"], contrib={}, facts={}, model_version="gbm-test",
                                                derive_version="t", inputs_key="k", scored_at=now)
                                           for h in r["runners"]])

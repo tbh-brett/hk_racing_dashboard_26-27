@@ -150,6 +150,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
         _migrate_vet_note_key(conn)
         _migrate_et_time_figure(conn)
         _migrate_notify_prompts(conn)
+        _migrate_runner_gbm_name(conn)
 
 
 def _migrate_et_time_figure(conn: sqlite3.Connection) -> None:
@@ -163,6 +164,54 @@ def _migrate_et_time_figure(conn: sqlite3.Connection) -> None:
     cols = _columns(conn, "runner_et")
     if cols and "time_figure" not in cols:
         conn.execute("ALTER TABLE runner_et ADD COLUMN time_figure REAL")
+
+
+# A first read this many starts away from the read at the off was another
+# horse's. Measured on the 1 Oct - 18 Nov first reads: the eight standbys were
+# 3 to 32 starts from the horse they replaced; a horse's own first read moves
+# by 0 or 1, when the archive is repaired in between (WINDLORD, 19 Oct, gained
+# a start; ALMIGHTY LIGHTNING, 4 Oct, a different last placing).
+_OTHER_HORSE_STARTS = 3
+
+
+def _migrate_runner_gbm_name(conn: sqlite3.Connection) -> None:
+    """`runner_gbm.horse_name`: the horse a score was made for.
+
+    A score was keyed by its number alone, and HKJC gives a standby the number
+    of the horse it replaces. Read by number, the page showed the old horse's
+    chance under the new one's name until something re-scored the race (22 Nov
+    2026 race 2: CURLING SWEET at S AND S GLORY's 18.7%), and the first read,
+    written once, kept the old horse's for good.
+
+    Every score is named for the runner now at its number. A first read three
+    or more starts from the latest read was another horse's, and takes the
+    replacement's earliest score that was kept: its latest. Nothing else moves.
+    """
+    cols = _columns(conn, "runner_gbm")
+    if not cols or "horse_name" in cols:
+        return
+    conn.execute("ALTER TABLE runner_gbm ADD COLUMN horse_name TEXT")
+    conn.execute("""
+        UPDATE runner_gbm SET horse_name = (
+          SELECT u.horse_name FROM runners u WHERE u.race_date = runner_gbm.race_date
+             AND u.race_no = runner_gbm.race_no AND u.horse_no = runner_gbm.horse_no)""")
+    other = conn.execute("""
+        SELECT c.race_date, c.race_no, c.horse_no FROM runner_gbm c
+          JOIN runner_gbm l ON l.race_date = c.race_date AND l.race_no = c.race_no
+                           AND l.horse_no = c.horse_no AND l.stage = 'latest'
+         WHERE c.stage = 'card'
+           AND abs(json_extract(c.facts_json, '$.n_prior')
+                   - json_extract(l.facts_json, '$.n_prior')) >= ?""",
+                         (_OTHER_HORSE_STARTS,)).fetchall()
+    cols = ("p_win", "p_place", "contrib_json", "facts_json", "model_version",
+            "derive_version", "inputs_key", "scored_at")
+    for key in other:
+        conn.execute(f"""
+            UPDATE runner_gbm SET ({', '.join(cols)}) = (
+              SELECT {', '.join(cols)} FROM runner_gbm l WHERE l.race_date = ?
+                 AND l.race_no = ? AND l.horse_no = ? AND l.stage = 'latest')
+             WHERE race_date = ? AND race_no = ? AND horse_no = ? AND stage = 'card'""",
+                     (*key, *key))
 
 
 def _migrate_vet_note_key(conn: sqlite3.Connection) -> None:
