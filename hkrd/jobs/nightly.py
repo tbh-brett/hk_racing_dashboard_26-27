@@ -40,10 +40,14 @@ __all__ = ["Plan", "plan_window", "probe", "run"]
 VENUES = ("ST", "HV")
 
 # Far enough back to catch a meeting whose results were late or whose scrape
-# failed on the night, and one day forward because the card for tomorrow is
-# published the day before and Race Day wants it.
+# failed on the night. FOUR days forward, not one: HKJC puts a card up two to
+# three days early (Monday for a Wednesday, Thursday for a Sunday), and one day
+# left the 6 Dec card unfetched from Thursday until Saturday 07:00 -- every
+# card this season was fetched by hand first. A date past tomorrow costs one
+# probe a venue until its card appears, and once stored is not re-read until
+# the day before (`_decide`), so tomorrow's cadence is what it was.
 DEFAULT_BACK = 4
-DEFAULT_AHEAD = 1
+DEFAULT_AHEAD = 4
 
 # HOW LONG TO KEEP ASKING FOR THE COMMENTS ON RUNNING, which is not the window
 # above and must not be. Results, dividends and sectionals land within hours;
@@ -168,13 +172,14 @@ def plan_window(db: Path | None = None, *, today: dt.date | None = None,
                 plans.append(plan)
         for offset in range(-back, ahead + 1):
             date = (today + dt.timedelta(days=offset)).isoformat()
-            plans.append(_decide(conn, date, future=offset > 0))
+            plans.append(_decide(conn, date, future=offset > 0,
+                                 far=offset > 1))
         return plans
     finally:
         conn.close()
 
 
-def _decide(conn, date: str, *, future: bool) -> Plan:
+def _decide(conn, date: str, *, future: bool, far: bool = False) -> Plan:
     # WHAT "SETTLED" HAS TO MEAN. Results and dividends are published within
     # the hour; the comments on running and the sectional times are not. A
     # meeting called settled is never looked at again, so testing only the two
@@ -231,7 +236,8 @@ def _decide(conn, date: str, *, future: bool) -> Plan:
         # a meeting nobody has fetched yet, and only HKJC can say which.
         return Plan(date, None, "not in the database yet", act=True)
     if future:
-        return Plan(date, venue, f"{races} races carded", act=True)
+        # Stored days ahead: re-read from the day before, as it always was.
+        return Plan(date, venue, f"{races} races carded", act=not far)
     complete = all(row[k] == races
                    for k in ("finished", "paid", "timed", "commented"))
     if complete:

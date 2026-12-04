@@ -141,6 +141,52 @@ def test_a_preview_published_last_season_is_not_used(rec, tmp_path):
     assert ex.transcripts_for(DATE, tmp_path) == []
 
 
+def _put(tmp_path, name, rec):
+    (tmp_path / "factcheck").mkdir(exist_ok=True)
+    (tmp_path / "rtw").mkdir(exist_ok=True)
+    (tmp_path / "factcheck" / f"{name}.json").write_text(
+        json.dumps(rec, ensure_ascii=False), encoding="utf-8")
+
+
+def test_a_video_youtube_gave_no_publish_date_is_placed_by_when_it_was_read(
+        rec, tmp_path):
+    """2 Dec 2026's interview came back with `published` null and was dropped
+    here without a word. When it was read bounds when it went up."""
+    undated = copy.deepcopy(rec)
+    undated["published"] = None
+    undated["fetched_at"] = "2026-09-22T12:30:00+00:00"
+    _put(tmp_path, "v", undated)
+    assert len(ex.transcripts_for(DATE, tmp_path)) == 1
+    # Read a season later, it is still not this meeting's.
+    undated["fetched_at"] = "2027-09-22T12:30:00+00:00"
+    _put(tmp_path, "v", undated)
+    assert ex.transcripts_for(DATE, tmp_path) == []
+
+
+def test_an_undated_preview_takes_the_first_meeting_after_its_upload(
+        rec, tmp_path):
+    """Its title names no date, so the dashboard's calendar does: uploaded on
+    a Monday, it is Wednesday's, not the Sunday after."""
+    undated = copy.deepcopy(rec)
+    undated.update(race_date=None, undated=True,
+                   published="2026-09-21T05:00:09-07:00")
+    _put(tmp_path, "v", undated)
+    said = ex.date_undated(tmp_path, ["2026-09-27", DATE, "2026-09-20"])
+    assert said and DATE in said[0]
+    assert len(ex.transcripts_for(DATE, tmp_path)) == 1
+    # Dated once, it is not dated again.
+    assert ex.date_undated(tmp_path, [DATE]) == []
+
+
+def test_an_undated_preview_with_no_meeting_to_fit_is_left(rec, tmp_path):
+    undated = copy.deepcopy(rec)
+    undated.update(race_date=None, undated=True,
+                   published="2026-09-21T05:00:09-07:00")
+    _put(tmp_path, "v", undated)
+    ex.date_undated(tmp_path, ["2026-09-27"])       # six days on: too far
+    assert ex.transcripts_for("2026-09-27", tmp_path) == []
+
+
 def test_the_payload_it_builds_passes_the_dashboards_contract(rec, roster,
                                                             tmp_path):
     (tmp_path / "factcheck").mkdir()

@@ -231,6 +231,9 @@ class MeetingContext {
         ? `${s.name}: no successful run on record (normal: every ${s.normal})`
         : `${s.name}: last landed ${s.age} ago, normal is every ${s.normal}`
           + (s.detail ? `\n${s.detail}` : '');
+      // What the server judged the age against: a results chip that is old
+      // and NOT stale says why (nothing owed; the comments are HKJC's lag).
+      if (s.note) chip.title += `\n${s.note}`;
       chip.title += '\n\nclick to fetch this source now';
       // The comment above this method has said "clicking a stale source is how
       // you refresh just that source" since it was written. It was never wired.

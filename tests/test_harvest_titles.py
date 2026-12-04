@@ -70,9 +70,18 @@ def test_racing_to_win_titles(title, kind, date):
     assert (got["kind"], got["race_date"]) == (kind, date)
 
 
-def test_an_undatable_preview_title_is_flagged_not_filtered():
-    title = "賽前Highlights｜開鑼戰 沙田10場"
-    assert parse_title(title, season_hint=2026)["kind"] == "other"
+@pytest.mark.parametrize("title", [
+    "賽前Highlights｜開鑼戰 沙田10場",
+    # 2 Dec 2026's, which this reader filed as "other" and never fetched.
+    "賽前Highlights｜歐洲大軍殺到 紀仁安Me徐撐番 黎應揚地標戰 杜苑欣喜響頭炮 "
+    "片尾有彩蛋 CC中文字幕#賽馬FactCheck",
+])
+def test_an_undated_preview_is_fetched_and_dated_later(title):
+    """Still a preview: fetched, and dated by `extract_tips.date_undated` from
+    the dashboard's calendar rather than left unread."""
+    got = parse_title(title, season_hint=2026)
+    assert got["kind"] == "preview_zh" and got["undated"]
+    assert got["race_date"] is None
     assert _LOOKS_DATED.search(title)
     assert not _LOOKS_DATED.search("兵馬檢閱｜告東尼擅長調教歐洲馬")
 
@@ -125,3 +134,18 @@ def test_a_short_human_track_waits_for_its_speech_to_text_tail(tmp_path):
     assert not incomplete(done, today=dt.date(2026, 9, 30))
     whole = _stored(tmp_path, segments=seg, caption_kind="asr", caption_coverage=1.0)
     assert not incomplete(whole, today=dt.date(2026, 9, 30))
+
+
+def test_a_video_stored_without_a_publish_date_is_asked_again(tmp_path):
+    """2 Dec 2026's Racing To Win interview: captions in full, `published`
+    null, and so never placed on its meeting. Asked again while its meeting
+    is under a week old, then left."""
+    import datetime as dt
+    from harvest_youtube import incomplete
+    seg = [{"t": 1.0, "text": "x"}]
+    undated = _stored(tmp_path, segments=seg, caption_kind="asr",
+                      caption_coverage=1.0, published=None,
+                      race_date="2026-12-02")
+    assert incomplete(undated, today=dt.date(2026, 12, 1))
+    assert incomplete(undated, today=dt.date(2026, 12, 4))
+    assert not incomplete(undated, today=dt.date(2026, 12, 12))

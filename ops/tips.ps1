@@ -17,22 +17,33 @@
       3. push      those to the dashboard, which replaces what each source
                    said before with what it says now
 
-    WHEN: Fact Check publishes its preview at 20:00 two days before the
-    meeting (measured on four: Monday for a Wednesday, Friday for a Sunday);
+    WHEN: Fact Check publishes its preview at 20:00 two or three days before
+    the meeting (Monday for a Wednesday, Thursday for a Sunday by Dec 2026);
     Racing To Win posts its interviews around 16:00 the day before. The
-    server has the card and its Chinese names by then on its own. So the
-    evening before a meeting catches both, and running it again later is
-    safe: the dashboard replaces, never duplicates.
+    server has the card and its Chinese names by then on its own (it looks
+    four days ahead from 4 Dec 2026). The task "HKRD tips" runs this at
+    10:00, 17:30 and 20:30, and a run missed while the PC was off runs when
+    it is next on. Running it again later is safe: the dashboard replaces,
+    never duplicates.
 
     Signs in with HKRD_PASSWORD from the repo's .env file.
+
+    -ThreadsOnly reads Horse Detective's feed and nothing else, and goes on
+    to extract and push only when a post it had not seen arrived; the videos
+    already on disk go with it. Cheap enough to run every half hour, which is
+    what the feed needs: Open RSS serves a copy cached for about half an
+    hour and rebuilt from the request before, so each read is about one read
+    behind (measured 4 Dec 2026; asking past the cache answers 503).
 
 .EXAMPLE
     .\ops\tips.ps1               # all three steps
     .\ops\tips.ps1 -DryRun       # harvest, then show what would be sent
+    .\ops\tips.ps1 -ThreadsOnly  # Horse Detective alone, pushed if new
 #>
 [CmdletBinding()]
 param(
     [switch] $DryRun,
+    [switch] $ThreadsOnly,
     [string] $Base
 )
 
@@ -48,7 +59,8 @@ if (-not (Test-Path $py)) { $py = "python" }
 # Every run appends to one log (the scheduled task's `>> out\tips-run.log`),
 # so each says when it started: without it, which run missed what cannot be read.
 Write-Host ""
-Write-Host "  ===== tips run $(Get-Date -Format 'yyyy-MM-dd HH:mm') =====" -ForegroundColor Cyan
+$runName = if ($ThreadsOnly) { "threads run" } else { "tips run" }
+Write-Host "  ===== $runName $(Get-Date -Format 'yyyy-MM-dd HH:mm') =====" -ForegroundColor Cyan
 
 function Head ($t) { Write-Host ""; Write-Host "  $t" -ForegroundColor Cyan; Write-Host "  $('-' * $t.Length)" -ForegroundColor DarkGray }
 
@@ -59,6 +71,7 @@ $season = if ($now.Month -ge 8) { $now.Year } else { $now.Year - 1 }
 $baseArgs = @()
 if ($Base) { $baseArgs = @("--base", $Base) }
 
+if (-not $ThreadsOnly) {
 Head "1. harvest  Fact Check (UCNpEBQatm4NALFlS-HO1nzg)"
 & $py tools\harvest_youtube.py --channel UCNpEBQatm4NALFlS-HO1nzg `
     --lang zh-HK yue --season-year $season --kinds preview_zh `
@@ -76,6 +89,13 @@ Head "1b. harvest  Racing To Win previews + interviews (PLK8zYRjJwINk)"
 if ($LASTEXITCODE -ne 0) {
     Write-Host "  harvest reported a problem; carrying on with what is on disk" -ForegroundColor Yellow
 }
+}
+
+function Count-Posts {
+    $f = "raw\threads\posts.jsonl"
+    if (Test-Path $f) { (Get-Content $f -Encoding UTF8 | Measure-Object -Line).Lines } else { 0 }
+}
+$postsBefore = Count-Posts
 
 Head "1c. harvest  Horse Detective (Threads, via Open RSS)"
 # The feed only ever shows the latest four posts, and nothing that has
@@ -84,6 +104,11 @@ Head "1c. harvest  Horse Detective (Threads, via Open RSS)"
 & $py tools\harvest_threads.py --out raw\threads
 if ($LASTEXITCODE -ne 0) {
     Write-Host "  Horse Detective reported a problem; carrying on without it" -ForegroundColor Yellow
+}
+
+if ($ThreadsOnly -and (Count-Posts) -le $postsBefore) {
+    Write-Host "  no new Horse Detective post; nothing to send"
+    exit 0
 }
 
 Head "2. extract  upcoming meetings"

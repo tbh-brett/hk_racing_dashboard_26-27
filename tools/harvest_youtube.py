@@ -396,6 +396,15 @@ def parse_title(title: str, *, season_hint: int | None = None) -> dict[str, Any]
                 "manual_subs_claimed": "CC中文字幕" in t,
                 "meeting_no": None}
 
+    # A preview whose title names no date at all: 「賽前Highlights｜歐洲大軍殺到
+    # 紀仁安Me徐撐番 …」 was 2 Dec 2026's, and filed as "other" it was never
+    # fetched. Fetched now, and `undated` -- `extract_tips.date_undated` gives
+    # it the first meeting the dashboard holds after its upload.
+    if "賽前Highlights" in t:
+        return {"kind": "preview_zh", "race_date": None, "venue": None,
+                "meeting_no": None, "undated": True,
+                "manual_subs_claimed": "CC中文字幕" in t}
+
     for marker, kind in _ZH_KINDS:
         if marker in t:
             return {"kind": kind, "race_date": None, "venue": None,
@@ -598,11 +607,18 @@ def incomplete(target: Path, *, today: dt.date | None = None) -> bool:
     short = (rec.get("caption_kind") == "manual"
              and (rec.get("caption_coverage") or 0) < 0.9
              and not rec.get("asr_filled_segments"))
-    if rec.get("segments") and not short:
+    # No publish date is incomplete too. Both player replies can come back
+    # without one, and `extract_tips.transcripts_for` will not place a video
+    # it cannot date: 2 Dec 2026's Racing To Win interview was saved like
+    # that and counted as no interview at all. Aged on its meeting instead.
+    if rec.get("segments") and not short and rec.get("published"):
         return False
+    when = rec.get("published") or rec.get("race_date")
+    if not when:
+        return not rec.get("segments")
     try:
         age = ((today or dt.date.today())
-               - dt.date.fromisoformat((rec.get("published") or "")[:10])).days
+               - dt.date.fromisoformat(when[:10])).days
     except ValueError:
         return True
     return age <= RETRY_DAYS
@@ -649,6 +665,10 @@ def assemble(video: dict, meta: dict) -> dict:
 
     return {**meta, **{k: v for k, v in video.items() if k != "segments"},
             "chapters": chapters, "by_race": by_race,
+            # When this copy was read. A video cannot go up after it was read,
+            # so this bounds `published` when YouTube withholds it.
+            "fetched_at": dt.datetime.now(dt.timezone.utc)
+                            .isoformat(timespec="seconds"),
             "segments": segs, "text": text}
 
 

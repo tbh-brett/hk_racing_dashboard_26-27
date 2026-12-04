@@ -149,3 +149,75 @@ def test_a_source_whose_only_run_failed_reads_as_never_run(db):
     s = _by_key(db)
     assert s["results"]["minutes"] is None
     assert s["results"]["mark"] == "—"
+
+
+# ── results: overdue only while a meeting that has run is missing them ───────
+#
+# Aged on the clock alone, Results read ⚠ four hours after every meeting until
+# the next one, and the click it asked for re-read results already stored
+# (23 and 26 Nov 2026). The tags it seemed to promise come from HKJC's comments
+# on running, which are posted four to five days after a meeting.
+
+def _meeting(path, date, *, off="20:15", results=True, comments=True):
+    conn = get_conn(path)
+    with transaction(conn):
+        for n in (1, 2):
+            conn.execute(
+                "INSERT INTO races (race_date, race_no, venue, off_time) "
+                "VALUES (?, ?, 'HV', ?)", (date, n, off))
+            conn.execute(
+                "INSERT INTO runners (race_date, race_no, horse_no, horse_name,"
+                " place) VALUES (?, ?, 1, ?, ?)",
+                (date, n, f"HORSE {n}", "1" if results else None))
+            conn.execute(
+                "INSERT INTO runner_comments (race_date, race_no, horse_no,"
+                " comment_text, source) VALUES (?, ?, 1, ?, 'corunning')",
+                (date, n, "Kept on well." if comments else
+                 "No Comments on Running information for this horse."))
+        conn.execute(
+            "INSERT INTO job_runs (job, started_at, finished_at, ok, detail) "
+            "VALUES ('scrape_meeting:results', ?, ?, 1, '2 races')",
+            (_ago(2 * 1440 + 1), _ago(2 * 1440)))
+    conn.close()
+
+
+def test_old_results_are_not_overdue_when_no_meeting_is_owed(db):
+    _meeting(db, "2026-07-13")
+    s = _by_key(db)["results"]
+    assert s["age"] == "2d" and s["stale"] is False and s["mark"] == "✓"
+    assert "every meeting" in s["note"]
+
+
+def test_a_meeting_run_without_results_is_overdue(db):
+    """NOW is 00:22 on 16 Jul in Hong Kong: 15 Jul's last race went off at
+    20:15 and has no result."""
+    _meeting(db, "2026-07-15", results=False)
+    s = _by_key(db)["results"]
+    assert s["stale"] is True and "2026-07-15" in s["note"]
+
+
+def test_a_meeting_still_to_run_is_not_owed(db):
+    _meeting(db, "2026-07-16", off="13:00", results=False)
+    assert _by_key(db)["results"]["stale"] is False
+
+
+def test_comments_still_to_come_are_said_not_flagged(db):
+    _meeting(db, "2026-07-13", comments=False)
+    s = _by_key(db)["results"]
+    assert s["stale"] is False
+    assert "pending for 2026-07-13" in s["note"]
+
+
+def test_the_card_counts_as_checked_when_the_scheduled_run_looked(db):
+    """No new card is not a stale card: the nightly looked four days ahead."""
+    conn = get_conn(db)
+    with transaction(conn):
+        conn.execute("UPDATE job_runs SET finished_at = ? WHERE job = "
+                     "'scrape_meeting:card'", (_ago(3 * 1440),))
+        conn.execute(
+            "INSERT INTO job_runs (job, started_at, finished_at, ok, detail) "
+            "VALUES ('nightly', ?, ?, 1, 'nothing outstanding')",
+            (_ago(61), _ago(60)))
+    conn.close()
+    s = _by_key(db)["card"]
+    assert s["age"] == "1h" and s["stale"] is False and s["note"]

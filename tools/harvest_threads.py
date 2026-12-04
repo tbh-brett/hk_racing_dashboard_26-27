@@ -24,6 +24,22 @@ STALE past two days (STALE_AFTER_DAYS). Scraping the profile page instead is
 not an option: Threads' robots.txt forbids automated collection without its
 written permission.
 
+AND IT IS ALWAYS ONE READ BEHIND. Measured 4 Dec 2026: every poll's build
+date was the time of the poll before it (built 12-03T02:00 served at
+12-04T04:01), so the 2 Dec analysis posts of 14:08 to 18:52 HKT reached this
+PC the next morning. Open RSS answers with the feed it built last time and
+rebuilds behind the answer, and Cloudflare holds that answer for about half
+an hour (`max-age=1910, stale-while-revalidate=1910`). Asking past the cache
+with a query string gets 503. So the lag is the gap between polls, and the
+fix is the one below: poll often (`ops/tips.ps1 -ThreadsOnly`).
+
+THE OFFICIAL ROUTE, if it is ever wanted: Threads' Profile Discovery API
+(`GET graph.threads.com/v1.0/profile_posts?username=horsedetective`, Apr
+2026) returns the text, timestamp, permalink and the attached image's
+`media_url`, which this feed never carries. It needs a Meta app with the
+`threads_profile_discovery` permission beyond standard access (which only
+looks up Meta's own accounts), so App Review; 1,000 calls a day.
+
 RSSHub's public instance (rsshub.app/threads/horsedetective) sits behind a
 Cloudflare challenge and is not usable unattended. Self-hosting RSSHub is the
 alternative if the four-item cap ever becomes the binding constraint.

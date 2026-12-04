@@ -94,6 +94,60 @@ def _odds_capture(conn: Connection) -> str | None:
     return row["v"] if row else None
 
 
+NIGHTLY = "nightly"
+HK = dt.timezone(dt.timedelta(hours=8))     # no daylight saving
+RESULTS_DUE = dt.timedelta(minutes=60)      # after the last race's off
+OWED_BACK = 7                               # days; older is a repair job
+COMMENTS_BACK = 21                          # jobs/nightly.COMMENTS_BACK
+
+
+def _results_owed(conn: Connection, *, now: dt.datetime) -> list[str]:
+    """Meetings whose last race went off over an hour ago with no result.
+
+    The LAST race, so a meeting part-way through its results (the 22:45 run
+    on a Happy Valley night) is owed and a void race mid-card is not. A race
+    with no off time is due at the end of its day.
+    """
+    today = now.astimezone(HK).date()
+    rows = conn.execute(
+        "SELECT ra.race_date, ra.off_time FROM races ra"
+        " WHERE ra.race_date BETWEEN ? AND ?"
+        "   AND ra.race_no = (SELECT max(r2.race_no) FROM races r2"
+        "                      WHERE r2.race_date = ra.race_date)"
+        "   AND NOT EXISTS (SELECT 1 FROM runners ru"
+        "                    WHERE ru.race_date = ra.race_date"
+        "                      AND ru.race_no = ra.race_no"
+        "                      AND ru.place IS NOT NULL)",
+        ((today - dt.timedelta(days=OWED_BACK)).isoformat(),
+         today.isoformat())).fetchall()
+    owed = []
+    for r in rows:
+        day = dt.date.fromisoformat(r["race_date"])
+        try:
+            hh, mm = (int(x) for x in (r["off_time"] or "").split(":"))
+            due = dt.datetime(day.year, day.month, day.day, hh, mm,
+                              tzinfo=HK) + RESULTS_DUE
+        except ValueError:
+            due = dt.datetime(day.year, day.month, day.day, 23, 59, tzinfo=HK)
+        if now >= due:
+            owed.append(r["race_date"])
+    return owed
+
+
+def _comments_pending(conn: Connection, *, now: dt.datetime) -> list[str]:
+    """Meetings whose comments on running are still HKJC's placeholder."""
+    since = (now.astimezone(HK).date()
+             - dt.timedelta(days=COMMENTS_BACK)).isoformat()
+    rows = conn.execute(
+        "SELECT race_date FROM runner_comments"
+        " WHERE source = 'corunning' AND race_date >= ?"
+        " GROUP BY race_date"
+        " HAVING sum(CASE WHEN comment_text IS NOT NULL AND comment_text"
+        "            NOT LIKE 'No Comments on Running%' THEN 1 ELSE 0 END) = 0"
+        " ORDER BY race_date", (since,)).fetchall()
+    return [r["race_date"] for r in rows]
+
+
 def strip(*, conn: Connection | None = None,
           now: dt.datetime | None = None) -> dict[str, Any]:
     """One entry per source: how old, whether that is normal, and what it wrote.
@@ -111,11 +165,37 @@ def strip(*, conn: Connection | None = None,
         out = []
         for src in SOURCES:
             at, detail = last.get(src["job"], (None, ""))
+            note = ""
             if src["key"] == "odds":
                 # Prefer the data's own capture time; fall back to the job.
                 at = _odds_capture(conn) or at
+            elif src["key"] == "card":
+                # The scheduled run asks HKJC for every card up to four days
+                # ahead, five times a day. A day with no new card writes no
+                # card row, and is still a day the card was looked for: aged
+                # on the card job alone, the chip read ⚠ every Thursday and
+                # Friday and asked to be clicked.
+                checked = last.get(NIGHTLY, (None, ""))[0]
+                if checked and (not at or checked > at):
+                    at = checked
+                    note = "looked for by the scheduled run; no new card since"
             minutes = _minutes_since(at, now=now)
             stale = minutes is not None and minutes > src["normal"]
+            if src["key"] == "results":
+                # Overdue only while a meeting that has been run is missing
+                # its results. Aged on the clock alone it read ⚠ four hours
+                # after every meeting until the next one, and a click then
+                # re-read results already stored.
+                owed = _results_owed(conn, now=now)
+                stale = stale and bool(owed)
+                note = (f"owed: {', '.join(owed)}" if owed else
+                        "every meeting run so far has its results")
+                pending = _comments_pending(conn, now=now)
+                if pending:
+                    note += ("\ncomments on running, and the tags read from "
+                             f"them, pending for {', '.join(pending)}: HKJC "
+                             "posts them 4 to 5 days after a meeting and the "
+                             "07:00 run picks them up")
             out.append({
                 "key": src["key"], "name": src["name"],
                 "last_success": at,
@@ -129,6 +209,7 @@ def strip(*, conn: Connection | None = None,
                 # because a job that ran and wrote nothing is the failure this
                 # strip exists to make visible.
                 "detail": detail,
+                "note": note,
                 "job": src["job"],
             })
         return {"sources": out,

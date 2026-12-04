@@ -24,7 +24,7 @@ The race opened in detail is the next to run, else the first still to run.
  (the server)                (this PC → the server)             (the server)
 
  HKJC card, results,         ops/tips.ps1 — task "HKRD tips",   jobs/scrape_odds — the tote,
- trials, stewards            10:00 and 20:30 daily              on the server's schedule
+ trials, stewards            10:00, 17:30 and 20:30 daily       on the server's schedule
    │  jobs/scrape_meeting      │ harvest_youtube  FC, RTW          │
    ▼                           │ harvest_threads  Horse Detective  │ jobs/scrape_fixed_odds —
  derive/  SARR, pace,          │                                   │ Ladbrokes prices and the

@@ -67,16 +67,61 @@ def transcripts_for(date: str, raw: Path, source: str = SOURCE) -> list[dict]:
     for rec in _read(raw / folder):
         if rec.get("kind") != kind or rec.get("race_date") != date:
             continue
+        # When YouTube withheld the publish date, when it was read stands in:
+        # a video cannot go up after it was read, and last season's is still
+        # months out. Without this, 2 Dec 2026's interview was dropped here
+        # without a word and the run said "0 interview video(s)".
+        when = rec.get("published") or rec.get("fetched_at") or ""
         try:
             # publishDate is in YouTube's own (Pacific) time; a day either
             # way is tolerated, a season is not.
-            lead = (dt.date.fromisoformat(date) - dt.date.fromisoformat(
-                (rec.get("published") or "")[:10])).days
+            lead = (dt.date.fromisoformat(date)
+                    - dt.date.fromisoformat(when[:10])).days
         except ValueError:
             continue
         if -1 <= lead <= 10 and rec.get("segments"):
             out.append(rec)
     return out
+
+
+# How far after its upload an undated preview's meeting may be. Fact Check
+# posts two to three days ahead (Monday for a Wednesday, Thursday for a
+# Sunday); four leaves a day spare and stops short of the meeting after.
+UNDATED_LEAD = 4
+
+
+def date_undated(raw: Path, meetings: list[str]) -> list[str]:
+    """Give each `undated` preview the first meeting on or after its upload.
+
+    Its title names no date (`harvest_youtube.parse_title`), so the meeting is
+    read off the dashboard's own calendar instead. Written back to the file,
+    so a later run reads it like any dated one. One line per video dated;
+    one that no stored meeting fits yet is left for a later run, said."""
+    said = []
+    for folder in sorted({f for f, _ in FOLDERS.values()}):
+        for p in sorted((raw / folder).glob("*.json")):
+            rec = json.loads(p.read_text(encoding="utf-8"))
+            if not rec.get("undated") or rec.get("race_date"):
+                continue
+            when = (rec.get("published") or rec.get("fetched_at") or "")[:10]
+            try:
+                up = dt.date.fromisoformat(when)
+            except ValueError:
+                continue
+            fits = sorted(d for d in meetings
+                          if 0 <= (dt.date.fromisoformat(d) - up).days
+                          <= UNDATED_LEAD)
+            if not fits:
+                if (dt.datetime.now(HK).date() - up).days <= UNDATED_LEAD:
+                    said.append(f"{p.stem}: uploaded {up}, no meeting stored "
+                                "yet to give it")
+                continue
+            rec["race_date"], rec["dated_by"] = fits[0], "upload"
+            p.write_text(json.dumps(rec, ensure_ascii=False, indent=1),
+                         encoding="utf-8")
+            said.append(f"{p.stem}: title names no date; uploaded {up}, "
+                        f"so {fits[0]}")
+    return said
 
 
 def extract(date: str, raw: Path, roster: dict) -> dict | None:
@@ -192,9 +237,27 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true",
                     help="print what was found; write nothing")
     a = ap.parse_args(argv)
+    base = dash.base_url(a.base)
+    session = None
 
     if a.upcoming:
         today = dt.datetime.now(HK).date().isoformat()
+        recs = [json.loads(p.read_text(encoding="utf-8"))
+                for folder in {f for f, _ in FOLDERS.values()}
+                for p in (a.raw / folder).glob("*.json")]
+        if any(r.get("undated") and not r.get("race_date") for r in recs):
+            # Only then is the dashboard asked before there is a date to ask
+            # it about: the calendar is what dates a preview whose title won't.
+            try:
+                session = dash.connect(base)
+                meetings = [m["race_date"] for m in
+                            dash.get(session, base, "/api/meetings?limit=12")
+                            or []]
+            except dash.DashboardError as exc:
+                print(f"  {exc}", file=sys.stderr)
+                return 1
+            for line in date_undated(a.raw, meetings):
+                print(f"  dated by upload  {line}")
         dates = sorted({json.loads(p.read_text(encoding="utf-8"))
                         .get("race_date") or ""
                         for folder, _ in FOLDERS.values()
@@ -206,9 +269,8 @@ def main(argv: list[str] | None = None) -> int:
         print("  no upcoming meeting among the harvested previews")
         return 0
 
-    base = dash.base_url(a.base)
     try:
-        session = dash.connect(base)
+        session = session or dash.connect(base)
         for date in dates:
             roster = dash.get(session, base, f"/api/tips/roster/{date}")
             if roster is None:

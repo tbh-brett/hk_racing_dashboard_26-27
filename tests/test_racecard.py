@@ -214,7 +214,9 @@ class _Resp:
 
 
 class _Cards:
-    """A card `races` long. Anything past it gets HKJC's error panel."""
+    """A card `races` long, every race served the 15 Jul 2026 page (asked for
+    by that date, which `fetch_race` now checks). Anything past it gets
+    HKJC's error panel."""
 
     def __init__(self, races=10, broken: int | None = None):
         self.races, self.broken = races, broken
@@ -242,13 +244,28 @@ def test_the_page_served_past_the_last_race_is_not_a_parse_failure():
     answers with different fixes. NotFound is the one every walk already
     reads as the end of the card."""
     with pytest.raises(NotFound):
-        rc.fetch_race("2026-09-06", "ST", 11, session=_Cards(10))
+        rc.fetch_race("2026-07-15", "HV", 11, session=_Cards(10))
+
+
+def test_the_header_names_its_own_date():
+    assert rc.page_date(CARD_HTML, 4) == "2026-07-15"
+    # No header for that race on the page: no evidence either way.
+    assert rc.page_date(CARD_HTML, 1) is None
+
+
+def test_a_card_for_another_day_is_refused_not_filed_under_this_one():
+    """Asking four days ahead, a page for a different meeting must never be
+    stored under the date that was asked for."""
+    with pytest.raises(rc.RacecardError, match="2026-07-15"):
+        rc.fetch_race("2026-07-19", "HV", 4, session=_Cards(10))
+    got = rc.fetch_race("2026-07-15", "HV", 4, session=_Cards(10))
+    assert got["race"]["race_date"] == "2026-07-15"
 
 
 def test_a_ten_race_card_ends_without_naming_a_failed_race():
     """The bug: a warning for R11 on a card that has ten races. Every 10-race
     meeting hit it; only one at the walk limit escaped."""
-    card = rc.fetch_meeting("2026-09-06", "ST", max_races=11,
+    card = rc.fetch_meeting("2026-07-15", "HV", max_races=11,
                             session=_Cards(10))
     assert len(card["races"]) == 10
     assert card["errors"] == []
@@ -257,14 +274,14 @@ def test_a_ten_race_card_ends_without_naming_a_failed_race():
 def test_the_walk_stops_asking_once_the_card_has_ended():
     """It must not carry on to race 11 after race 11 said there is none."""
     session = _Cards(8)
-    rc.fetch_meeting("2026-09-06", "ST", max_races=11, session=session)
+    rc.fetch_meeting("2026-07-15", "HV", max_races=11, session=session)
     assert session.asked == list(range(1, 10))
 
 
 def test_a_race_that_will_not_parse_is_still_named():
     """The half that must keep failing loudly. A header this parser cannot
     read is a layout change, not a short meeting."""
-    card = rc.fetch_meeting("2026-09-06", "ST", max_races=11,
+    card = rc.fetch_meeting("2026-07-15", "HV", max_races=11,
                             session=_Cards(10, broken=4))
     assert any("R4" in e and "unreadable" in e for e in card["errors"])
     assert len(card["races"]) == 9

@@ -125,6 +125,21 @@ def test_a_date_the_database_has_never_seen_has_no_venue_so_both_are_probed(db):
     assert p.act and p.venue is None
 
 
+def test_a_card_days_ahead_is_asked_for_before_the_day_before(db):
+    """HKJC puts a card up two to three days early. Looking one day ahead left
+    the 6 Dec 2026 card unfetched from Thursday to Saturday."""
+    p = _plans(db)["2026-08-30"]                 # TODAY + 4
+    assert p.act and p.venue is None
+
+
+def test_a_card_stored_days_ahead_waits_for_the_day_before(db):
+    """Once a far card is stored it is not re-read five times a day for three
+    days: tomorrow's re-read, as before, picks up the scratchings."""
+    _meeting(db, "2026-08-29", "ST", results=False, dividends=False)
+    p = _plans(db)["2026-08-29"]                 # TODAY + 3
+    assert not p.act and p.venue == "ST" and "carded" in p.reason
+
+
 def test_the_window_is_the_days_asked_for(db):
     plans = _plans(db, back=2, ahead=1)
     assert sorted(plans) == ["2026-08-24", "2026-08-25", "2026-08-26",

@@ -371,6 +371,32 @@ def parse_racecard(html: str, race_no: int, *,
 _NO_INFORMATION = re.compile(
     r"""id=["']?errorContainer["']?[^>]*>\s*No information""", re.IGNORECASE)
 
+# The date the race's own header says it is for: "Sunday, December 6, 2026,
+# Sha Tin". `fetch_race` stamps the date it ASKED for onto whatever came back,
+# so a page for another meeting would be filed under the wrong day. Asking up
+# to four days ahead (`jobs/nightly.DEFAULT_AHEAD`) is where that could start,
+# so a header naming a different date is refused, loudly. Read from the header
+# block only -- the page chrome may name other days -- and a page with no
+# header, or a header naming no date, is let through as before: only a
+# positive mismatch is evidence.
+_PAGE_DATE = re.compile(
+    r"(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),\s*"
+    r"([A-Z][a-z]+)\s+(\d{1,2}),\s*(\d{4})")
+_MONTHS = ("January February March April May June July August September "
+           "October November December").split()
+
+
+def page_date(html: str, race_no: int) -> str | None:
+    """The date the race header names, as YYYY-MM-DD, or None."""
+    text = BeautifulSoup(html, "html.parser").get_text(" ", strip=True)
+    if not re.search(rf"\bRace\s+{race_no}\s*[-–—]", text):
+        return None
+    m = _PAGE_DATE.search(_header_block(text, race_no))
+    if not m or m.group(1) not in _MONTHS:
+        return None
+    return (f"{m.group(3)}-{_MONTHS.index(m.group(1)) + 1:02d}-"
+            f"{int(m.group(2)):02d}")
+
 
 def fetch_race(date: str, venue: str, race_no: int, *,
                session=None) -> dict[str, Any]:
@@ -387,6 +413,10 @@ def fetch_race(date: str, venue: str, race_no: int, *,
     if _NO_INFORMATION.search(html):
         raise NotFound(f'{label}: no such page — HKJC answered '
                        '"No information."')
+    said = page_date(html, race_no)
+    if said and said != date:
+        raise RacecardError(f"{label}: HKJC served the card for {said}, "
+                            "not the date asked for; nothing stored")
     header = parse_race_header(html, race_no, source=label)
     header["race_date"] = date
     return {"race": header,
