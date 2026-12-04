@@ -28,9 +28,10 @@
 
     Signs in with HKRD_PASSWORD from the repo's .env file.
 
-    -ThreadsOnly reads Horse Detective's feed and nothing else, and goes on
-    to extract and push only when a post it had not seen arrived; the videos
-    already on disk go with it. Cheap enough to run every half hour, which is
+    -ThreadsOnly reads Horse Detective's feed and any summary card saved
+    into raw\threads\images, nothing else, and goes on to extract and push
+    only when something it had not seen arrived; the videos already on disk
+    go with it. Cheap enough to run every half hour, which is
     what the feed needs: Open RSS serves a copy cached for about half an
     hour and rebuilt from the request before, so each read is about one read
     behind (measured 4 Dec 2026; asking past the cache answers 503).
@@ -91,9 +92,11 @@ if ($LASTEXITCODE -ne 0) {
 }
 }
 
-function Count-Posts {
-    $f = "raw\threads\posts.jsonl"
+function Measure-Lines ($f) {
     if (Test-Path $f) { (Get-Content $f -Encoding UTF8 | Measure-Object -Line).Lines } else { 0 }
+}
+function Count-Posts {
+    (Measure-Lines "raw\threads\posts.jsonl") + (Measure-Lines "raw\threads\summaries.jsonl")
 }
 $postsBefore = Count-Posts
 
@@ -106,8 +109,17 @@ if ($LASTEXITCODE -ne 0) {
     Write-Host "  Horse Detective reported a problem; carrying on without it" -ForegroundColor Yellow
 }
 
+Head "1d. read  Horse Detective's summary card (saved images)"
+# The race-day card of four picks a race is an image, and nothing may fetch
+# it from Threads unattended: it is saved by hand into raw\threads\images (or
+# the folder HKRD_IMAGES_DIR names) and read here with Windows' own OCR.
+& $py tools\read_threads_images.py --out raw\threads
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "  summary card reader reported a problem; carrying on without it" -ForegroundColor Yellow
+}
+
 if ($ThreadsOnly -and (Count-Posts) -le $postsBefore) {
-    Write-Host "  no new Horse Detective post; nothing to send"
+    Write-Host "  no new Horse Detective post or summary card; nothing to send"
     exit 0
 }
 

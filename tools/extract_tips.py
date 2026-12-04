@@ -184,9 +184,20 @@ def extract(date: str, raw: Path, roster: dict) -> dict | None:
     # Hong Kong day they went up. Chinese names only, so the card's are needed.
     hd = [p for p in threads.read(raw / "threads") if threads.is_for(p, date)]
     print(f"  {date}: {len(hd)} Horse Detective analysis post(s)")
-    if hd and card.named:
+    # And its race-day summary card, read off a saved image
+    # (`read_threads_images.py`). A horse both name is one pick: the post's,
+    # which carries the reasoning and the link.
+    cards = [r for r in threads.read_summaries(raw / "threads")
+             if r.get("race_date") == date]
+    print(f"  {date}: {len(cards)} Horse Detective summary card(s)")
+    if (hd or cards) and card.named:
         sources.append(threads.SOURCE)
-        picks += threads.selections(hd, date, fetched)
+        mine = threads.selections(hd, date, fetched)
+        have = {(s["race_no"], s["horse_no"]) for s in mine}
+        more, h = threads.summary_selections(cards, date, card, fetched)
+        picks += mine + [s for s in more
+                         if (s["race_no"], s["horse_no"]) not in have]
+        held += h
 
     if not sources:
         return None
@@ -261,7 +272,9 @@ def main(argv: list[str] | None = None) -> int:
         dates = sorted({json.loads(p.read_text(encoding="utf-8"))
                         .get("race_date") or ""
                         for folder, _ in FOLDERS.values()
-                        for p in (a.raw / folder).glob("*.json")})
+                        for p in (a.raw / folder).glob("*.json")}
+                       | {r.get("race_date") or "" for r in
+                          threads.read_summaries(a.raw / "threads")})
         dates = [d for d in dates if d >= today]
     else:
         dates = [a.race_date]
