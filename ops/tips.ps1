@@ -34,7 +34,12 @@
     go with it. Cheap enough to run every half hour, which is
     what the feed needs: Open RSS serves a copy cached for about half an
     hour and rebuilt from the request before, so each read is about one read
-    behind (measured 4 Dec 2026; asking past the cache answers 503).
+    behind (measured 4 Dec 2026; asking past the cache answers 503). The
+    task "HKRD threads" runs it every 30 minutes from 09:00 to 23:00, logging
+    to out\threads-run.log, and does not wake the PC. Summary cards are saved
+    from the phone into OneDrive\Racing\Horse Detective (HKRD_IMAGES_DIR in
+    .env), so one posted an hour before the first race is on the dashboard
+    within half an hour of being saved.
 
 .EXAMPLE
     .\ops\tips.ps1               # all three steps
