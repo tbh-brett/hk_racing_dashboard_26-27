@@ -102,6 +102,43 @@ def test_a_meeting_whose_comments_are_all_placeholders_is_not_settled(db):
     assert p.act and "without comments" in p.reason
 
 
+def _void_race(db, date: str, race_no: int) -> None:
+    """A race on the card that was never run: no result, no dividend."""
+    conn = get_conn(db)
+    with transaction(conn):
+        upsert.upsert_races(conn, [
+            {"race_date": date, "race_no": race_no, "venue": "ST",
+             "distance": 1200, "course": "A", "surface": "Turf", "going": "G",
+             "race_class": "4"}])
+    conn.close()
+
+
+def test_a_void_race_does_not_keep_the_comments_from_being_asked_for(db):
+    """14 Nov 2026: 11 races carded, 10 run. Counted, the void race kept the
+    meeting unsettled, so it never reached the comments-only path and its
+    comments on running were never fetched. Once past the main window it is
+    asked about for those alone."""
+    _meeting(db, "2026-08-10", "ST", comments=False)        # TODAY - 16
+    _void_race(db, "2026-08-10", 4)
+    p = _plans(db)["2026-08-10"]
+    assert p.act and p.comments_only
+
+
+def test_a_void_race_with_comments_in_is_settled(db):
+    _meeting(db, "2026-08-23", "ST")                        # TODAY - 3
+    _void_race(db, "2026-08-23", 4)
+    p = _plans(db)["2026-08-23"]
+    assert not p.act and "settled, 3 races" in p.reason
+
+
+def test_a_race_still_waiting_on_last_nights_results_is_not_void(db):
+    """The day after, a race with no result is a result still to fetch."""
+    _meeting(db, "2026-08-25", "ST")                        # TODAY - 1
+    _void_race(db, "2026-08-25", 4)
+    p = _plans(db)["2026-08-25"]
+    assert p.act and "without results" in p.reason
+
+
 def test_a_meeting_missing_dividends_is_picked_up(db):
     _meeting(db, "2026-08-24", "HV", dividends=False)
     p = _plans(db)["2026-08-24"]

@@ -40,12 +40,10 @@ __all__ = ["Plan", "plan_window", "probe", "run"]
 VENUES = ("ST", "HV")
 
 # Far enough back to catch a meeting whose results were late or whose scrape
-# failed on the night. FOUR days forward, not one: HKJC puts a card up two to
-# three days early (Monday for a Wednesday, Thursday for a Sunday), and one day
-# left the 6 Dec card unfetched from Thursday until Saturday 07:00 -- every
-# card this season was fetched by hand first. A date past tomorrow costs one
-# probe a venue until its card appears, and once stored is not re-read until
-# the day before (`_decide`), so tomorrow's cadence is what it was.
+# failed on the night. FOUR days forward, not one: HKJC posts a card two to
+# three days early, and one day left 6 Dec's unfetched from Thursday to
+# Saturday. A later date costs a probe a venue until its card is stored, then
+# waits for the day before (`_decide`), so tomorrow's cadence is unchanged.
 DEFAULT_BACK = 4
 DEFAULT_AHEAD = 4
 
@@ -167,19 +165,20 @@ def plan_window(db: Path | None = None, *, today: dt.date | None = None,
         # left to `jobs/repair` as before.
         for offset in range(-comments_back, -back):
             date = (today + dt.timedelta(days=offset)).isoformat()
-            plan = _decide(conn, date, future=False)
+            plan = _decide(conn, date, future=False, void_ok=True)
             if plan.comments_only:
                 plans.append(plan)
         for offset in range(-back, ahead + 1):
             date = (today + dt.timedelta(days=offset)).isoformat()
             plans.append(_decide(conn, date, future=offset > 0,
-                                 far=offset > 1))
+                                 far=offset > 1, void_ok=offset <= -2))
         return plans
     finally:
         conn.close()
 
 
-def _decide(conn, date: str, *, future: bool, far: bool = False) -> Plan:
+def _decide(conn, date: str, *, future: bool, far: bool = False,
+            void_ok: bool = False) -> Plan:
     # WHAT "SETTLED" HAS TO MEAN. Results and dividends are published within
     # the hour; the comments on running and the sectional times are not. A
     # meeting called settled is never looked at again, so testing only the two
@@ -196,7 +195,8 @@ def _decide(conn, date: str, *, future: bool, far: bool = False) -> Plan:
         "       sum(CASE WHEN r.finished  THEN 1 ELSE 0 END) AS finished, "
         "       sum(CASE WHEN r.paid      THEN 1 ELSE 0 END) AS paid, "
         "       sum(CASE WHEN r.timed     THEN 1 ELSE 0 END) AS timed, "
-        "       sum(CASE WHEN r.commented THEN 1 ELSE 0 END) AS commented "
+        "       sum(CASE WHEN r.commented THEN 1 ELSE 0 END) AS commented, "
+        "       sum(CASE WHEN r.finished OR r.paid THEN 0 ELSE 1 END) AS unrun "
         "FROM ("
         "  SELECT ra.race_date, ra.race_no, ra.venue,"
         "         EXISTS (SELECT 1 FROM runners ru WHERE ru.race_date = ra.race_date"
@@ -238,6 +238,11 @@ def _decide(conn, date: str, *, future: bool, far: bool = False) -> Plan:
     if future:
         # Stored days ahead: re-read from the day before, as it always was.
         return Plan(date, venue, f"{races} races carded", act=not far)
+    if void_ok and row["finished"]:
+        # Two days on, a race with neither result nor dividend was declared
+        # void. Counted, it kept 14 Nov 2026 unsettled for good, and so its
+        # comments on running were never asked for and it had no tags.
+        races -= row["unrun"] or 0
     complete = all(row[k] == races
                    for k in ("finished", "paid", "timed", "commented"))
     if complete:
