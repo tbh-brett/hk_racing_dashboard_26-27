@@ -37,6 +37,21 @@ def test_a_post_about_a_winner_is_never_a_pick(posts):
     assert not any(threads.is_for(p, "2026-09-16") for p in claims)
 
 
+def test_a_winner_quoted_under_its_result_is_never_a_pick(posts):
+    """2 Dec 2026, 18:52, twelve minutes after race 1: the result with the
+    winner's pre-race analysis quoted under it. Its selection line parses,
+    but the account quotes only the ones that won."""
+    quoted = dict(next(p for p in posts if p["kind"] == "analysis"))
+    quoted["text"] = ("黎應揚首次出戰第3🫡 3.8半冷P✅ horsedetective 6h "
+                      + quoted["text"])
+    assert not threads.is_for(quoted, "2026-09-13")
+    from harvest_threads import parse_feed
+    item = ("<item><link>https://www.threads.com/@horsedetective/post/X</link>"
+            "<description>" + quoted["text"] + "</description>"
+            "<pubDate>Wed, 02 Dec 2026 10:52:08 GMT</pubDate></item>")
+    assert parse_feed(item)[0]["kind"] == "result_claim"
+
+
 @pytest.mark.parametrize("meeting, counted", [
     ("2026-09-13", True),     # published 11:49 on race day
     ("2026-09-15", True),     # two days on: still inside the window

@@ -230,10 +230,15 @@ def parse_feed(xml: str) -> list[dict]:
                  "name_zh": s["name"]} for s in SELECTION.finditer(body)]
         author = AUTHOR.match(body)
 
-        if sels:
-            kind = "analysis"
-        elif RESULT.search(body):
+        # A tick first. After a race the account quote-posts its winner's
+        # analysis under the result -- 「黎應揚首次出戰第3🫡 3.8半冷P✅ …
+        # [分析師] R1 5 悠然常勝 …」 at 18:52, twelve minutes after the off --
+        # so the selection line is in it, and read as analysis it is a pick
+        # the account only ever shows for horses that won (2 Dec 2026).
+        if RESULT.search(body) or "✅" in body:
             kind = "result_claim"
+        elif sels:
+            kind = "analysis"
         else:
             kind = "other"
 

@@ -53,6 +53,11 @@ def is_for(post: dict, race_date: str) -> bool:
     day = hk_day(post)
     if post.get("kind") != "analysis" or not post.get("selections") or not day:
         return False
+    # A post with a tick is a result, whatever it quotes: after a race the
+    # account quote-posts the winner's analysis under 「第3✅」, and posts
+    # stored before `harvest_threads` knew that still say "analysis".
+    if "✅" in (post.get("text") or ""):
+        return False
     lead = (dt.date.fromisoformat(race_date) - dt.date.fromisoformat(day)).days
     return 0 <= lead <= LEAD_DAYS
 
