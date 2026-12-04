@@ -62,17 +62,35 @@ def is_for(post: dict, race_date: str) -> bool:
     return 0 <= lead <= LEAD_DAYS
 
 
-def selections(posts: list[dict], race_date: str, fetched_at: str
-               ) -> list[dict]:
+def _same_horse(s: dict, card) -> bool:
+    """Whether a post's horse is the card's runner at that number.
+
+    Two meetings can be two days apart (Sunday 19 and Tuesday 21 Oct 2026),
+    so a post inside the window can be the meeting before's: 19 Oct's 「R3 6
+    幸運威龍」 read against 21 Oct named another horse. Its own name says
+    which meeting it was for."""
+    from hkrd.derive import names
+    x = next((r for r in card.runners if (r["race_no"], r["horse_no"])
+              == (s["race_no"], s["horse_no"])), None)
+    if x is None or not x.get("name_zh") or not s.get("name_zh"):
+        return x is not None
+    return names.similarity(s["name_zh"], x["name_zh"]) >= names.MATCH_AT
+
+
+def selections(posts: list[dict], race_date: str, fetched_at: str,
+               card=None) -> list[dict]:
     """One pick per horse the posts name, the latest post's words kept when
     two posts name the same horse — two rows on one key is a payload the
-    import refuses, rightly."""
+    import refuses, rightly. With the card, a horse that is not the card's
+    runner at that number is another meeting's, and left out."""
     out: dict[tuple[int, int], dict] = {}
     for post in sorted(posts, key=lambda p: p.get("published") or ""):
         if not is_for(post, race_date):
             continue
         note = _HASHTAGS.sub("", post.get("text") or "").strip() or None
         for s in post["selections"]:
+            if card is not None and not _same_horse(s, card):
+                continue
             out[(s["race_no"], s["horse_no"])] = {
                 "source": SOURCE, "tipster": TIPSTER,
                 "race_no": s["race_no"], "horse_no": s["horse_no"],

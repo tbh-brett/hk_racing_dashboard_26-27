@@ -52,6 +52,18 @@ def test_a_winner_quoted_under_its_result_is_never_a_pick(posts):
     assert parse_feed(item)[0]["kind"] == "result_claim"
 
 
+def test_a_post_for_the_meeting_before_is_left_off_this_card(posts):
+    """19 Oct and 21 Oct 2026 were two days apart. A post inside both
+    windows goes to the meeting whose runner at that number it names."""
+    class _Card:
+        def __init__(self, name):
+            self.runners = [{"race_no": 10, "horse_no": 10, "name_zh": name}]
+    analysis = next(p for p in posts if p["kind"] == "analysis")
+    said = analysis["selections"][0]["name_zh"]
+    assert threads.selections(posts, "2026-09-13", "x", _Card(said))
+    assert threads.selections(posts, "2026-09-13", "x", _Card("另一匹馬")) == []
+
+
 @pytest.mark.parametrize("meeting, counted", [
     ("2026-09-13", True),     # published 11:49 on race day
     ("2026-09-15", True),     # two days on: still inside the window

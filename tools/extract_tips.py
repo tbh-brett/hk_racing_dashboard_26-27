@@ -192,7 +192,7 @@ def extract(date: str, raw: Path, roster: dict) -> dict | None:
     print(f"  {date}: {len(cards)} Horse Detective summary card(s)")
     if (hd or cards) and card.named:
         sources.append(threads.SOURCE)
-        mine = threads.selections(hd, date, fetched)
+        mine = threads.selections(hd, date, fetched, card)
         have = {(s["race_no"], s["horse_no"]) for s in mine}
         more, h = threads.summary_selections(cards, date, card, fetched)
         picks += mine + [s for s in more
