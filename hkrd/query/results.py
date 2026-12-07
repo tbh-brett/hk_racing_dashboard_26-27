@@ -25,6 +25,7 @@ from typing import Any
 from hkrd.derive import sectionals as sx
 from hkrd.store import coerce
 from hkrd.query import bets as bets_q
+from hkrd.query import book_state
 from hkrd.query import formguide as fg_q
 from hkrd.query import pace as pace_q
 from hkrd.query.race import get_race
@@ -264,10 +265,11 @@ def _booked_that_ran(conn: Connection, date: str, race_no: int
     `backed` is a join, not something anyone had to remember to log — design
     brief 06: "the user shouldn't have to remember to record an absence."
     """
-    return [dict(r) for r in conn.execute("""
+    rows = [dict(r) for r in conn.execute("""
         SELECT b.id entry_id, b.horse_name, b.status, b.added_date,
                b.reasoning, b.origin, b.adopted_date,
-               r.horse_no, r.place, r.win_odds,
+               b.renewed_date, b.source_date, b.source_race_no,
+               r.race_date, r.race_no, r.horse_no, r.place, r.win_odds,
                (SELECT group_concat(t.tag, ',') FROM blackbook_tags t
                  WHERE t.id = b.id) tags,
                EXISTS (SELECT 1 FROM bet_selections s
@@ -279,6 +281,11 @@ def _booked_that_ran(conn: Connection, date: str, race_no: int
         JOIN runners r ON r.horse_name = b.horse_name
         WHERE r.race_date = ? AND r.race_no = ? AND r.race_date >= b.added_date
         ORDER BY r.place IS NULL, r.place""", (date, race_no))]
+    # What each had done since it was booked, as at this race: the colour of
+    # its name (`query/book_state`).
+    for row, state in zip(rows, book_state.for_rows(conn, rows)):
+        row["state"] = state
+    return rows
 
 
 def _booked_from_here(conn: Connection, date: str, race_no: int
@@ -293,14 +300,21 @@ def _booked_from_here(conn: Connection, date: str, race_no: int
     from — which is where the automatic blackbook's picks (`jobs/auto_book`)
     have to be found, since each one is dated the day after its meeting.
     """
-    return [dict(r) for r in conn.execute("""
+    rows = [dict(r) for r in conn.execute("""
         SELECT b.id entry_id, b.horse_name, b.status, b.added_date,
                b.reasoning, b.origin, b.adopted_date,
+               b.renewed_date, b.source_date, b.source_race_no,
                (SELECT group_concat(t.tag, ',') FROM blackbook_tags t
                  WHERE t.id = b.id) tags
         FROM blackbook b
         WHERE b.source_date = ? AND b.source_race_no = ?
         ORDER BY b.added_date, b.id""", (date, race_no))]
+    # Booked AFTER this race, so the colour is what each has done since, as it
+    # stands today.
+    now = book_state.current(conn, [{**r, "id": r["entry_id"]} for r in rows])
+    for row in rows:
+        row["state"] = now.get(row["entry_id"])
+    return rows
 
 
 def race_sectionals(date: str, race_no: int, *,

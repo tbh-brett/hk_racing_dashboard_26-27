@@ -1,26 +1,28 @@
-/* book-renew.js — the Blackbook page's answer to a STALE entry.
+/* book-renew.js — the Blackbook page's answer to an ASLEEP entry.
  *
- * An entry with three starts since it was booked (or renewed) is muted on
- * race day (hkrd/query/book_tier.py) and never closed by anything but the
+ * An entry with three starts since it was booked (or renewed) and no place
+ * is ASLEEP (hkrd/query/book_state.py): muted on race day, woken by a class
+ * drop, a gear change or a trial note, and never closed by anything but the
  * owner. RETIRE was already on the row; RENEW is the other answer: keep
  * following it, and count its starts again from today.
  */
 import { api } from './api.js';
 import { el } from './vocab.js';
 
-/** The STALE mark for the status column, or null when the entry is not stale. */
-export function staleBadge(e) {
-  if (!e.stale_starts || e.status !== 'active') return null;
-  const b = el('span', 'badge stale', 'STALE');
-  b.title = `${e.stale_starts} starts since ${e.renewed_date ? `renewed ${e.renewed_date}` : 'booked'}`
-    + ' — muted on race day. RENEW to keep following it, RETIRE to let it go.';
+/** The ASLEEP mark for the status column, or null when the entry is awake. */
+export function asleepBadge(e) {
+  if (!e.asleep_starts || e.status !== 'active') return null;
+  const b = el('span', 'badge stale', 'ASLEEP');
+  b.title = `${e.asleep_starts} starts since ${e.renewed_date ? `renewed ${e.renewed_date}` : 'booked'}`
+    + ', never placed — muted on race day until a class drop, a gear change or your'
+    + ' trial note wakes it. RENEW to count again from today, RETIRE to let it go.';
   return b;
 }
 
-/** RENEW, for a stale entry. `busy` is the page's set of entries mid-request;
- *  `render` redraws the page. */
+/** RENEW, for an asleep entry. `busy` is the page's set of entries
+ *  mid-request; `render` redraws the page. */
 export function renewButton(e, { busy, render }) {
-  if (!e.stale_starts || e.status !== 'active') return null;
+  if (!e.asleep_starts || e.status !== 'active') return null;
   const b = el('button', 'act-btn', 'RENEW');
   b.disabled = busy.has(e.id);
   b.title = 'keep following this horse: its starts are counted again from today';
@@ -31,7 +33,7 @@ export function renewButton(e, { busy, render }) {
     try {
       const out = await api.renewBlackbookEntry(e.id);
       e.renewed_date = out.renewed_date;
-      e.stale_starts = null;
+      e.asleep_starts = null;
     } catch (err) {
       b.textContent = err.message;
     } finally {

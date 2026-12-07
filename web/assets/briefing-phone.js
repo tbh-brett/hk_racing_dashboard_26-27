@@ -125,7 +125,7 @@ function opened(r, ctx) {
     const chip = tierChip(x.bookTier, { who: `${x.no} ${x.name}` });
     if (chip) l2.append(chip);
     else if (x.hasBB) {
-      l2.append(el('span', `bf-bbtag${x.bbSys ? ' sys' : x.bbBoth ? ' both' : ''}`,
+      l2.append(el('span', `bf-bbtag${x.bbSys ? ' sys' : x.bbBoth ? ' both' : x.bbState ? ` ${x.bbState}` : ''}`,
                    `${x.bbSys ? 'SYS' : x.bbBoth ? 'BB+SYS' : 'BB'} ${x.setup}`));
     }
     x.marks.forEach((m) => l2.append(markEl(m)));

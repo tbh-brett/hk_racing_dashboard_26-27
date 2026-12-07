@@ -177,3 +177,50 @@ STANDOUT. Race Day reads one step smaller; a runner's facts (vet, trip, gear,
 agent) sit on a second line as plain coloured text, with the book's tier the
 only box; the side panel's horses-met rows are two short lines, the draw and
 rider swing read from the horse's own side.
+
+## 7 Dec 2026: what each book horse has done, in its own colour; nothing is a bet
+
+Asked for after the blackbook review (`Claude outputs/2026-12-07-blackbook-review.md`,
+production's copy of 7 Dec, results to 6 Dec): *keep the colours for blackbookers across
+the dashboard, different colours for different types of horses; on asleep, removal of all
+gear is worth noting; highlight run notes and trial notes on the Form Guide.*
+
+**The trial note says "consider".** Its test began on 7 Oct. From then to 6 Dec it won 10
+where the tote expected 10.0 and placed 23 against 29.7: the price, against September's
+1.55 that the rule was drawn from. Every chip now carries its tier's record since 7 Oct
+and over the last 60 days, settled at HKJC's dividends in WIN, PLACE, QIN and QPL (pairs
+with the favourite, `query/pool_returns`), so a tier that stops working shows it within a
+month.
+
+**Every book horse has a state, read off its runs (`query/book_state`).** Yours and
+adopted entries live at the race, April to 6 Dec, win A/E / place A/E:
+
+| State | When | Name | Starts | Win A/E | Place A/E |
+|---|---|---|---:|---:|---:|
+| NEW | under three starts since booked or renewed, not placed | teal | 579 | 1.00 | 1.03 |
+| RAN WELL | placed since booked, no win | aqua | 237 | 1.24 | 1.07 |
+| WON | won since booked, in that class or lower | gold | 97 | 1.00 | 0.82 |
+| WON, up in class | won since booked, racing above that class | dim gold | 58 | 0.81 | 0.80 |
+| ASLEEP | three starts since booked, never placed, nothing woke it | dim teal | 70 | 0.23 | 0.64 |
+| WOKEN | asleep by the count, but a class drop, first-time gear, gear taken off or your trial note since its last run | teal | 40 | 1.34 | 1.11 |
+
+Drawn on the runs they are scored on: a reading order, not an edge.
+
+- **ASLEEP replaces STALE.** "Three starts without a win" muted horses that went on to win
+  25 where 20.2 were expected; "three starts without a place" is the weak group.
+- **WON replaces WON OUT.** The Blackbook row has no WON OUT button. RISING PHOENIX ran 2nd at 66/1 back
+  in Class 3 while "won out" read it as closed; it would now read WON · UP IN CLASS.
+  The seven entries closed as won out stay closed until reopened (REOPEN on the row).
+- **The colour is the state, everywhere.** A state class (`st-ranwell`, `st-won`,
+  `st-wonup`, `st-asleep`) re-points `--book` on the element, so every rule that paints a
+  booked horse in the book's teal paints its state. System picks keep orchid and
+  both-book horses periwinkle.
+- **The race line names states:** *Book 5 here: ran well #1, #3, #4; new #2; asleep #12.*
+- **The class ladder.** Each booked horse's record by class over two years on the ET
+  figure, in the Form Guide's own words: 102+ "runs like a placed horse", 98–102
+  "mid-field", under 98 "behind". It sits on the race-day chip's panel and on the opened
+  Blackbook entry, as a reading and never a filter. Every reading of the figure is in the
+  price, and 28 of the book's 93 winners to 22 Nov ranked seventh or worse on LAST 3.
+- **The Form Guide highlights your notes.** A run or trial you wrote about sits on a
+  raised row with a bright rule, and the note is written out whole beneath it. A horse with
+  your note on its last start carries a ✎ RUN NOTE flag.

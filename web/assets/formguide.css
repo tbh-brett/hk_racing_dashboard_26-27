@@ -146,7 +146,10 @@
 .fg-row.booked.both { border-left-color: var(--book-both); }
 .flag.bb.sys { color: var(--book-sys); border-color: var(--book-sys-ground); }
 .flag.bb.both { color: var(--book-both); border-color: var(--book-both-ground); }
-.flag.tier-note { color: var(--bg); background: var(--win); border-color: var(--win); }
+/* Outlined, not filled: since 7 Dec 2026 a trial note is worth a look, not a
+   bet (its record since 7 Oct is the price). */
+.flag.tier-note { color: var(--win); border-color: var(--win); }
+.flag.own-note { color: var(--text); border-color: var(--note-rule); background: var(--note-ground); }
 .flag.tier-standout { color: var(--book-sys); border-color: var(--book-sys-ground); }
 /* The entry whose conditions today actually meets. Lit, because on a card of
    fourteen this is the one flag that says something the form does not. */
@@ -556,12 +559,28 @@
 .fg-foot .swing { color: var(--loss-dim); }
 
 
-/* The note you wrote on the Trials page, beside the trial it belongs to. It
-   takes the book's colour because it is yours, not scraped. */
-.trial-line .own-note {
-  color: var(--book); font-size: var(--fs-xs);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+/* Your own note on a run or a trial (owner, 7 Dec 2026: "highlight the
+   entire row ... for me to better read them"). The row it is about sits on a
+   raised ground with a bright rule down its left, and the note is written out
+   whole underneath in the page's brightest text, wrapping rather than
+   clipping. No hue: every hue on this page already means something, and the
+   book's teal now says what a booked horse has done. */
+.run-row.has-note, .trial-band .trial-line.has-note {
+  background: var(--note-ground); box-shadow: inset 3px 0 0 var(--note-rule);
 }
+.run-row.has-note:hover { background: var(--note-ground-hover); }
+.note-line {
+  padding: 3px 12px 5px 36px; background: var(--note-ground);
+  box-shadow: inset 3px 0 0 var(--note-rule); border-bottom: 1px solid var(--line);
+  font-size: var(--fs-sm); line-height: 1.45; color: var(--text); white-space: normal;
+}
+.note-line .cap {
+  font-family: var(--font-mono); font-size: var(--fs-xs); letter-spacing: .08em;
+  color: var(--text-muted); margin-right: 8px;
+}
+.note-line.trial .cap { color: var(--win); }
+.note-line .taps { color: var(--text-muted); }
+.trial-band .note-line { margin: -2px -12px 0; padding-left: 24px; font-family: var(--font); }
 
 /* The row the search sent you to. A brief tint, not a permanent state: it
    answers "which one did I ask for" and then gets out of the way. */

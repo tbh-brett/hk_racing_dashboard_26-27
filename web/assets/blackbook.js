@@ -15,8 +15,8 @@ import { el, $, DASH, MINUS, renderNav, periodPicker, accountPicker,
          styleClass, conditionLabel } from './vocab.js';
 import { context } from './context.js';
 import { install as installPalette } from './palette.js';
-import { isBoth, isSystem, inBook, BOOKS, systemLine } from './book-origin.js';
-import { renewButton, staleBadge } from './book-renew.js';
+import { isBoth, isSystem, inBook, BOOKS, systemLine, stateClass, stateWord } from './book-origin.js';
+import { renewButton, asleepBadge } from './book-renew.js';
 
 
 const COLS = [
@@ -371,8 +371,11 @@ function conditionRecord(e) {
 function entryRow(e) {
   const open = state.open.has(e.id);
   const today = state.declared.has(e.horse_name);
+  // An owner's live entry wears what it has done since it was booked
+  // (query/book_state): gold for a win, aqua for a place, dim when asleep.
+  const st = e.status === 'active' ? stateClass(e) : '';
   const row = el('div', `bb-row${open ? ' open' : ''}${today ? ' today' : ''}`
-    + `${isSystem(e) ? ' system' : isBoth(e) ? ' both' : ''}`);
+    + `${isSystem(e) ? ' system' : isBoth(e) ? ' both' : st ? ` ${st}` : ''}`);
   row.addEventListener('click', (event) => {
     if (event.target.closest('.acts')) return;
     toggleEntry(e);
@@ -439,11 +442,21 @@ function entryRow(e) {
   if (today) next.title = 'declared at the latest meeting — click NEXT to list in race order';
   row.append(next);
 
-  const st = el('div');
-  st.append(el('span', `badge ${e.status}`, e.status.replace('_', ' ').toUpperCase()));
-  const stale = staleBadge(e);
-  if (stale) st.append(stale);
-  row.append(st);
+  // One word in a narrow column. A live entry that has done something since
+  // it was booked says WHAT in place of ACTIVE -- RAN WELL, WON, ASLEEP --
+  // in its state's colour; a new one still reads ACTIVE.
+  const stCell = el('div');
+  const asleep = asleepBadge(e);
+  const word = e.status === 'active' ? stateWord(e) : '';
+  if (asleep) stCell.append(asleep);
+  else if (word && word !== 'NEW' && word !== 'WOKEN') {
+    const b = el('span', 'badge state', word === 'WON · UP IN CLASS' ? 'WON · UP' : word);
+    if (e.state?.text) b.title = e.state.text;
+    stCell.append(b);
+  } else {
+    stCell.append(el('span', `badge ${e.status}`, e.status.replace('_', ' ').toUpperCase()));
+  }
+  row.append(stCell);
 
   const acts = el('div', 'acts');
   if (e.review_due) {
@@ -467,7 +480,10 @@ function entryRow(e) {
   }
   const renew = renewButton(e, { busy: state.busy, render });
   if (renew) acts.append(renew);
-  if (e.status !== 'won_out') acts.append(statusButton(e, 'won_out', 'WON OUT'));
+  // No WON OUT any more (7 Dec 2026): a win since booking is the WON state,
+  // read off the runs, and the horse stays on watch -- dimmed while it races
+  // above the class it won in. RISING PHOENIX ran 2nd at 66/1 back in its
+  // class while "won out" read it as closed. Closing is RETIRE.
   if (e.status !== 'retired') acts.append(statusButton(e, 'retired', 'RETIRE', 'retire'));
   if (e.status !== 'active') acts.append(statusButton(e, 'active', 'REOPEN'));
   row.append(acts);
@@ -690,6 +706,32 @@ function runLine(r, cls) {
   return line;
 }
 
+/** SINCE BOOKED and BY CLASS for an opened entry. The ladder is a reading,
+ *  never a verdict: 100 is the middle of the field and a point a length, and
+ *  the price already knows all of it. */
+function stateBlock(d) {
+  const box = el('div', `state-block${stateClass(d) ? ` ${stateClass(d)}` : ''}`);
+  if (d.state) {
+    const line = el('div', 'state-line');
+    line.append(el('span', 'k', `SINCE BOOKED · ${d.state.label.toUpperCase()}`));
+    line.append(el('span', 'v', d.state.text));
+    box.append(line);
+  }
+  const rungs = d.ladder ?? [];
+  if (rungs.length) {
+    box.append(el('div', 'sub-cap', 'BY CLASS · LAST 2 YEARS · ET FIGURE (100 = MID-FIELD)'));
+    rungs.forEach((g) => {
+      const r = el('div', `rung${g.reading === 'runs like a placed horse' ? ' good' : ''}`);
+      r.append(el('span', 'cl', g.label),
+               el('span', 'n', `${g.runs} run${g.runs === 1 ? '' : 's'} · ${g.won} won · ${g.placed} placed`),
+               el('span', 'fig', g.figure === null || g.figure === undefined ? '–' : g.figure.toFixed(1)),
+               el('span', 'rd', g.reading ?? 'no figure'));
+      box.append(r);
+    });
+  }
+  return box;
+}
+
 function entryDetail(e) {
   const detail = state.details[e.id];
   const box = el('div', 'entry-detail');
@@ -733,6 +775,10 @@ function entryDetail(e) {
     thesis.append(shut);
   }
   main.append(thesis);
+
+  // What it has done since it was booked, and whether it is good enough for
+  // the classes it has run in, on the ET figure (query/book_state).
+  if (detail && (detail.state || (detail.ladder ?? []).length)) main.append(stateBlock(detail));
 
   if (!detail) {
     main.append(el('div', 'empty-line', 'LOADING'));

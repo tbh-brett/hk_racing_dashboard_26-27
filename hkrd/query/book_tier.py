@@ -40,6 +40,19 @@ over those 79 starts run notes won 8 where the price expected 7.6 (1.05) and
 placed 27 against 22.7 (1.19), give or take 0.7 -- too few to rank. Like a
 trial note, it counts only when written before the off.
 
+7 DEC 2026: NOTHING HERE IS A BET ANY MORE, AND STALE IS ASLEEP. The trial
+note was drawn from September's notes and `docs/book-tiers.md` named the
+record from 7 Oct as its test: from then to 6 Dec it won 10 where the tote
+expected 10.0 and placed 23 against 29.7 -- the price, against September's
+1.55. So its action is "consider", like a standout trial's, until its record
+since 7 Oct clears the price again (the chip carries that record now). And
+STALE ("three starts without a win") muted horses that went on to win 25
+where the price expected 20.2, so it is gone: the tier that sits back is
+ASLEEP, three starts since booking and never placed, with nothing changed
+since the last run to wake it (`query/book_state`). Every tier carries the
+entry's `state` -- NEW, RAN WELL, WON, WON UP, ASLEEP, WOKEN -- which is what
+colours the horse's name on every page.
+
 AS AT THE RACE. Everything is read as it stood at the off: the last run before
 the race, a note written before the off, an entry live that day, and its starts
 counted from the day it was booked (or renewed) to the day before. The record
@@ -54,36 +67,35 @@ import time
 from collections import defaultdict
 from typing import Any
 
-from hkrd.query import blackbook_band, trials as trials_q
+from hkrd.query import blackbook_band, book_state, pool_returns, trials as trials_q
 from hkrd.store.connect import Connection, db_file, get_conn
 
 __all__ = ["TIERS", "LABEL", "ACTION", "EXCUSE_TAGS", "TESTED_STARTS",
-           "RECORD_FROM", "classify", "for_meeting", "tiers_for", "race_line",
-           "record", "stale_entries"]
+           "RECORD_FROM", "TEST_FROM", "RECENT_DAYS", "classify", "for_meeting",
+           "tiers_for", "race_line", "record", "entry_states", "asleep_entries"]
 
-TIERS = ("NOTE", "STANDOUT", "EXCUSE", "QUIET", "STALE", "RUN_NOTE")
+TIERS = ("NOTE", "STANDOUT", "EXCUSE", "QUIET", "ASLEEP", "RUN_NOTE")
 LABEL = {"NOTE": "Trial note", "STANDOUT": "Standout trial", "EXCUSE": "Excuse",
-         "QUIET": "Quiet", "STALE": "Stale", "RUN_NOTE": "Run note"}
-# What the tier asks of the owner. Only NOTE is a bet: it is the one tier whose
-# record is clear of the price, and a win bet is where that edge was (the 5 Oct
-# betting review: place only -9.5%, exotics keyed on the same horses lost).
-ACTION = {"NOTE": "back", "STANDOUT": "consider", "EXCUSE": "watch",
-          "QUIET": "quiet", "STALE": "quiet", "RUN_NOTE": "quiet"}
+         "QUIET": "Quiet", "ASLEEP": "Asleep", "RUN_NOTE": "Run note"}
+# What the tier asks of the owner. Nothing is a bet: the trial note was until
+# 7 Dec 2026, and its record since its test began (7 Oct) is the price.
+ACTION = {"NOTE": "consider", "STANDOUT": "consider", "EXCUSE": "watch",
+          "QUIET": "quiet", "ASLEEP": "quiet", "RUN_NOTE": "quiet"}
 EXCUSE_TAGS = frozenset({"traffic", "bad_draw", "bad_run", "slow_start",
                          "jockey_error"})
-# An entry with this many starts without a win -- counted from the day it was
-# booked, renewed, or last won since booking -- has been asked its question
-# and not answered it; the same number the system's own entries are tested
-# over (`query/auto_book.TESTED_RUNS`). A WIN restarts the count (owner, 6 Oct:
-# LUCK IS BACK won at 32.0 on 13 Sep and was still marked stale for its six
-# starts since May). Measured on results to 4 Oct, stale by this rule ran at
-# A/E 0.90 against 0.99 for the rest of the book; without the reset, 1.03 --
-# it is housekeeping, not a signal. Stale is muted, never closed: closing is
-# the owner's button, renewing restarts the count too.
-TESTED_STARTS = 3
+# Starts since booking (or renewing) with no place before an entry is ASLEEP
+# (`query/book_state.ASLEEP_AFTER`). Kept under its old name for the page and
+# the jobs that quote it. Asleep is muted, never closed: closing is the
+# owner's button, and renewing counts the starts again from that day.
+TESTED_STARTS = book_state.ASLEEP_AFTER
 # The owner's book as it stands began in April 2026; nothing before is a run
 # of this book.
 RECORD_FROM = "2026-04-01"
+# The day the tiers' own test began (docs/book-tiers.md: "the record from 7 Oct
+# on is the test"), and the recent window beside it, so a tier that stops
+# working shows it within a month rather than hiding inside six.
+TEST_FROM = "2026-10-07"
+RECENT_DAYS = 60
 
 _SYSTEM_NOTE = "System:"
 _HKT = dt.timedelta(hours=8)
@@ -103,20 +115,23 @@ def _written(ts: str) -> dt.datetime:
 
 
 def classify(*, entry: dict | None, starts: int, notes: list[dict],
-             standout: dict | None, run_note: dict | None) -> dict[str, Any] | None:
+             standout: dict | None, run_note: dict | None,
+             state: dict | None = None) -> dict[str, Any] | None:
     """One runner's tier from what stood at the off, or None when it has none.
 
     `entry` is the live book entry (with `tags`), `starts` its starts since it
     was booked or renewed, `notes` the owner's trial notes since the last run
     (newest first), `standout` a STANDOUT trial since the last run, `run_note`
-    the owner's note on the last start.
+    the owner's note on the last start, `state` the entry's state at the race
+    (`query/book_state`), which decides ASLEEP and rides on the tier.
     """
+    asleep = bool(entry and state and state["state"] == "ASLEEP")
     if notes:
         tier = "NOTE"
     elif entry and standout:
         tier = "STANDOUT"
-    elif entry and starts >= TESTED_STARTS:
-        tier = "STALE"
+    elif asleep:
+        tier = "ASLEEP"
     elif entry and EXCUSE_TAGS & set(entry["tags"]):
         tier = "EXCUSE"
     elif entry:
@@ -131,6 +146,7 @@ def classify(*, entry: dict | None, starts: int, notes: list[dict],
             "standout": standout, "run_note": run_note,
             "entry_id": entry["id"] if entry else None,
             "in_book": entry is not None, "starts": starts if entry else None,
+            "state": state if entry else None,
             "excuse": sorted(EXCUSE_TAGS & set(entry["tags"])) if entry else [],
             "booking": _booking(entry) if entry else None}
 
@@ -171,25 +187,6 @@ def _runs(conn: Connection, names: list[str], before: str) -> dict[str, list[tup
             f"AND place IS NOT NULL ORDER BY race_date, race_no", [*names, before]):
         out[r[0]].append((r[1], r[2], r[3]))
     return out
-
-
-def _starts(entry: dict, past: list[tuple], before: str) -> int:
-    """Starts without a win before `before`, counted from the day the entry
-    was booked (the run it was written from left out), or renewed -- a renewal
-    only once it has happened -- and restarted by every win since. One count
-    for the race-day tier and the Blackbook page's STALE mark."""
-    renewed = entry["renewed_date"] if (entry["renewed_date"]
-                                        and entry["renewed_date"] < before) else None
-    n = 0
-    for d, no, place in past:
-        if d >= before:
-            break
-        if (d <= renewed if renewed else d < entry["added_date"]):
-            continue
-        if d == entry["source_date"] and no == entry["source_race_no"]:
-            continue
-        n = 0 if place == 1 else n + 1
-    return n
 
 
 def _entries(conn: Connection, names: list[str]) -> dict[str, list[dict]]:
@@ -251,10 +248,13 @@ def _live(e: dict, date: str) -> bool:
         or (e["closed_date"] or blackbook_band.UNDATED_CLOSE) > date)
 
 
-def _tiers(conn: Connection, runs: list[dict]) -> dict[tuple, dict]:
+def _tiers(conn: Connection, runs: list[dict], *, detail: bool = False
+           ) -> dict[tuple, dict]:
     """Tier for each of `runs` (race_date, race_no, horse_no, horse_name,
-    off_time), keyed (race_date, race_no, horse_no). Five queries however many
-    meetings are asked about."""
+    off_time), keyed (race_date, race_no, horse_no). A handful of queries
+    however many meetings are asked about. `detail` adds each booked horse's
+    class ladder (`book_state.ladder`), which a card shows and the record does
+    not need."""
     if not runs:
         return {}
     names = sorted({r["horse_name"] for r in runs})
@@ -268,7 +268,7 @@ def _tiers(conn: Connection, runs: list[dict]) -> dict[tuple, dict]:
     # A trial since the last run is at most a few months before the race.
     since = (dt.date.fromisoformat(earliest) - dt.timedelta(days=400)).isoformat()
     standouts = _standouts(conn, book_names, since) if book_names else {}
-    out: dict[tuple, dict] = {}
+    seen = []
     for r in runs:
         name, date = r["horse_name"], r["race_date"]
         past = history.get(name, [])
@@ -284,17 +284,31 @@ def _tiers(conn: Connection, runs: list[dict]) -> dict[tuple, dict]:
                       key=lambda e: e["added_date"], reverse=True)
         live.sort(key=lambda e: e["origin"] != "owner" and not e["adopted_date"])
         entry = live[0] if live else None
-        starts = _starts(entry, past, date) if entry else 0
         standout = next((s for s in standouts.get(name, [])
                          if (last is None or s["trial_date"] > last)
                          and s["trial_date"] < date), None) if entry else None
         run_note = run_notes.get((name, last, past[i - 1][1])) if last else None
         if run_note and _written(run_note["written_at"]) >= off:
             run_note = None             # written after the off: hindsight
-        t = classify(entry=entry, starts=starts, notes=mine, standout=standout,
-                     run_note=run_note)
+        seen.append((r, entry, mine, standout, run_note))
+    # Every booked runner's state in one pass: the same rule the band colours
+    # the name by, told about the note this tier already counted.
+    booked = [(r, e, m) for r, e, m, _, _ in seen if e]
+    states = book_state.for_rows(conn, [
+        {**e, "race_date": r["race_date"], "race_no": r["race_no"],
+         "note_since_last": bool(m)} for r, e, m in booked])
+    state_of = {id(r): s for (r, _, _), s in zip(booked, states)}
+    ladders = (book_state.ladder(conn, [r["horse_name"] for r, _, _ in booked],
+                                 before=latest) if detail and booked else {})
+    out: dict[tuple, dict] = {}
+    for r, entry, mine, standout, run_note in seen:
+        state = state_of.get(id(r))
+        t = classify(entry=entry, starts=state["starts"] if state else 0, notes=mine,
+                     standout=standout, run_note=run_note, state=state)
         if t:
-            out[(date, r["race_no"], r["horse_no"])] = t
+            if detail and entry:
+                t["ladder"] = ladders.get(r["horse_name"], [])
+            out[(r["race_date"], r["race_no"], r["horse_no"])] = t
     return out
 
 
@@ -321,7 +335,7 @@ def for_meeting(date: str, *, conn: Connection | None = None,
     conn = conn or get_conn()
     try:
         runs = [dict(r) for r in conn.execute(_CARD_SQL, (date,))]
-        tiers = _tiers(conn, runs)
+        tiers = _tiers(conn, runs, detail=True)
         rec = record(conn=conn) if with_record and tiers else {}
     finally:
         if own:
@@ -329,11 +343,20 @@ def for_meeting(date: str, *, conn: Connection | None = None,
     return {(k[1], k[2]): {**t, "record": rec.get(t["tier"])} for k, t in tiers.items()}
 
 
+# The race line names the book's horses by what they have done since booked,
+# the ones that have delivered first.
+_LINE_STATES = (("WON", "won since booked"), ("RAN_WELL", "ran well"),
+                ("WOKEN", "woken"), ("NEW", "new"),
+                ("WON_UP", "won, now up in class"), ("ASLEEP", "asleep"))
+
+
 def race_line(runners: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """One race's book in a sentence: what to back, and how much is quiet.
+    """One race's book in a sentence: what to consider, and what each of the
+    book's horses has done since it was booked.
 
     `runners` each carry `horse_no`, `horse_name` and `book_tier` (or None).
-    None when nothing in the race has a tier.
+    None when nothing in the race has a tier. Nothing here is a bet: the trial
+    note and the standout trial are worth a look, and say why.
     """
     tiered = [(r, r["book_tier"]) for r in runners if r.get("book_tier")]
     if not tiered:
@@ -341,31 +364,32 @@ def race_line(runners: list[dict[str, Any]]) -> dict[str, Any] | None:
     by = defaultdict(list)
     for r, t in tiered:
         by[t["tier"]].append(r)
-    back = by["NOTE"]
-    consider = by["STANDOUT"]
+    notes, standouts = by["NOTE"], by["STANDOUT"]
     watch = by["EXCUSE"]
-    quiet = len(by["QUIET"]) + len(by["STALE"]) + len(by["RUN_NOTE"])
+    quiet = len(by["QUIET"]) + len(by["ASLEEP"]) + len(by["RUN_NOTE"])
     booked = sum(1 for _, t in tiered if t["in_book"])
     nos = lambda rs: ", ".join(f"#{r['horse_no']}" for r in sorted(rs, key=lambda r: r["horse_no"]))
     parts = []
-    if back:
-        parts.append(f"back {nos(back)} to win, flat"
-                     + (" (your trial note since its last run)" if len(back) == 1
+    if notes:
+        parts.append(f"consider {nos(notes)}"
+                     + (" (your trial note since its last run)" if len(notes) == 1
                         else " (your trial notes since their last run)"))
-    if consider:
-        parts.append(f"consider {nos(consider)} (standout trial)")
-    if watch:
-        parts.append(f"watch {nos(watch)}")
-    if quiet:
-        parts.append(f"{quiet} quiet")
-    if not back and not consider:
-        parts.insert(0, "no trial note or standout trial: no book bet in this race")
-    return {"booked": booked, "back": [r["horse_no"] for r in back],
-            "consider": [r["horse_no"] for r in consider],
+    if standouts:
+        parts.append(f"consider {nos(standouts)} (standout trial)")
+    states: dict[str, list] = defaultdict(list)
+    for r, t in tiered:
+        if t.get("in_book") and t.get("state"):
+            states[t["state"]["state"]].append(r)
+    for key, words in _LINE_STATES:
+        if states.get(key):
+            parts.append(f"{words} {nos(states[key])}")
+    return {"booked": booked,
+            "consider": [r["horse_no"] for r in notes + standouts],
             "watch": [r["horse_no"] for r in watch], "quiet": quiet,
-            "tone": "back" if back else "consider" if consider else "quiet",
+            "states": {k: [r["horse_no"] for r in v] for k, v in states.items()},
+            "tone": "consider" if notes or standouts else "quiet",
             "text": (f"Book {booked} here" if booked else "Not in your book")
-                    + ": " + "; ".join(parts) + "."}
+                    + (": " + "; ".join(parts) if parts else "") + "."}
 
 
 # --- the record ---------------------------------------------------------------
@@ -402,66 +426,70 @@ _KEPT: dict[str, tuple[tuple, float, dict]] = {}
 _KEEP_FOR = 3600.0
 
 
-def record(*, conn: Connection | None = None) -> dict[str, dict[str, Any]]:
-    """{tier: {runs, won, expected, ae, top3}} over every settled run since
-    RECORD_FROM, tiered as at its own off. Kept until a result, a note or the
-    book changes (an hour at most)."""
+def record(*, conn: Connection | None = None, today: str | None = None
+           ) -> dict[str, dict[str, Any]]:
+    """{tier: record} over every settled run since RECORD_FROM, tiered as at
+    its own off: runs, won, expected, A/E, top3 and $1 returned in WIN, PLACE,
+    QIN and QPL (`query/pool_returns`), plus the same since TEST_FROM and over
+    the last RECENT_DAYS as `windows`. Kept until a result, a note or the book
+    changes (an hour at most)."""
+    today = today or dt.date.today().isoformat()
+    recent = (dt.date.fromisoformat(today) - dt.timedelta(days=RECENT_DAYS)).isoformat()
     own = conn is None
     conn = conn or get_conn()
     try:
         where = db_file(conn)
-        mark = tuple(conn.execute(_RECORD_MARK_SQL).fetchone())
+        mark = (*conn.execute(_RECORD_MARK_SQL).fetchone(), today)
         kept = _KEPT.get(where)
         if where and kept and kept[0] == mark and time.monotonic() - kept[1] < _KEEP_FOR:
             return kept[2]
         rows = [dict(r) for r in conn.execute(_RECORD_RUNS_SQL, (RECORD_FROM, RECORD_FROM))]
         tiers = _tiers(conn, rows)
+        money = pool_returns.returns(conn, RECORD_FROM)
     finally:
         if own:
             conn.close()
-    acc: dict[str, dict[str, Any]] = {t: {"runs": 0, "won": 0, "expected": 0.0, "top3": 0}
-                                      for t in TIERS}
+    acc: dict[str, list[dict[str, Any]]] = {t: [] for t in TIERS}
     for r in rows:
-        t = tiers.get((r["race_date"], r["race_no"], r["horse_no"]))
+        key = (r["race_date"], r["race_no"], r["horse_no"])
+        t = tiers.get(key)
         if not t or not r["win_odds"] or r["win_odds"] <= 1 or not r["overround"]:
             continue
-        a = acc[t["tier"]]
-        a["runs"] += 1
-        a["won"] += r["place"] == 1
-        a["top3"] += r["place"] <= 3
-        a["expected"] += 1.0 / r["win_odds"] / r["overround"]
-    out = {t: {**a, "expected": round(a["expected"], 1),
-               "ae": round(a["won"] / a["expected"], 2) if a["expected"] else None,
-               "since": RECORD_FROM}
-           for t, a in acc.items()}
+        acc[t["tier"]].append({"race_date": r["race_date"], "won": r["place"] == 1,
+                               "top3": r["place"] <= 3, "money": money.get(key),
+                               "expected": 1.0 / r["win_odds"] / r["overround"]})
+    out = {}
+    for t, items in acc.items():
+        out[t] = {**pool_returns.summary(items), "since": RECORD_FROM, "windows": [
+            {"key": "test", "label": "since 7 Oct", "from": TEST_FROM,
+             **pool_returns.summary(i for i in items if i["race_date"] >= TEST_FROM)},
+            {"key": "recent", "label": f"last {RECENT_DAYS} days", "from": recent,
+             **pool_returns.summary(i for i in items if i["race_date"] >= recent)}]}
     if where:
         _KEPT[where] = (mark, time.monotonic(), out)
     return out
 
 
-def stale_entries(*, today: str | None = None, conn: Connection | None = None
-                  ) -> dict[str, int]:
-    """{entry id: starts without a win since booked, renewed or last won}
-    for every live entry that has reached TESTED_STARTS -- the Blackbook
-    page's Stale mark."""
-    today = today or dt.date.today().isoformat()
+def entry_states(*, today: str | None = None, conn: Connection | None = None
+                 ) -> dict[str, dict[str, Any]]:
+    """{entry id: state} for every live entry as it stands (`book_state.current`):
+    what colours its name on the Blackbook page."""
     own = conn is None
     conn = conn or get_conn()
     try:
         live = [dict(r) for r in conn.execute(
             "SELECT id, horse_name, added_date, renewed_date, source_date, "
             "source_race_no FROM blackbook WHERE status = 'active'")]
-        if not live:
-            return {}
-        history = _runs(conn, sorted({e["horse_name"] for e in live}),
-                        (dt.date.fromisoformat(today) + dt.timedelta(days=1)).isoformat())
+        return book_state.current(conn, live, today=today)
     finally:
         if own:
             conn.close()
-    end = (dt.date.fromisoformat(today) + dt.timedelta(days=1)).isoformat()
-    out = {}
-    for e in live:
-        n = _starts(e, history.get(e["horse_name"], []), end)
-        if n >= TESTED_STARTS:
-            out[e["id"]] = n
-    return out
+
+
+def asleep_entries(*, today: str | None = None, conn: Connection | None = None
+                   ) -> dict[str, int]:
+    """{entry id: starts since booked} for every live entry that is ASLEEP as
+    it stands -- three starts since booked or renewed, never placed, nothing
+    changed since its last run. The Blackbook page's ASLEEP mark, beside RENEW."""
+    return {i: s["starts"] for i, s in entry_states(today=today, conn=conn).items()
+            if s["state"] == "ASLEEP"}

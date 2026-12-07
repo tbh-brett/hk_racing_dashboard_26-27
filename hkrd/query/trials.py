@@ -30,6 +30,7 @@ import functools
 from typing import Any
 
 from hkrd.derive.trial_quality import BANDS, rate as _rate
+from hkrd.query import book_state
 from hkrd.query.types import format_race_time
 from hkrd.store.coerce import NO_COMMENT_PREFIX
 from hkrd.store.connect import Connection, get_conn
@@ -227,11 +228,17 @@ def _booked(conn: Connection, names: list[str]) -> dict[str, dict[str, Any]]:
     if not names:
         return {}
     marks = ",".join("?" * len(names))
-    return {r["horse_name"]: dict(r) for r in conn.execute(
+    out = {r["horse_name"]: dict(r) for r in conn.execute(
         f"SELECT horse_name, id, status, added_date, reasoning, confidence, "
-        f"origin, adopted_date "
+        f"origin, adopted_date, renewed_date, source_date, source_race_no "
         f"FROM blackbook WHERE horse_name IN ({marks}) "
         f"ORDER BY added_date", [n.strip().upper() for n in names])}
+    # What each has done since it was booked, as it stands: the colour of its
+    # name here as on every page (`query/book_state`).
+    now = book_state.current(conn, [e for e in out.values() if e["status"] == "active"])
+    for e in out.values():
+        e["state"] = now.get(e["id"])
+    return out
 
 
 def recent_batches(*, limit: int = 12, venue: str | None = None,

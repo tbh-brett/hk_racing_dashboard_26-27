@@ -2,19 +2,41 @@
  * every page that shows a card.
  *
  * The tier is decided on the server (hkrd/query/book_tier.py); this only
- * draws it. TRIAL NOTE is the one tier with a record clear of the price, so it
- * is the only one that reads as an action; the quiet tiers are drawn quiet so
- * a race with five book horses reads as the one or two that matter.
+ * draws it. Nothing here is a bet any more (7 Dec 2026): the trial note's
+ * record since its test began on 7 Oct is the price, so it says "consider"
+ * like a standout trial. The chip's panel says what the horse has done since
+ * it was booked (its state), its record by class on the ET figure, and the
+ * tier's record since 7 Oct and over the last 60 days in all four pools.
  */
 import { el, compactDate, tagLabel } from './vocab.js';
 import { recordPanel, daysBetween, hkTime } from './record-panel.js';
 
 const SHORT = { NOTE: 'TRIAL NOTE', STANDOUT: 'STANDOUT', EXCUSE: 'EXCUSE',
-                QUIET: 'QUIET', STALE: 'STALE', RUN_NOTE: 'RUN NOTE' };
-const DOES = { NOTE: 'back it to win, flat', STANDOUT: 'consider it',
+                QUIET: 'QUIET', ASLEEP: 'ASLEEP', RUN_NOTE: 'RUN NOTE' };
+const DOES = { NOTE: 'consider it: since 7 Oct your trial notes have run at the price',
+               STANDOUT: 'consider it',
                EXCUSE: 'watch it, not a bet on its own', QUIET: 'nothing measured behind it',
-               STALE: 'three starts since it was booked: renew or close it on the Blackbook page',
+               ASLEEP: 'three starts since booked without a place: it wakes on a class drop, '
+                 + 'a gear change or your trial note; renew or close it on the Blackbook page',
                RUN_NOTE: 'your note on its last start; not in the book' };
+
+/** "$1 back: win 0.83 · place 0.78 · Q with fav 0.75 · QP with fav 0.88". */
+function moneyText(r) {
+  const m = r && r.returns;
+  if (!m) return null;
+  const f = (x) => (x === null || x === undefined ? '–' : x.toFixed(2));
+  return `$1 back: win ${f(m.win)} · place ${f(m.place)} · Q with fav ${f(m.qin)}`
+    + ` · QP with fav ${f(m.qpl)}`;
+}
+
+/** One record window as a line: "since 7 Oct: 10 won of 89, the tote
+ *  expected 10.0 (A/E 1.00) · $1 back: …". */
+function windowText(w) {
+  if (!w || !w.runs) return `${w?.label ?? 'recent'}: no settled runs`;
+  return `${w.label}: ${w.won} won of ${w.runs}, the tote expected ${w.expected}`
+    + (w.ae !== null && w.ae !== undefined ? ` (A/E ${w.ae.toFixed(2)})` : '')
+    + (moneyText(w) ? ` · ${moneyText(w)}` : '');
+}
 
 /** The tier's record as one sentence, with its sample — never a bare figure. */
 export function recordText(t) {
@@ -48,6 +70,8 @@ export function tierChip(t, { who = null, on = null } = {}) {
     return c;
   }
   const rows = [t.booking ? bookingRow(t, on) : null,
+                t.state ? stateRow(t.state) : null,
+                t.ladder && t.ladder.length ? ladderRow(t.ladder) : null,
                 t.tier === 'STANDOUT' && t.standout ? standoutRow(t.standout, on) : null,
                 t.run_note ? runNoteRow(t.run_note, on) : null]
     .filter(Boolean);
@@ -67,8 +91,42 @@ export function tierChip(t, { who = null, on = null } = {}) {
 function tailLines(t) {
   const tier = t.record?.runs ? `every ${t.label.toLowerCase()} runner ${recordText(t)}`
     : recordText(t);
+  const money = moneyText(t.record);
   return [[[DOES[t.tier], startsText(t)].filter(Boolean).join(' · '), 'muted'],
-          [tier, 'muted']];
+          [tier + (money ? ` · ${money}` : ''), 'muted'],
+          ...(t.record?.windows ?? []).map((w) => [windowText(w), 'muted'])];
+}
+
+/** What the horse has done since it was booked (query/book_state). */
+const STATE_TONE = { RAN_WELL: 'win', WON: 'win', WON_UP: 'muted', ASLEEP: 'muted',
+                     WOKEN: 'incident', NEW: 'muted' };
+function stateRow(s) {
+  return {
+    date: '',
+    label: `SINCE BOOKED · ${s.label.toUpperCase()}`,
+    tone: STATE_TONE[s.state] ?? 'muted',
+    age: null,
+    body: s.text,
+    lines: s.wake?.length ? [[`woken: ${s.wake.join(', ')}`, 'incident']] : [],
+  };
+}
+
+/** Its record by class over two years on the ET figure (100 = mid-field, a
+ *  point a length): the reading of whether it is good enough for the class.
+ *  A reading, not a filter -- the price has it. */
+function ladderRow(rungs) {
+  return {
+    date: '',
+    label: 'BY CLASS · 2 YEARS · ET FIGURE',
+    tone: 'muted',
+    age: null,
+    body: null,
+    lines: rungs.map((g) => [
+      `${g.label}: ${g.runs} run${g.runs === 1 ? '' : 's'}, ${g.won} won, ${g.placed} placed`
+      + (g.figure !== null && g.figure !== undefined
+        ? ` · figure ${g.figure.toFixed(1)}, ${g.reading}` : ''),
+      g.reading === 'runs like a placed horse' ? 'win' : 'muted']),
+  };
 }
 
 /** The book entry behind the tier: who booked it, off which run, and why. */
@@ -134,6 +192,7 @@ function notePanel(chip, t, who, on) {
   const tail = [DOES.NOTE, startsText(t),
                 more > 0 ? `${more} earlier note${more === 1 ? '' : 's'} since its last run` : null];
   lines.push([tail.filter(Boolean).join(' · '), 'muted']);
+  for (const w of t.record?.windows ?? []) lines.push([`trial notes ${windowText(w)}`, 'muted']);
   recordPanel(chip, `${who ? `${who} · ` : ''}TRIAL NOTE`, [{
     date: compactDate(n.trial_date),
     label: n.trial_no != null ? `TRIAL · BATCH ${n.trial_no}` : 'TRIAL',
@@ -173,7 +232,7 @@ export function bookLineEl(line) {
   return el('div', `bt-line bt-line-${line.tone}`, line.text);
 }
 
-const ORDER = { NOTE: 0, STANDOUT: 1, EXCUSE: 2, QUIET: 3, STALE: 4, RUN_NOTE: 5 };
+const ORDER = { NOTE: 0, STANDOUT: 1, EXCUSE: 2, QUIET: 3, ASLEEP: 4, RUN_NOTE: 5 };
 
 /** Sort key: TRIAL NOTE first, untiered last — the order a crowded race reads in. */
 export function tierRank(t) {

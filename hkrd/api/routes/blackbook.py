@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Body, HTTPException
 
-from hkrd.query import bets as bets_q, blackbook as bb_q, book_tier, period
+from hkrd.query import bets as bets_q, blackbook as bb_q, book_state, book_tier, period
 
 router = APIRouter()
 
@@ -18,13 +18,18 @@ def blackbook_list(status: str | None = None, tag: str | None = None) -> dict:
     """The list view. `runs_since` and `record since` are derived from the
     runners table, not from what anyone remembered to log."""
     entries = bb_q.list_entries(status=status, tag=tag)
-    # STALE: a live entry with `book_tier.TESTED_STARTS` starts since it was
-    # booked or renewed. Muted on race day; the list offers RENEW beside CLOSE.
-    stale = book_tier.stale_entries()
+    # Each live entry's state as it stands (`query/book_state`): it colours
+    # the name. ASLEEP -- three starts since booked or renewed, never placed --
+    # is muted on race day; the list offers RENEW beside CLOSE.
+    states = book_tier.entry_states()
+    asleep = 0
     for e in entries:
-        e["stale_starts"] = stale.get(e["id"])
+        s = states.get(e["id"])
+        e["state"] = s
+        e["asleep_starts"] = s["starts"] if s and s["state"] == "ASLEEP" else None
+        asleep += e["asleep_starts"] is not None
     return {"entries": entries, "count": len(entries),
-            "stale": len(stale), "stale_after": book_tier.TESTED_STARTS,
+            "asleep": asleep, "asleep_after": book_tier.TESTED_STARTS,
             "filters": {"status": status, "tag": tag}}
 
 
@@ -99,7 +104,7 @@ def adopt_blackbook_entry(entry_id: str) -> dict:
 
 @router.post("/api/blackbook/{entry_id}/renew")
 def renew_blackbook_entry(entry_id: str) -> dict:
-    """Keep following a stale entry: its starts are counted again from today.
+    """Wake an asleep entry: its starts are counted again from today.
     Nothing else about it changes."""
     from hkrd.jobs import write_book
 
@@ -231,4 +236,7 @@ def blackbook_entry(entry_id: str) -> dict:
     if entry is None:
         raise HTTPException(404, f"no blackbook entry {entry_id}")
     entry.update(bb_q.entry_bets(entry_id))
+    # What it has done since it was booked, and its record by class on the
+    # ET figure (`query/book_state`).
+    entry.update(book_state.for_entry(entry))
     return entry

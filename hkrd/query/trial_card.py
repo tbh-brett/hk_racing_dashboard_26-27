@@ -128,8 +128,9 @@ def meeting(date: str, *, recent: int = RECENT,
             "draw": r["draw"], "jockey": r["jockey"], "trainer": r["trainer"],
             "last_run": {**lr, "days_ago": _days(lr["race_date"], date)} if lr else None,
             "book_tier": tiers.get((r["race_no"], r["horse_no"])),
-            "blackbook": {k: book[k] for k in ("id", "status", "added_date", "reasoning",
-                                               "origin", "adopted_date", "confidence")}
+            "blackbook": {k: book.get(k) for k in ("id", "status", "added_date", "reasoning",
+                                                   "origin", "adopted_date", "confidence",
+                                                   "state")}
                          if book else None,
             "trials": mine,
             "since_last": len(fresh),

@@ -92,6 +92,9 @@ def meeting_blackbook(date: str, *, conn: Connection | None = None
                 "conditions_text": e["conditions_text"],
                 "live_at_race": bool(e["live_at_race"]),
                 "booked_before_race": bool(e["booked_before_race"]),
+                # What it has done since it was booked, as at this race
+                # (`query/book_state`): the colour of its name.
+                "state": e.get("state"),
                 "tags": sorted((e["tag_csv"] or "").split(","))
                         if e["tag_csv"] else [],
                 # None, not 0. A runner with one captured price has no movement

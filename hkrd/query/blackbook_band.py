@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from hkrd.query import triggers as trig_q
+from hkrd.query import book_state, triggers as trig_q
 from hkrd.store.connect import Connection, get_conn
 
 __all__ = ["for_race", "declared_on", "UNDATED_CLOSE", "LIVE_AT_RACE_SQL"]
@@ -95,7 +95,11 @@ def _with_conditions(conn: Connection, rows: list[dict[str, Any]]
     text being empty is how the page tells those apart.
     """
     conditions = trig_q.for_entries([r["id"] for r in rows], conn=conn)
-    for row in rows:
+    # What each entry has done since it was booked, as at this race: the
+    # state that colours the name on every page (`query/book_state`).
+    states = book_state.for_rows(conn, rows)
+    for row, state in zip(rows, states):
+        row["state"] = state
         row["conditions"] = conditions.get(row["id"], [])
         row["conditions_text"] = trig_q.describe(row["conditions"])
         row["on_conditions"] = bool(row["on_conditions"])
@@ -145,8 +149,9 @@ def for_race(date: str, race_no: int, *, conn: Connection | None = None
         return _with_conditions(conn, [dict(r) for r in conn.execute(f"""
             SELECT b.id, b.horse_name, b.status, b.confidence, b.reasoning,
                    b.added_date, b.closed_date, b.closed_reason, b.source_race,
-                   b.origin, b.adopted_date,
-                   r.horse_no, r.draw, r.jockey, r.win_odds,
+                   b.origin, b.adopted_date, b.renewed_date, b.source_date,
+                   b.source_race_no,
+                   r.race_date, r.race_no, r.horse_no, r.draw, r.jockey, r.win_odds,
                    b.added_date <= r.race_date AS booked_before_race,
                    {LIVE_AT_RACE_SQL} AS live_at_race,
                    {_BAND_TRIGGER_SQL} AS on_conditions,
@@ -181,8 +186,9 @@ def declared_on(date: str, *, conn: Connection | None = None
         return _with_conditions(conn, [dict(r) for r in conn.execute(f"""
             SELECT b.id, b.horse_name, b.status, b.confidence, b.added_date,
                    b.closed_date, b.closed_reason, b.reasoning,
-                   b.origin, b.adopted_date,
-                   r.race_no, r.horse_no, r.draw, r.win_odds,
+                   b.origin, b.adopted_date, b.renewed_date, b.source_date,
+                   b.source_race_no,
+                   r.race_date, r.race_no, r.horse_no, r.draw, r.win_odds,
                    b.added_date <= r.race_date AS booked_before_race,
                    {LIVE_AT_RACE_SQL} AS live_at_race,
                    {_BAND_TRIGGER_SQL} AS on_conditions,

@@ -425,3 +425,26 @@
 #book-chips .chip.sys.on { color: var(--book-sys); border-color: var(--book-sys-dim);
   background: var(--book-sys-ground); }
 .book-pick.sys .a-chip.on { color: var(--book-sys); border-color: var(--book-sys); }
+
+/* What an owner's live entry has done since it was booked (query/book_state,
+   7 Dec 2026). The row's state class re-points --book, so the name wears the
+   state -- gold for a win, aqua for a place, dim when asleep -- while a NEW
+   entry keeps the page's white and a horse declared today keeps its amber. */
+.bb-row.st-ranwell:not(.today) .who .nm, .bb-row.st-won:not(.today) .who .nm,
+.bb-row.st-wonup:not(.today) .who .nm, .bb-row.st-asleep:not(.today) .who .nm { color: var(--book); }
+.badge.state { color: var(--book); border-color: var(--book-ground); background: var(--book-ground); }
+
+/* SINCE BOOKED and BY CLASS in an opened entry. */
+.state-block { margin: 10px 0 4px; padding: 0 12px; }
+.state-block .state-line { display: flex; gap: 10px; align-items: baseline; font-size: var(--fs-sm); }
+.state-block .state-line .k {
+  font-family: var(--font-mono); font-size: var(--fs-xs); letter-spacing: .08em; color: var(--book);
+}
+.state-block .state-line .v { color: var(--text-2); }
+.state-block .rung {
+  display: grid; grid-template-columns: 80px minmax(0, 1fr) 48px 170px; gap: 8px;
+  font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted); padding: 2px 0;
+}
+.state-block .rung .cl { color: var(--text-2); }
+.state-block .rung .fig { text-align: right; color: var(--text-2); }
+.state-block .rung.good .rd, .state-block .rung.good .fig { color: var(--win); }

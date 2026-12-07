@@ -1059,6 +1059,7 @@ function cardRow(r, index) {
     // Only a live one is filled, in whichever colour says who booked it.
     else if (bookClass(r.blackbook)) dot.classList.add(bookClass(r.blackbook));
     dot.title = [r.blackbook.reasoning,
+                 r.blackbook.state?.text,
                  r.blackbook.tags?.join(' · ').replace(/_/g, ' '),
                  `booked ${r.blackbook.added_date} · ${r.blackbook.status}`,
                  closedNote(r.blackbook)]
@@ -1103,6 +1104,11 @@ function renderDetail() {
     bb.append(el('h6', null, sys ? 'SYSTEM BLACKBOOK NOTE'
       : isBoth(r.blackbook) ? 'BLACKBOOK NOTE · THE SYSTEM PICKED IT TOO' : 'BLACKBOOK NOTE'));
     bb.append(el('p', null, r.blackbook.reasoning));
+    // What it has done since it was booked (query/book_state), in the colour
+    // its name wears.
+    if (r.blackbook.state?.text && isLiveBooking(r.blackbook)) {
+      bb.append(el('p', 'since', `Since booked: ${r.blackbook.state.text}.`));
+    }
     // A thesis that was abandoned is the more recent fact about the horse and
     // usually the more useful one, so the panel says so in its own line rather
     // than leaving a status word to carry it.

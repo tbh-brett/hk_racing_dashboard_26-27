@@ -57,6 +57,27 @@
   --book-both:        #8ea2ff;
   --book-both-ground: #1d2340;
   --book-both-dim:    #5d6aa3;
+  /* What one of the owner's book horses has done since it was booked
+   * (query/book_state, 7 Dec 2026). The teal family runs dim to bright by how
+   * much it has shown -- asleep (--book-dim), new (--book), ran well -- and
+   * gold is a win since booking, dim when it is racing above the class it
+   * won in. Gold because it sits furthest from teal of the hues tried and no
+   * name was gold before; green sat too close to teal and is a result. A
+   * state class re-points --book on its element, so every rule that paints
+   * a booked horse in var(--book) paints it in its state with no rule of its
+   * own (web/assets/book-origin.stateClass).                               */
+  --book-ran:          #8af0e2;
+  --book-ran-ground:   #17403b;
+  --book-won:          #f2cf5b;
+  --book-won-ground:   #3a3015;
+  --book-won-dim:      #9a8a55;
+  --book-won-dim-ground: #262214;
+  --book-asleep-ground: #18201f;
+  /* The owner's own note on a run or a trial, highlighted where it is about
+   * (the Form Guide). Deliberately no hue: a raised ground and a bright rule. */
+  --note-ground:       #1d2430;
+  --note-ground-hover: #232b38;
+  --note-rule:         #cfd3da;
 
   --alert:        #e63946;   /* accent; odds firming        (named: UP)   */
   --win:          #35b37e;   /* a win / positive result     (named: WIN)  */
@@ -315,3 +336,13 @@ a:hover { color: #ffc75a; }
   border: 1px solid var(--line-3);
   box-shadow: var(--shadow-panel);
 }
+
+/* A book horse's state, on whatever element names it. Each re-points the
+   book's own colours, so `color: var(--book)` on that element and everything
+   inside it reads the state: gold for a win since booking, and so on.
+   book-origin.stateClass decides which; system and both-book horses keep
+   orchid and periwinkle and never take one. */
+.st-ranwell { --book: var(--book-ran); --book-ground: var(--book-ran-ground); }
+.st-won     { --book: var(--book-won); --book-ground: var(--book-won-ground); }
+.st-wonup   { --book: var(--book-won-dim); --book-ground: var(--book-won-dim-ground); }
+.st-asleep  { --book: var(--book-dim); --book-ground: var(--book-asleep-ground); }

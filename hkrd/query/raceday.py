@@ -308,6 +308,9 @@ def build_card(date: str, race_no: int, *,
                     "closed_date": book["closed_date"],
                     "closed_reason": book["closed_reason"],
                     "on_conditions": book["on_conditions"],
+                    # What it has done since it was booked, as at this race
+                    # (`query/book_state`): the colour of its name.
+                    "state": book.get("state"),
                     "conditions_text": book["conditions_text"],
                     "live_at_race": bool(book["live_at_race"]),
                     "booked_before_race": bool(book["booked_before_race"]),

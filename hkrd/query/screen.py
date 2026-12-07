@@ -261,6 +261,8 @@ def _book(b: dict[str, Any]) -> dict[str, Any]:
             # (`jobs/auto_book`); the page needs both to tell them apart.
             "origin": b["origin"], "adopted_date": b["adopted_date"],
             "live": bool(b["live_at_race"]),
+            # What it has done since it was booked (`query/book_state`).
+            "state": b.get("state"),
             "on_conditions": bool(b["on_conditions"]),
             "conditions_text": b["conditions_text"],
             "tags": sorted((b["tag_csv"] or "").split(",")) if b["tag_csv"] else []}

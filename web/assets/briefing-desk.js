@@ -87,8 +87,10 @@ export function link(href, text, cls) {
 }
 
 export function nameEl(text, booked, cls = 'nm') {
+  // 'owner st-won': one of the owner's, in the colour of its state.
+  const st = typeof booked === 'string' && booked.startsWith('owner ') ? ` ${booked.slice(6)}` : '';
   return el('span', `${cls}${booked ? ' booked' : ''}${booked === 'system' ? ' sys' : ''}`
-    + `${booked === 'both' ? ' both' : ''}`, text);
+    + `${booked === 'both' ? ' both' : ''}${st}`, text);
 }
 
 export function bar(pct, cls = '') {
@@ -286,7 +288,7 @@ function raceDetail(r, ctx) {
     const chip = tierChip(x.bookTier, { who: `${x.no} ${x.name}` });
     if (chip) bb.append(chip);
     else if (x.hasBB) {
-      bb.append(el('span', `bf-bbtag${x.bbSys ? ' sys' : x.bbBoth ? ' both' : ''}`,
+      bb.append(el('span', `bf-bbtag${x.bbSys ? ' sys' : x.bbBoth ? ' both' : x.bbState ? ` ${x.bbState}` : ''}`,
                    x.bbSys ? 'SYS' : x.bbBoth ? 'BB+SYS' : 'BB'),
                 el('span', `bf-setup-${x.setupTone}`, ` ${x.setup}`));
     }
@@ -362,7 +364,7 @@ export function screenBlock(x, { compact = false } = {}) {
   col.append(reasons);
   if (x.unseen.length) col.append(unseenBlock(x.unseen, { compact }));
   if (x.hasBB && !compact) {
-    const bb = el('div', `bf-bookbox${x.bbSys ? ' sys' : x.bbBoth ? ' both' : ''}`);
+    const bb = el('div', `bf-bookbox${x.bbSys ? ' sys' : x.bbBoth ? ' both' : x.bbState ? ` ${x.bbState}` : ''}`);
     bb.append(el('div', 'hd', `${x.bbSys ? 'SYSTEM BOOK' : x.bbBoth ? 'YOUR BOOK + THE SYSTEM' : 'YOUR BOOK'} · ${x.bbHead}`),
               el('div', 'why', x.bbWhy));
     col.append(bb);

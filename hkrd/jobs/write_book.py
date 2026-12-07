@@ -302,11 +302,12 @@ def adopt(entry_id: str, *, db: Path | None = None) -> dict:
 
 def renew(entry_id: str, *, today: str | None = None,
           db: Path | None = None) -> dict:
-    """Keep following a stale entry: its starts are counted again from today.
+    """Wake an asleep entry: its starts are counted again from today.
 
-    An entry goes STALE (`query/book_tier.TESTED_STARTS` starts since it was
-    booked) and is muted on race day, never closed -- closing stays the
-    owner's button. Renewing is the other answer to the same question. The
+    An entry goes ASLEEP (`query/book_tier.TESTED_STARTS` starts since it was
+    booked, never placed -- `query/book_state`) and is muted on race day,
+    never closed -- closing stays the owner's button. Renewing is the other
+    answer to the same question. The
     entry, its date, its reasoning and its record are untouched; only the
     count restarts. A system entry is renewed by adopting it first, since
     the system closes its own entries at the end of their test.

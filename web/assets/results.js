@@ -408,7 +408,9 @@ function resultRow(runner, booked, backed, here) {
   if (booked) {
     const chip = el('span', `bb${bookClass(booked) ? ` ${bookClass(booked)}` : ''}`, bookWord(booked));
     chip.title = `in the blackbook since ${booked.added_date}`
-      + (booked.tags ? ` — ${booked.tags}` : '');
+      + (booked.tags ? ` — ${booked.tags}` : '')
+      + (booked.state?.text ? `
+${booked.state.text}` : '');
     horse.append(chip);
   } else if (here) {
     // Booked FROM this run, after it: the chip is hollow, because the book

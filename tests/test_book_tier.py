@@ -3,8 +3,9 @@
 The owner's decisions of 2026-10-05 under test: a trial note counts whether or
 not the horse is booked; the note must be the owner's, on a trial since the
 last run, written before the off; an entry with three starts since it was
-booked (or renewed) is stale and muted, never closed; renewing restarts the
-count; and the trial note carries two optional taps.
+booked (or renewed) and no place is asleep and muted, never closed; renewing
+restarts the count; and the trial note carries two optional taps. Since
+7 Dec 2026 nothing is a bet: the trial note says "consider".
 """
 from __future__ import annotations
 
@@ -60,13 +61,17 @@ def _card(conn):
 def test_one_tier_per_runner_in_the_owners_order():
     entry = {"id": "bb_1", "tags": ["traffic"]}
     note = [{"note": "x", "trial_date": "2026-09-19"}]
-    # A fresh trial note beats a stale entry: the note is the evidence.
+    asleep = {"state": "ASLEEP", "starts": 5}
+    # A fresh trial note beats an asleep entry: the note is the evidence.
     assert bt.classify(entry=entry, starts=5, notes=note, standout=None,
-                       run_note=None)["tier"] == "NOTE"
+                       run_note=None, state=asleep)["tier"] == "NOTE"
     assert bt.classify(entry=entry, starts=0, notes=[], standout={"trial_date": "x"},
                        run_note=None)["tier"] == "STANDOUT"
-    assert bt.classify(entry=entry, starts=3, notes=[], standout=None,
-                       run_note=None)["tier"] == "STALE"
+    assert bt.classify(entry=entry, starts=5, notes=[], standout=None,
+                       run_note=None, state=asleep)["tier"] == "ASLEEP"
+    # Three starts that placed are not asleep, whatever the count.
+    assert bt.classify(entry=entry, starts=5, notes=[], standout=None, run_note=None,
+                       state={"state": "RAN_WELL", "starts": 5})["tier"] == "EXCUSE"
     assert bt.classify(entry=entry, starts=2, notes=[], standout=None,
                        run_note=None)["tier"] == "EXCUSE"
     quiet = {"id": "bb_2", "tags": ["improvement"]}
@@ -116,23 +121,24 @@ def test_only_the_owners_note_since_the_last_run_written_before_the_off(tmp_path
     assert (7, 6) not in tiers
 
 
-# ── stale, and renewing ──────────────────────────────────────────────────────
+# ── asleep, and renewing ────────────────────────────────────────────────────
 
 def _three_runs(conn, name):
     for i, d in enumerate(("2026-09-06", "2026-09-13", "2026-09-23"), start=1):
         _race(conn, d, 9, [(1, name, 6, 12.0)])
 
 
-def test_three_starts_since_booking_is_stale_and_renewing_restarts_it(tmp_path):
+def test_three_starts_since_booking_without_a_place_is_asleep_and_renewing_wakes_it(tmp_path):
     path, conn = _db(tmp_path)
     with transaction(conn):
         _card(conn)
         _three_runs(conn, "BOOKED")
         _entry(conn, "bb_0001", "BOOKED", "2026-09-01", tags=["traffic"])
     tiers = bt.for_meeting(CARD, conn=conn, with_record=False)
-    assert tiers[(7, 2)]["tier"] == "STALE"
+    assert tiers[(7, 2)]["tier"] == "ASLEEP"
     assert tiers[(7, 2)]["starts"] == 3
-    assert bt.stale_entries(today=CARD, conn=conn) == {"bb_0001": 3}
+    assert tiers[(7, 2)]["state"]["state"] == "ASLEEP"
+    assert bt.asleep_entries(today=CARD, conn=conn) == {"bb_0001": 3}
     conn.close()
 
     write_book.renew("bb_0001", today="2026-09-24", db=path)
@@ -140,12 +146,14 @@ def test_three_starts_since_booking_is_stale_and_renewing_restarts_it(tmp_path):
     tiers = bt.for_meeting(CARD, conn=conn, with_record=False)
     assert tiers[(7, 2)]["tier"] == "EXCUSE"
     assert tiers[(7, 2)]["starts"] == 0
-    assert bt.stale_entries(today=CARD, conn=conn) == {}
+    assert tiers[(7, 2)]["state"]["state"] == "NEW"
+    assert bt.asleep_entries(today=CARD, conn=conn) == {}
 
 
-def test_a_win_since_booking_restarts_the_count(tmp_path):
+def test_a_win_since_booking_is_won_and_never_asleep(tmp_path):
     # LUCK IS BACK, 6 Oct: booked in May, won at 32.0 on 13 Sep, and was still
-    # marked stale for its starts since May. A win is the thesis paying.
+    # marked stale for its starts since May. A win is the thesis paying, and
+    # (7 Dec) the horse stays on watch as WON rather than being "won out".
     path, conn = _db(tmp_path)
     with transaction(conn):
         _card(conn)
@@ -154,9 +162,10 @@ def test_a_win_since_booking_restarts_the_count(tmp_path):
         _race(conn, "2026-09-23", 9, [(1, "BOOKED", 5, 5.1)])
         _entry(conn, "bb_0001", "BOOKED", "2026-05-04", tags=["traffic"])
     tiers = bt.for_meeting(CARD, conn=conn, with_record=False)
-    assert tiers[(7, 2)]["starts"] == 1
+    assert tiers[(7, 2)]["starts"] == 3
     assert tiers[(7, 2)]["tier"] == "EXCUSE"
-    assert bt.stale_entries(today=CARD, conn=conn) == {}
+    assert tiers[(7, 2)]["state"]["state"] == "WON"
+    assert bt.asleep_entries(today=CARD, conn=conn) == {}
 
 
 def test_the_run_an_entry_was_booked_from_is_not_one_of_its_starts(tmp_path):
@@ -219,19 +228,27 @@ def test_renew_refuses_a_closed_entry_and_an_unadopted_system_one(tmp_path):
 
 # ── the race in one line, and the record ─────────────────────────────────────
 
-def test_the_race_line_names_what_to_back_and_says_when_there_is_nothing():
+def test_the_race_line_names_what_to_consider_and_what_each_book_horse_has_done():
     note = {"tier": "NOTE", "in_book": False}
-    quiet = {"tier": "QUIET", "in_book": True}
+    won = {"tier": "QUIET", "in_book": True, "state": {"state": "WON"}}
+    asleep = {"tier": "ASLEEP", "in_book": True, "state": {"state": "ASLEEP"}}
     line = bt.race_line([{"horse_no": 7, "horse_name": "A", "book_tier": note},
-                         {"horse_no": 10, "horse_name": "B", "book_tier": dict(note, in_book=True)},
-                         {"horse_no": 2, "horse_name": "C", "book_tier": quiet},
+                         {"horse_no": 10, "horse_name": "B", "book_tier": dict(
+                             note, in_book=True, state={"state": "RAN_WELL"})},
+                         {"horse_no": 2, "horse_name": "C", "book_tier": won},
+                         {"horse_no": 4, "horse_name": "E", "book_tier": asleep},
                          {"horse_no": 3, "horse_name": "D", "book_tier": None}])
-    assert line["back"] == [7, 10]
-    assert line["tone"] == "back"
-    assert "back #7, #10 to win" in line["text"]
-    assert line["text"].startswith("Book 2 here")
-    none = bt.race_line([{"horse_no": 2, "horse_name": "C", "book_tier": quiet}])
-    assert "no book bet in this race" in none["text"]
+    assert line["consider"] == [7, 10]
+    assert line["tone"] == "consider"
+    # Nothing is a bet any more (7 Dec 2026).
+    assert "consider #7, #10 (your trial notes since their last run)" in line["text"]
+    assert "to win" not in line["text"] and "back" not in line["text"]
+    # The delivered ones first, the asleep last.
+    assert line["text"] == ("Book 3 here: consider #7, #10 (your trial notes since their"
+                            " last run); won since booked #2; ran well #10; asleep #4.")
+    assert line["states"] == {"RAN_WELL": [10], "WON": [2], "ASLEEP": [4]}
+    quiet = bt.race_line([{"horse_no": 4, "horse_name": "E", "book_tier": asleep}])
+    assert quiet["tone"] == "quiet" and quiet["text"] == "Book 1 here: asleep #4."
     assert bt.race_line([{"horse_no": 3, "horse_name": "D", "book_tier": None}]) is None
 
 
@@ -241,11 +258,22 @@ def test_the_record_scores_each_tier_against_the_tote(tmp_path):
         # A noted horse that won at 4.0 in a two-horse book of 2.0 + 4.0.
         _race(conn, "2026-09-20", 1, [(1, "NOTED", 1, 4.0), (2, "OTHER", 2, 2.0)])
         _note(conn, "NOTED", "2026-09-10", "2026-09-12T09:00:00+00:00")
-    rec = bt.record(conn=conn)
+        conn.execute("INSERT INTO dividends (race_date, race_no, pool, combination, "
+                     "dividend_per_10) VALUES ('2026-09-20', 1, 'WIN', '1', 40.0), "
+                     "('2026-09-20', 1, 'PLACE', '1', 15.0), "
+                     "('2026-09-20', 1, 'QIN', '1,2', 30.0), "
+                     "('2026-09-20', 1, 'QPL', '1,2', 12.0)")
+    rec = bt.record(conn=conn, today="2026-10-01")
     assert rec["NOTE"]["runs"] == 1 and rec["NOTE"]["won"] == 1
     # De-vigged: (1/4) / (1/4 + 1/2) = 1/3.
     assert rec["NOTE"]["expected"] == pytest.approx(0.3, abs=0.05)
     assert rec["QUIET"]["runs"] == 0
+    # $1 back in each pool, the pairs struck with the favourite (OTHER, 2.0).
+    assert rec["NOTE"]["returns"] == {"win": 4.0, "place": 1.5, "qin": 3.0, "qpl": 1.2}
+    # The windows: before the test began, inside the last 60 days.
+    test, recent = rec["NOTE"]["windows"]
+    assert (test["key"], test["runs"]) == ("test", 0)
+    assert (recent["key"], recent["runs"], recent["won"]) == ("recent", 1, 1)
 
 
 # ── the trial note's taps ────────────────────────────────────────────────────

@@ -11,7 +11,7 @@
  * anything — and nothing here re-ranks the Race Day card.
  */
 import { DASH } from './vocab.js';
-import { isBoth, isSystem } from './book-origin.js';
+import { isBoth, isSystem, stateClass } from './book-origin.js';
 import {
   AB, COUNTED, DAYS, MON, atShort, clock, dayDiff, hm, kindTag, mark,
   minutesBetween, money, moneyS, ordinal, pd, plural, px, sgn, shortDate,
@@ -101,8 +101,11 @@ export function buildView(d, ui) {
   const booked = new Map();
   d.races.forEach((r) => r.runners.forEach((x) => {
     if (x.blackbook && x.blackbook.live) {
+      // The owner's own carry what the horse has done since it was booked
+      // ('owner st-won'), which nameEl turns into the state's colour.
+      const st = stateClass(x.blackbook);
       booked.set(`${r.race_no}-${x.horse_no}`, isBoth(x.blackbook) ? 'both'
-        : isSystem(x.blackbook) ? 'system' : 'owner');
+        : isSystem(x.blackbook) ? 'system' : st ? `owner ${st}` : 'owner');
     }
   }));
   const isBooked = (rn, no) => booked.get(`${rn}-${no}`) || false;
@@ -418,7 +421,7 @@ function runnerView(x, r, { books, srcIn, saidOf, isBooked, cap, toteEarly, ctx 
     // LAST 3, the horse's own form: drawn beside the Screen, never folded in.
     recent: x.recent_form,
     tier: s.tier === 'SHORTLIST' ? 'TOP 4' : s.tier === 'CASE' ? 'A CASE' : '',
-    hasBB: !!bb, bbSys: isSystem(bb), bbBoth: isBoth(bb),
+    hasBB: !!bb, bbSys: isSystem(bb), bbBoth: isBoth(bb), bbState: stateClass(bb),
     setup: bb ? s.setup : '', setupAgainst: s.setup === 'AGAINST',
     bbHead: bb ? `${s.setup} ×${s.setup_x} · ${bb.confidence || DASH} confidence · booked `
       + `${bb.added_date}${bb.conditions_text ? ` · ${bb.conditions_text}` : ''}` : '',

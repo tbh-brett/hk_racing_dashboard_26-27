@@ -25,9 +25,32 @@ export function isBoth(e) {
   return !!e && ((e.origin === 'system' && !!e.adopted_date) || !!e.both);
 }
 
-/** The class a page paints a booked horse with: 'both', 'sys', or ''. */
+/** What one of the owner's book horses has done since it was booked, as a
+ *  class (query/book_state, owner 7 Dec 2026: "keep the colours for
+ *  blackbookers, different colours for different types of horses"). The
+ *  class re-points --book (tokens.css), so the page's own teal rule paints
+ *  the state. NEW and WOKEN keep the teal; system and both-book horses keep
+ *  their own colours and take no state class. `e.state` is the state object
+ *  the server sends on a band row, an entry or a tier. */
+const STATE_CLASS = { RAN_WELL: 'st-ranwell', WON: 'st-won', WON_UP: 'st-wonup',
+                      ASLEEP: 'st-asleep' };
+export function stateClass(e) {
+  const s = e?.state?.state ?? e?.state;
+  return (typeof s === 'string' && STATE_CLASS[s]) || '';
+}
+
+/** The class a page paints a booked horse with: 'both', 'sys', a state class,
+ *  or ''. */
 export function bookClass(e) {
-  return isBoth(e) ? 'both' : isSystem(e) ? 'sys' : '';
+  return isBoth(e) ? 'both' : isSystem(e) ? 'sys' : stateClass(e);
+}
+
+/** The state in a word or two for a chip or a line: 'WON', 'RAN WELL'. */
+const STATE_WORD = { NEW: 'NEW', RAN_WELL: 'RAN WELL', WON: 'WON', WON_UP: 'WON · UP IN CLASS',
+                     ASLEEP: 'ASLEEP', WOKEN: 'WOKEN' };
+export function stateWord(e) {
+  const s = e?.state?.state ?? e?.state;
+  return (typeof s === 'string' && STATE_WORD[s]) || '';
 }
 
 /** The chip's word: BB+SYS, SYS or BB. */

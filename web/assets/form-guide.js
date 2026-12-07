@@ -19,7 +19,7 @@ import { el, $, DASH, MINUS, renderNav, styleClass, styleOrdinal,
 import { context } from './context.js';
 import { install as installPalette } from './palette.js';
 import { loadTags, renderReview, trialSubject } from './review.js';
-import { bookClass } from './book-origin.js';
+import { bookClass, stateWord } from './book-origin.js';
 import { replayLink } from './replay.js';
 import { sidePanel } from './side-panel.js';
 import { recentCell, RECENT_HINT } from './recent-form.js';
@@ -260,12 +260,15 @@ function flagsFor(runner) {
     // the book telling you this is the race it was written for.
     const live = isLiveBooking(bb);
     const onDay = live && bb.conditions_text && bb.on_conditions;
+    // The chip says what the horse has done since it was booked (its state,
+    // query/book_state) and wears that state's colour, as the name does.
+    const word = stateWord(bb);
     out.push(live
       ? { kind: `${onDay ? 'bb on-cond' : 'bb'}${bookClass(bb) ? ` ${bookClass(bb)}` : ''}`,
-          text: onDay ? bb.conditions_text.toUpperCase() : 'BLACKBOOK',
+          text: onDay ? bb.conditions_text.toUpperCase() : word ? `BB · ${word}` : 'BLACKBOOK',
           title: onDay
             ? `booked for ${bb.conditions_text}, and today is that race`
-            : null,
+            : bb.state?.text ?? null,
           bb }
       : { kind: 'bb closed', text: bookingStatus(bb), bb });
   }
@@ -280,6 +283,12 @@ function flagsFor(runner) {
 
   const runs = history(runner);
   const last = runs[0];
+  // Your note on its last start. Every tier carries it (book_tier, 20 Nov)
+  // and the row showed it only as a filled pen three clicks down.
+  const lastNote = last ? ownNote(noteFor(runner.horse_name, last)) : null;
+  if (lastNote) {
+    out.push({ kind: 'own-note', text: '✎ RUN NOTE', title: `your note on its last start: ${lastNote.note}` });
+  }
   if (last?.tags?.length) {
     // `tripTags` is the rule. Written out here it kept only two of the four
     // routine tags, so this flag fired on a run where the stewards reported
@@ -427,7 +436,7 @@ function trialBand(runner) {
   // The same rating the Trials page shows, from the same function. A second
   // rating written here would drift from that one within a season.
   found.forEach((t) => {
-    const row = el('div', 'trial-line');
+    const row = el('div', `trial-line${ownNote(t.note) ? ' has-note' : ''}`);
     row.append(el('span', `q q-${t.quality_band.toLowerCase()}`, t.quality_mark));
     row.append(el('span', 'd', t.trial_date));
     row.append(el('span', 'v', `${t.venue} ${t.surface}`));
@@ -477,11 +486,6 @@ function trialBand(runner) {
     // What YOU wrote about this trial, on the Trials page. HKJC's comment says
     // what happened; the note says why you cared, and the second is the reason
     // the horse is worth a look now that it is in a race.
-    if (t.note) {
-      const mine = el('span', 'own-note', `✎ ${t.note.note}`);
-      mine.title = `your note — ${t.trial_date} T${t.trial_no}`;
-      row.append(mine);
-    }
 
     // WRITTEN FROM HERE, not only read here. The reason a trial note earns its
     // keep beside a race is the reason it should be writable beside one: the
@@ -515,8 +519,30 @@ function trialBand(runner) {
     }
     row.append(marks);
     band.append(row);
+    // What YOU wrote about this trial, on a line of its own under it, whole:
+    // it used to ride at the end of a line that clips, and was the first
+    // thing to go (owner, 7 Dec 2026: "highlight ... for me to better read
+    // them").
+    if (ownNote(t.note)) band.append(noteLine('trial', `YOUR TRIAL NOTE · ${compactDate(t.trial_date)}`, t.note));
   });
   return band;
+}
+
+/** The note when it is the owner's, null when there is none or the automatic
+ *  book wrote it ("System: ..." -- jobs/auto_book): those are not your eye,
+ *  and query/book_tier never counts them either. */
+function ownNote(n) {
+  return n && !String(n.note ?? '').startsWith('System:') ? n : null;
+}
+
+/** Your own note, written out whole under the run or trial it is about. */
+function noteLine(kind, cap, note) {
+  const line = el('div', `note-line ${kind}`);
+  line.append(el('span', 'cap', `✎ ${cap}`), document.createTextNode(note.note));
+  const taps = [note.asked === 1 ? 'asked' : note.asked === 0 ? 'not asked' : null,
+                note.response ? `response ${note.response}` : null].filter(Boolean);
+  if (taps.length) line.append(el('span', 'taps', ` · ${taps.join(' · ')}`));
+  return line;
 }
 
 /** Two rider names for the same person, written by two different feeds.
@@ -635,7 +661,8 @@ function finClass(run) {
 function runRow(runner, run, index) {
   const key = runKey(runner.horse_no, run);
   const open = state.openRuns.has(key);
-  const row = el('div', `run-row${open ? ' open' : ''}`);
+  const noted = !!ownNote(noteFor(runner.horse_name, run));
+  const row = el('div', `run-row${open ? ' open' : ''}${noted ? ' has-note' : ''}`);
   row.addEventListener('click', (e) => {
     if (e.target.closest('.marks')) return;   // icons own their clicks
     toggleRun(key, runner, run);
@@ -1002,6 +1029,8 @@ function detailBlock(runner) {
   }
   runs.forEach((run, i) => {
     box.append(runRow(runner, run, i));
+    const note = ownNote(noteFor(runner.horse_name, run));
+    if (note) box.append(noteLine('run', `YOUR RUN NOTE · ${compactDate(run.race_date)}`, note));
     if (state.openRuns.has(runKey(runner.horse_no, run))) {
       box.append(runDetail(runner, run));
     }
