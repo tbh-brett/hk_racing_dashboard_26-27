@@ -1320,3 +1320,28 @@ CREATE TABLE IF NOT EXISTS going_readings (
   reading    REAL    NOT NULL,
   PRIMARY KEY (race_date, venue, instrument, read_at)
 );
+
+-- ── the race messenger (docs/notify.md) ─────────────────────────────────────
+-- One row per message the messenger decided to send, keyed so that each goes
+-- out ONCE however often the minute job runs, restarts or is redeployed. A row
+-- is written before the send and closed after it, so a crash mid-send leaves
+-- 'due' rather than nothing. 'failed' is retried until `expires_at`; a message
+-- past it is 'expired', never sent late. `channel_message_id` is what a later
+-- edit of the same message needs (Telegram's; ntfy has no edits).
+CREATE TABLE IF NOT EXISTS notify_outbox (
+  key           TEXT    PRIMARY KEY,     -- e.g. 'job_failed:nightly:2026-12-07T23:00:02+00:00'
+  kind          TEXT    NOT NULL,        -- job_failed | job_recovered | odds_silent | ...
+  race_date     TEXT,                    -- YYYY-MM-DD when it concerns a meeting
+  race_no       INTEGER,
+  ping          INTEGER NOT NULL,        -- 1 = the phone buzzes, 0 = delivered silently
+  text          TEXT    NOT NULL,        -- exactly what was (or will be) sent
+  created_at    TEXT    NOT NULL,        -- ISO-8601 UTC
+  expires_at    TEXT    NOT NULL,        -- ISO-8601 UTC; not sent after this
+  status        TEXT    NOT NULL,        -- due | sent | failed | expired
+  attempts      INTEGER NOT NULL DEFAULT 0,
+  sent_at       TEXT,
+  channel       TEXT,                    -- telegram | ntfy
+  channel_message_id TEXT,
+  error         TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_notify_outbox_status ON notify_outbox(status, expires_at);

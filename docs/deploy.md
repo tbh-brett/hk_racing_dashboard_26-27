@@ -425,6 +425,19 @@ Give the fund app the same value as its `HKRD_API_TOKEN`. Never list 8081 in
 the fund's first leg and the last result: the fund app carries on from its copy,
 but its odds and results stop moving.
 
+### The race messenger
+
+The minute job `hkrd.jobs.notify` sends the owner's Telegram what is broken
+(`docs/notify.md`), through Telegram or ntfy. It sends nothing until one is set:
+
+```bash
+fly secrets set NTFY_TOPIC="hkrd-..." -a hkrd                            # ntfy, restarts
+fly secrets set TELEGRAM_BOT_TOKEN="..." TELEGRAM_CHAT_ID="..." -a hkrd   # or Telegram
+fly ssh console -a hkrd -C "python -m hkrd.jobs.notify --db /data/hkrd.db --dry-run"
+```
+
+`--dry-run` prints what would be sent now and sends nothing.
+
 ### After a deploy that changes the model
 
 A deploy replaces the CODE. It does not touch the volume, so every derived row

@@ -237,3 +237,12 @@
 # meeting. A day with none of those is one query and no request.
 4-59/5 * * * *     nice -n 19 python -m hkrd.jobs.scrape_track_weather --db /data/hkrd.db --quiet
 35 12,19,23 * * *  nice -n 19 python -m hkrd.jobs.scrape_track_weather --going --quiet --db /data/hkrd.db
+
+# The race messenger (docs/notify.md): what is broken, said once, to the
+# owner's phone. Every minute, for the reason the odds line gives -- the job
+# decides, from the database, whether anything is new; a tick with nothing new
+# is one read and no network. Nice 19 because nothing it says is urgent to the
+# second, and --quiet so an idle minute writes nothing to `fly logs`. Without
+# a channel set (TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID, or NTFY_TOPIC) it sends
+# nothing and queues nothing, so it is safe to deploy before either exists.
+* * * * *   nice -n 19 python -m hkrd.jobs.notify --db /data/hkrd.db --quiet

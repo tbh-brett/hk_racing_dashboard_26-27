@@ -1041,3 +1041,48 @@ lengths or more behind the middle.
 **After deploying**, run REBUILD ET once (Lab page, or `python -m
 hkrd.jobs.rebuild_et`): until then the table holds et-v5.0 rows, whose `figure`
 is the par reading, and `derive_version` says which a row is.
+
+## The race messenger is a second presentation layer, beside `web/`
+
+Asked for on 7 Dec 2026 (concept: `Claude outputs/2026-12-07-race-messenger-concept.md`
+in the main checkout; setup and state: `docs/notify.md`). The dashboard sends the owner
+messages on Telegram, and the question was where that sits in
+`ingest → store → derive → query → api → web`.
+
+**`notify/` is to a phone what `web/` is to a browser.** It reads what `query/` returns
+and words it; it has no SQL and never imports `store/`. `notify/telegram` and
+`notify/ntfy` are its transports, one HTTPS POST each through `requests`, which is
+already a dependency. What is
+worth saying is a question about the database, so the checks live in `query/alerts`.
+`jobs/notify` is the only thing that joins them: it asks `query/`, has `notify/` word
+the answer, and records each message in an outbox through `store/notify`, the only
+writer.
+
+**The outbox is what makes a minute-by-minute job safe.** Every message has a key and
+goes out once (`INSERT ... ON CONFLICT DO NOTHING`), so a restart or a deploy mid-meeting
+cannot send a burst. Every message also has an `expires_at`, so a message that could
+not be sent in time is marked `expired` rather than sent late. A send that fails is
+kept as `failed` with Telegram's answer and tried again on the next tick until it
+expires: never silent.
+
+**Telegram, not the tipping comp's WhatsApp bot.** That bot runs on an unofficial
+client that can be banned, and a ban would take the comp's group posts down with it.
+Your own WhatsApp number never notifies you of your own messages. Telegram is
+official, free, and can deliver silently and edit in place, which the race-day
+messages planned for later depend on.
+
+**ntfy stands in when Telegram cannot be used** (7 Dec 2026: Telegram would not send
+its sign-up SMS to the owner's mainland number). ntfy is a push-notification app
+that needs no account and no phone number: the phone subscribes to a long random
+topic, and the topic is the secret. It has no edits and no replies, which the later
+race-day phases want, so Telegram stays the target and is used whenever both are
+set. Only `notify/ntfy.py` and `notify/transport.py` know there are two channels.
+
+**Phase 0 says only what is broken.** It checks for:
+- a job that failed, or was killed mid-run;
+- odds capture gone quiet near an off;
+- results owed, or the card not looked for, as the Freshness strip reads them;
+- no tips from the PC by 18:00 the day before.
+
+On a race day it also sends one silent all-clear three hours before race 1, so that
+hearing nothing means "all fine" and not "the messenger is dead".
