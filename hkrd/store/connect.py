@@ -149,6 +149,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
         _migrate_book_tiers(conn)
         _migrate_vet_note_key(conn)
         _migrate_et_time_figure(conn)
+        _migrate_notify_prompts(conn)
 
 
 def _migrate_et_time_figure(conn: sqlite3.Connection) -> None:
@@ -243,6 +244,19 @@ def _migrate_blackbook_origin(conn: sqlite3.Connection) -> None:
                      "DEFAULT 'owner'")
     if "adopted_date" not in cols:
         conn.execute("ALTER TABLE blackbook ADD COLUMN adopted_date TEXT")
+
+
+def _migrate_notify_prompts(conn: sqlite3.Connection) -> None:
+    """`notify_prompts.answered_at`: the messenger's questions, answered or not.
+
+    On 8 Dec 2026 the owner's first trial note from the phone was a reply to the
+    trials message rather than to the bot's question under it, and it went
+    nowhere. A text that answers no question now goes to the latest one still
+    open, which needs to know which are.
+    """
+    cols = _columns(conn, "notify_prompts")
+    if cols and "answered_at" not in cols:
+        conn.execute("ALTER TABLE notify_prompts ADD COLUMN answered_at TEXT")
 
 
 def _migrate_races_restricted(conn: sqlite3.Connection) -> None:

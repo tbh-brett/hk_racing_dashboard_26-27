@@ -26,7 +26,7 @@ import hmac
 from pathlib import Path
 from typing import Any
 
-from hkrd.jobs import notify_desk, notify_notes, notify_review
+from hkrd.jobs import notify_book, notify_desk, notify_notes, notify_review
 from hkrd.jobs.notify_common import HK, shut, stamp
 from hkrd.notify import compose_race, setting, telegram
 from hkrd.query import alerts as alerts_q, freshness, race_calls
@@ -58,6 +58,11 @@ def secret_ok(header: str | None) -> bool:
 # ── taps and replies: the desk's and the review's ────────────────────────────
 DESK_TAPS = ("b", "s", "p", "r", "k", "x", "o")
 REVIEW_TAPS = ("v", "c")
+BOOK_TAPS = ("bk", "nk", "bb", "nr", "bt")
+# A text that replies to no question goes to the newest one still open this long.
+ANSWER_WINDOW = dt.timedelta(minutes=20)
+# Answers that leave the question open: the owner is asked again, not moved on.
+UNANSWERED = {"not a number", "not numbers", "empty note", "not in race", "unknown prompt"}
 
 
 def _tap(conn, cq: dict[str, Any], db: Path | None, now: dt.datetime) -> str:
@@ -68,6 +73,8 @@ def _tap(conn, cq: dict[str, Any], db: Path | None, now: dt.datetime) -> str:
         return notify_review.tap(conn, data, cq, db, now)
     if data[0] == "n" and len(data) >= 4:
         return notify_notes.tap(conn, data, cq, now)
+    if data[0] in BOOK_TAPS and len(data) >= 3:
+        return notify_book.tap(conn, data, cq, db, now)
     telegram.answer(cq["id"], "That button is from an older version.")
     return "unknown tap"
 
@@ -77,6 +84,7 @@ def _reply(conn, msg: dict[str, Any], prompt: dict[str, Any], db: Path | None,
     return (notify_desk.reply(conn, msg, prompt, db, now)
             or notify_review.reply(conn, msg, prompt, db, now)
             or notify_notes.reply(conn, msg, prompt, db, now)
+            or notify_book.reply(conn, msg, prompt, db, now)
             or "unknown prompt")
 
 
@@ -191,16 +199,26 @@ def _dispatch(conn, cq: dict[str, Any] | None, msg: dict[str, Any], db: Path | N
               now: dt.datetime) -> str:
     if cq:
         return _tap(conn, cq, db, now)
-    reply = msg.get("reply_to_message")
-    if reply:
-        prompt = outbox.prompt_get(conn, str(reply.get("message_id")))
-        if prompt:
-            return _reply(conn, msg, prompt, db, now)
     text = (msg.get("text") or "").strip()
     if text.startswith("/"):
         return _command(conn, text, now)
-    telegram.send(HELP, ping=False)
-    return "help"
+    # The question this text answers: the one it replies to, or else the latest
+    # still open. On 8 Dec the first trial note from the phone replied to the
+    # trials list rather than to the question under it, and went nowhere; a
+    # note typed without pressing reply at all is just as clear in intent.
+    reply = msg.get("reply_to_message") or {}
+    prompt = outbox.prompt_get(conn, str(reply.get("message_id"))) if reply else None
+    if prompt is None and text:
+        prompt = outbox.prompt_latest(conn, since=stamp(now - ANSWER_WINDOW))
+    if prompt:
+        did = _reply(conn, msg, prompt, db, now)
+        if did not in UNANSWERED:
+            with transaction(conn):
+                outbox.prompt_answered(conn, prompt["message_id"], at=stamp(now))
+        return did
+    telegram.send("I couldn't tell what that was for. Tap ✎, 📓 or Banker first, "
+                  "then send your words; /help lists the commands.", ping=False)
+    return "unplaced text"
 
 
 def _record(conn, *, ok: bool, detail: str, now: dt.datetime) -> None:

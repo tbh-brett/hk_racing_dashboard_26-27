@@ -255,6 +255,30 @@ It is dated when written, which is before the race it will be counted for.
 No message can be refused for its length: `notify.fit` cuts at a line, closes a
 `<pre>` left open, and says it cut.
 
+## Booking and noting from a result, and replies that find their question
+
+Built 8 Dec 2026 (`jobs/notify_book.py`).
+
+**Under every result:**
+- **📓 Book a horse:** shows the field in finishing order. Pick a horse, then:
+  1. "why book it?" asks for one line by reply, which becomes the thesis;
+  2. the blackbook's own tags appear, with what the stewards' report names already
+     ticked;
+  3. **Book it** books the horse through `write_book.promote_to_blackbook`, the
+     Blackbook page's own write, sourced to the race.
+
+  A horse already in the book is not booked twice: the line is kept as a run note on
+  this run.
+- **✎ Note a run:** pick a horse, then the note by reply (`write_notes.save_note`, the
+  Form Guide's own write).
+
+**Replies find their question.** A text that replies to none of the bot's questions goes
+to the newest one still open from the last 20 minutes. `notify_prompts.answered_at` says
+which are open; `store/connect` adds the column to the live table. On 8 Dec the first
+trial note from the phone replied to the trials list rather than to the question under
+it, and was not saved; this is why. A text that answers nothing is told so in one line,
+not with the help list.
+
 ## How it behaves
 
 - **Each message goes out once.** Every message is queued under a key in

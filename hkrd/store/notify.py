@@ -17,7 +17,8 @@ __all__ = ["known", "queue", "sendable", "mark_sent", "mark_failed",
            "live_put", "live_open", "live_edited", "live_context", "live_error",
            "live_close", "sent_id", "key_for_message", "buttons_put", "buttons_get",
            "prompt_put", "prompt_get", "pref_get", "pref_set", "draft_get", "draft_put",
-           "answer_put", "answer_get", "answers", "live_contexts"]
+           "answer_put", "answer_get", "answers", "live_contexts", "prompt_latest",
+           "prompt_answered"]
 
 # A send that fails is retried each minute until it expires or has failed
 # this often, whichever comes first. Five is five minutes of Telegram being
@@ -266,3 +267,16 @@ def live_contexts(conn: Connection, keys: list[str]) -> dict[str, dict[str, Any]
     marks = ",".join("?" * len(keys))
     return {r[0]: json.loads(r[1]) for r in conn.execute(
         f"SELECT key, context_json FROM notify_live WHERE key IN ({marks})", keys)}
+
+
+def prompt_latest(conn: Connection, *, since: str) -> dict[str, Any] | None:
+    """The newest question still unanswered, asked since `since` (UTC ISO)."""
+    row = conn.execute("SELECT message_id FROM notify_prompts WHERE answered_at IS NULL"
+                       " AND created_at >= ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                       (since,)).fetchone()
+    return prompt_get(conn, row[0]) if row else None
+
+
+def prompt_answered(conn: Connection, message_id: str, *, at: str | None = None) -> None:
+    conn.execute("UPDATE notify_prompts SET answered_at = coalesce(answered_at, ?)"
+                 " WHERE message_id = ?", (at or _now(), str(message_id)))

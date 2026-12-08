@@ -1381,12 +1381,15 @@ CREATE TABLE IF NOT EXISTS notify_buttons (
 -- a reply answers; this says what that message asked.
 CREATE TABLE IF NOT EXISTS notify_prompts (
   message_id   TEXT PRIMARY KEY,         -- Telegram's id of the question
-  kind         TEXT NOT NULL,            -- reason | other
+  kind         TEXT NOT NULL,            -- reason | other | partners | night | trial_note | book_line | run_note
   race_date    TEXT NOT NULL,
   race_no      INTEGER NOT NULL,
   horse_no     INTEGER,
   payload_json TEXT NOT NULL DEFAULT '{}',
-  created_at   TEXT NOT NULL
+  created_at   TEXT NOT NULL,
+  answered_at  TEXT                      -- a text not replying to a question goes to the
+                                         -- latest one still unanswered (store/connect
+                                         -- _migrate_notify_prompts adds it to an old table)
 );
 
 -- The owner's settings for the messenger, set from the phone (/quiet).

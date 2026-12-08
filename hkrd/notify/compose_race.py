@@ -145,7 +145,8 @@ def call_buttons(f: dict[str, Any]) -> list[list[dict[str, str]]]:
 
 
 def result_buttons(f: dict[str, Any]) -> list[list[dict[str, str]]] | None:
-    """The review's verdicts for each banker claimed in the race, two to a row."""
+    """The review's verdicts for each banker claimed in the race, two to a row,
+    then 📓 Book a horse and ✎ Note a run (jobs/notify_book) on every result."""
     d, n = _compact(f["race_date"]), f["race_no"]
     rows: list[list[dict[str, str]]] = []
     for c in f.get("claims") or []:
@@ -153,7 +154,9 @@ def result_buttons(f: dict[str, Any]) -> list[list[dict[str, str]]] | None:
                  "callback_data": f"v|{d}|{n}|{c['horse_no']}|{key}"}
                 for key, label in VERDICT_BUTTONS[bool(c["placed"])]]
         rows += [taps[i:i + 2] for i in range(0, len(taps), 2)]
-    return rows or None
+    rows.append([{"text": "📓 Book a horse", "callback_data": f"bk|{d}|{n}"},
+                 {"text": "✎ Note a run", "callback_data": f"nk|{d}|{n}"}])
+    return rows
 
 
 def late_block(moves: list[dict[str, Any]], names: dict[int, str]) -> str:
