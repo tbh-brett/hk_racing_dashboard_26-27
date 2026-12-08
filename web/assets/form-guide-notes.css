@@ -1,0 +1,37 @@
+/* form-guide-notes.css -- notes on a run or a trial, under the line they are
+   about. Moved out of formguide.css on 8 Dec 2026 (it sat at its line cap) when
+   the automatic book's notes joined the owner's. */
+
+/* Your own note on a run or a trial (owner, 7 Dec 2026: "highlight the
+   entire row ... for me to better read them"). The row it is about sits on a
+   raised ground with a bright rule down its left, and the note is written out
+   whole underneath in the page's brightest text, wrapping rather than
+   clipping. No hue: every hue on this page already means something, and the
+   book's teal now says what a booked horse has done. */
+.run-row.has-note, .trial-band .trial-line.has-note {
+  background: var(--note-ground); box-shadow: inset 3px 0 0 var(--note-rule);
+}
+.run-row.has-note:hover { background: var(--note-ground-hover); }
+.note-line {
+  padding: 3px 12px 5px 36px; background: var(--note-ground);
+  box-shadow: inset 3px 0 0 var(--note-rule); border-bottom: 1px solid var(--line);
+  font-size: var(--fs-sm); line-height: 1.45; color: var(--text); white-space: normal;
+}
+.note-line .cap {
+  font-family: var(--font-mono); font-size: var(--fs-xs); letter-spacing: .08em;
+  color: var(--text-muted); margin-right: 8px;
+}
+.note-line.trial .cap { color: var(--win); }
+.note-line .taps { color: var(--text-muted); }
+.trial-band .note-line { margin: -2px -12px 0; padding-left: 24px; font-family: var(--font); }
+
+/* The automatic book's note (jobs/auto_book writes "System: ..."). Shown since
+   8 Dec 2026 (owner: a 23 Sep system note "was not highlighted or shown"),
+   in the book's own orchid so it never reads as yours: query/book_tier still
+   counts only your notes. */
+.run-row.has-note.sys, .trial-band .trial-line.has-note.sys {
+  background: var(--book-sys-ground); box-shadow: inset 3px 0 0 var(--book-sys);
+}
+.run-row.has-note.sys:hover { background: var(--note-ground-hover); }
+.note-line.sys { background: var(--book-sys-ground); box-shadow: inset 3px 0 0 var(--book-sys); }
+.note-line.sys .cap, .note-line.trial.sys .cap { color: var(--book-sys); }

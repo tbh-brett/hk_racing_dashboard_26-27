@@ -9,16 +9,14 @@
 .trial-top {
   display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;
   margin-top: -2px; padding-left: 24px;
-  font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted);
+  font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-2);
 }
-.trial-top .cap { color: var(--text-faint); letter-spacing: .08em; margin-right: 2px; }
-.trial-top .sep { color: var(--text-faint); }
-.trial-top .pl { color: var(--text-dim); }
-.trial-top .mg { margin-left: 4px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+/* One colour for the whole line (owner, 8 Dec 2026: the faint and dim greys
+   of a first cut could barely be read). Only weight marks the horse itself,
+   and only green marks a next race that was won. */
+.trial-top .cap { letter-spacing: .08em; margin-right: 2px; }
+.trial-top .mg { margin-left: 4px; font-variant-numeric: tabular-nums; }
 /* The horse whose form this is: the one name the eye is looking for. */
-.trial-top .tt.self { color: var(--text); font-weight: 600; }
-/* Each one's next race: a winner since is the reading the line is for. */
-.trial-top .nx { margin-left: 5px; color: var(--text-faint); }
+.trial-top .tt.self { font-weight: 600; }
+.trial-top .nx { margin-left: 5px; }
 .trial-top .nx.won { color: var(--win); }
-/* How long before this race the trial was run. */
-.trial-band .trial-line .d .ago { color: var(--text-faint); }

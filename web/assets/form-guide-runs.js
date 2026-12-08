@@ -7,7 +7,7 @@ import { $, DASH, MINUS, classCell, compactDate, conditionLabel, drawText, el,
 import { replayLink } from './replay.js';
 import { state } from './form-guide-state.js';
 import { history } from './form-guide-card.js';
-import { h2hBand, noteLine, ownNote, trialBand } from './form-guide-horse.js';
+import { h2hBand, noteLine, noteShown, trialBand } from './form-guide-horse.js';
 import { showNote } from './form-guide-aside.js';
 import { toggleRun } from './form-guide.js';
 /* The run row's own columns.
@@ -45,8 +45,9 @@ function finClass(run) {
 function runRow(runner, run, index) {
   const key = runKey(runner.horse_no, run);
   const open = state.openRuns.has(key);
-  const noted = !!ownNote(noteFor(runner.horse_name, run));
-  const row = el('div', `run-row${open ? ' open' : ''}${noted ? ' has-note' : ''}`);
+  const noted = noteShown(noteFor(runner.horse_name, run));
+  const row = el('div', `run-row${open ? ' open' : ''}`
+    + `${noted ? ` has-note${noted.system ? ' sys' : ''}` : ''}`);
   row.addEventListener('click', (e) => {
     if (e.target.closest('.marks')) return;   // icons own their clicks
     toggleRun(key, runner, run);
@@ -413,8 +414,11 @@ export function detailBlock(runner) {
   }
   runs.forEach((run, i) => {
     box.append(runRow(runner, run, i));
-    const note = ownNote(noteFor(runner.horse_name, run));
-    if (note) box.append(noteLine('run', `YOUR RUN NOTE · ${compactDate(run.race_date)}`, note));
+    const note = noteShown(noteFor(runner.horse_name, run));
+    if (note) {
+      box.append(noteLine('run', `${note.system ? 'SYSTEM' : 'YOUR RUN'} NOTE · `
+        + `${compactDate(run.race_date)}`, note));
+    }
     if (state.openRuns.has(runKey(runner.horse_no, run))) {
       box.append(runDetail(runner, run));
     }

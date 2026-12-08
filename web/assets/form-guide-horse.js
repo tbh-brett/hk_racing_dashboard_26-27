@@ -21,7 +21,8 @@ export function trialBand(runner) {
   // The same rating the Trials page shows, from the same function. A second
   // rating written here would drift from that one within a season.
   found.forEach((t) => {
-    const row = el('div', `trial-line${ownNote(t.note) ? ' has-note' : ''}`);
+    const shown = noteShown(t.note);
+    const row = el('div', `trial-line${shown ? ` has-note${shown.system ? ' sys' : ''}` : ''}`);
     row.append(el('span', `q q-${t.quality_band.toLowerCase()}`, t.quality_mark));
     row.append(trialDate(t, state.date));
     row.append(el('span', 'v', `${t.venue} ${t.surface}`));
@@ -110,7 +111,8 @@ export function trialBand(runner) {
     // it used to ride at the end of a line that clips, and was the first
     // thing to go (owner, 7 Dec 2026: "highlight ... for me to better read
     // them").
-    if (ownNote(t.note)) band.append(noteLine('trial', `YOUR TRIAL NOTE · ${compactDate(t.trial_date)}`, t.note));
+    // The automatic book's note too, since 8 Dec 2026, under its own caption.
+    if (shown) band.append(noteLine('trial', `${shown.system ? 'SYSTEM' : 'YOUR TRIAL'} NOTE · ${compactDate(t.trial_date)}`, shown));
   });
   return band;
 }
@@ -122,9 +124,20 @@ export function ownNote(n) {
   return n && !String(n.note ?? '').startsWith('System:') ? n : null;
 }
 
-/** Your own note, written out whole under the run or trial it is about. */
+/** A note to draw under its run or trial: yours, or the automatic book's,
+ *  marked `system` with its "System:" prefix taken off because the caption
+ *  says whose it is. The 23 Sep note on SUPERB KING ("3rd of 12, beaten 1¼L
+ *  at 2.6 ...") sat behind a lit pen with no highlight and no line, because
+ *  the highlight was built for the owner's notes alone (owner, 8 Dec 2026). */
+export function noteShown(n) {
+  if (!n || !String(n.note ?? '').trim()) return null;
+  const system = String(n.note).startsWith('System:');
+  return { ...n, system, note: system ? String(n.note).replace(/^System:\s*/, '') : n.note };
+}
+
+/** A note written out whole under the run or trial it is about. */
 export function noteLine(kind, cap, note) {
-  const line = el('div', `note-line ${kind}`);
+  const line = el('div', `note-line ${kind}${note.system ? ' sys' : ''}`);
   line.append(el('span', 'cap', `✎ ${cap}`), document.createTextNode(note.note));
   const taps = [note.asked === 1 ? 'asked' : note.asked === 0 ? 'not asked' : null,
                 note.response ? `response ${note.response}` : null].filter(Boolean);
