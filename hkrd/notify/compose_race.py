@@ -1,0 +1,212 @@
+"""The words of the race-day messages (docs/proposal-messenger.md, phase 1).
+
+Pure: facts from `query/race_facts` in, Telegram HTML out. Read on a phone and
+nowhere else, so a call carries its own numbers, tables stay within about 30
+characters inside <pre> (the width a phone shows without wrapping), and every
+horse a call names carries what it is (book state, the Screen's rank) and the
+record of the tier it was named for.
+
+No money of the owner's appears anywhere: prices, chances and pool sizes only.
+"""
+from __future__ import annotations
+
+import html
+from typing import Any
+
+from hkrd.notify import setting
+
+__all__ = ["call", "late_block", "off_stamp", "change", "result", "night",
+           "page_link"]
+
+BASE_URL = "https://hkrd.fly.dev"
+WATCH_BANDS = ("STANDOUT", "POSITIVE")    # a trial worth a line in a call
+GAP_POINTS = 5.0                          # a model-v-place-pool gap worth a line
+# HKJC's incident lines that say nothing about the run (query/raceday's _ROUTINE
+# keeps the same ones off the page's flags).
+ROUTINE = ("no report", "sent for sampling", "passed a veterinary", "jumped fairly")
+
+
+def _e(value: Any) -> str:
+    return html.escape(str(value), quote=False)
+
+
+def _pct(v: float | None) -> str:
+    return "  –" if v is None else f"{v:3.0f}%"
+
+
+def _odds(v: float | None) -> str:
+    return "  –" if v is None else (f"{v:4.1f}" if v < 100 else f"{v:4.0f}")
+
+
+def _money(v: float) -> str:
+    return f"${v / 1e6:.1f}m" if v >= 1e6 else f"${v / 1e3:.0f}k"
+
+
+def page_link(page: str, date: str, race_no: int | None) -> str:
+    base = (setting("HKRD_PUBLIC_URL") or BASE_URL).rstrip("/")
+    race = f"&race={race_no}" if race_no else ""
+    return f'<a href="{base}/pages/{page}.html?date={date}{race}">open on the dashboard</a>'
+
+
+def _head(f: dict[str, Any]) -> str:
+    cls = f.get("race_class")
+    cls = f"C{cls}" if cls and str(cls).isdigit() else (cls or "")
+    track = "AWT " if f.get("surface") == "AWT" else ""
+    return (f"<b>R{f['race_no']} · {_e(f.get('venue') or '')} {track}{f.get('distance') or ''}m "
+            f"{_e(cls)} · {f.get('field_size')} run · off {_e(f.get('off_time') or '?')}</b>")
+
+
+def _book_line(r: dict[str, Any]) -> str:
+    b = r["book"]
+    who = {"system": " · system", "both": " · both books", "note": ""}.get(b["origin"], "")
+    state = f" · {_e(b['state_label'])}" if b.get("state_label") else ""
+    note = " ✎" if b.get("note") else ""
+    price = (f"\n   {_odds(r.get('win_odds')).strip()} · model {_pct(r.get('model_pct')).strip()}"
+             + (f" · place pool {_pct(r.get('pool_place_pct')).strip()}"
+                if r.get("pool_place_pct") is not None else ""))
+    tier = ""
+    if b.get("tier"):
+        rec = b.get("record")
+        tier = f"\n   {_e(b['tier'])} · {_e(b.get('action') or '')}"
+        if rec:
+            tier += f" · {rec['won']}/{rec['runs']} won v {rec['expected']} {_e(rec['label'])}"
+    return f"{b['mark']} #{r['horse_no']} {_e(r['horse_name'])}{state}{who}{note}{price}{tier}"
+
+
+def call(f: dict[str, Any], *, link: bool = True) -> str:
+    """The race call: book horses, the Screen's four against the pools, the
+    biggest gaps, what was said, trials worth a look, the money in the pools."""
+    runners = f["runners"]
+    lines = [f"🏇 {_head(f)}"]
+    book = [r for r in runners if r["book"]]
+    if book:
+        lines += ["", "<b>Your book</b>"] + [_book_line(r) for r in book]
+    four = sorted((r for r in runners if r["screen_rank"]), key=lambda r: r["screen_rank"])
+    if four:
+        table = ["SCREEN  tote  win  plc pool"]
+        for r in four:
+            table.append(f"#{r['horse_no']:<4} {_odds(r['win_odds'])} {_pct(r['model_pct'])}"
+                         f" {_pct(r['model_place_pct'])} {_pct(r['pool_place_pct'])}")
+        lines += ["", "<pre>" + "\n".join(table) + "</pre>"]
+    gaps = sorted((r for r in runners if r.get("place_gap") is not None
+                   and abs(r["place_gap"]) >= GAP_POINTS), key=lambda r: -abs(r["place_gap"]))[:2]
+    for r in gaps:
+        lines.append(f"GAP #{r['horse_no']} place: pool {r['pool_place_pct']:.0f}% "
+                     f"v model {r['model_place_pct']:.0f}%")
+    if f.get("pairs"):
+        lines.append("QPL pool top " + " · ".join(
+            f"{p['horse_nos'][0]}-{p['horse_nos'][1]} {p['prob']:.0f}%" for p in f["pairs"]))
+    said = sorted((r for r in runners if r["said"]),
+                  key=lambda r: (not (r["book"] or r["screen_rank"]), -len(r["said"])))[:4]
+    if said:
+        lines.append("SAID " + " · ".join(
+            f"#{r['horse_no']} " + ", ".join(_e(s) for s in r["said"][:3]) for r in said))
+    watch = [w for w in f.get("watch") or [] if w.get("band") in WATCH_BANDS][:3]
+    if watch:
+        lines.append("WATCH " + " · ".join(
+            f"#{w['horse_no']} {w['band'].lower()} trial {w['trial_date'][8:]}/{w['trial_date'][5:7]}, no note"
+            for w in watch))
+    if f.get("money"):
+        lines.append("MONEY " + " · ".join(f"{k} {_money(v)}" for k, v in f["money"].items())
+                     + (f" · {_e(f['band'])} race" if f.get("band") else ""))
+    if link:
+        lines.append(page_link("raceday", f["race_date"], f["race_no"]))
+    return "\n".join(lines)
+
+
+def late_block(moves: list[dict[str, Any]], names: dict[int, str]) -> str:
+    """The last ten minutes for the horses the call named. Attention, not a tip:
+    the tote pays the final dividend whenever the bet was struck."""
+    shown = sorted((m for m in moves if m.get("pct") is not None), key=lambda m: -abs(m["pct"]))[:5]
+    if not shown:
+        return "\n\n⏱ <b>Last 10 min</b>: no capture yet"
+    rows = []
+    for m in shown:
+        arrow = "▲ backed" if m["pct"] < 0 else ("▼ eased" if m["pct"] > 0 else "· flat")
+        rows.append(f"#{m['horse_no']:<3} {_odds(m['from'])} → {_odds(m['now'])} "
+                    f"{m['pct']:+4.0f}% {arrow}")
+    return ("\n\n⏱ <b>Last 10 min</b> (look, don't chase)\n<pre>" + "\n".join(rows) + "</pre>")
+
+
+def off_stamp(closed_at: str) -> str:
+    return f"\n\n🔒 <b>Off {closed_at[11:16]}</b>: pool shut, claims locked."
+
+
+def change(race_no: int, changes: list[str]) -> str:
+    return (f"⚠ <b>R{race_no} changed</b> since its call\n"
+            + "\n".join(_e(c) for c in changes))
+
+
+def _cut(text: str, limit: int) -> str:
+    """Cut at a word, and say so: a stewards' line stopped mid-word reads as a fault."""
+    text = " ".join(text.split())
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0] + " …"
+
+
+def _who(r: dict[str, Any]) -> str:
+    bits = []
+    if r.get("screen_rank"):
+        bits.append(f"Screen {r['screen_rank']}")
+    if r.get("book"):
+        after = r.get("state_after") or {}
+        b = r["book"]
+        label = after.get("label") or b.get("state_label") or b.get("tier") or "book"
+        bits.append(f"{after.get('mark') or b['mark']} {label}")
+    return " · ".join(bits)
+
+
+def result(f: dict[str, Any], *, link: bool = True) -> str:
+    """The first four, then the book and the Screen's four that missed them,
+    incidents for the horses that matter, and the next race as the double
+    priced it."""
+    ran = [r for r in f["runners"] if r.get("place")]
+    ran.sort(key=lambda r: r["place"])
+    lines = [f"🏁 <b>R{f['race_no']} result</b>"]
+    for r in ran[:4]:
+        who = _who(r)
+        lines.append(f"{r['place']} #{r['horse_no']} {_e(r['horse_name'])} "
+                     f"{_odds(r['win_odds']).strip()}" + (f" · {who}" if who else ""))
+    others = [r for r in ran[4:] if r.get("book") or r.get("screen_rank")]
+    if others:
+        lines.append("")
+        lines += [f"{r['place']}th #{r['horse_no']} {_e(r['horse_name'])} · {_who(r)}" for r in others]
+    interest = set(f["context"]["interest"]) | {r["horse_no"] for r in ran[:1]}
+    incidents = [r for r in ran if r["horse_no"] in interest and r.get("incident")
+                 and not r["incident"].strip().lower().startswith(ROUTINE)]
+    if incidents:
+        lines.append("")
+        lines += [f"⚑ #{r['horse_no']}: {_e(_cut(r['incident'], 220))}" for r in incidents]
+    s = f.get("second")
+    if s and s.get("runners"):
+        lines.append("")
+        lines.append(f"R{s['race_no']} as the double pool priced it: " + " · ".join(
+            f"#{x['horse_no']} {x['implied_pct']:.0f}%" for x in s["runners"])
+            + " (win pool now: " + "/".join(
+            f"{x['win_pct']:.0f}" if x.get("win_pct") is not None else "–"
+            for x in s["runners"]) + ")")
+    if link:
+        lines.append(page_link("results", f["race_date"], f["race_no"]))
+    return "\n".join(lines)
+
+
+def night(f: dict[str, Any], *, link: bool = True) -> str:
+    """The meeting counted against what the final prices expected."""
+    lines = [f"🌙 <b>{_e(f['venue'])} {f['race_date']}: {f['races']} races run</b>", "<pre>"]
+    for w in f["winners"]:
+        rank = f"S{w['screen_rank']}" if w.get("screen_rank") else "  "
+        lines.append(f"R{w['race_no']:<2} #{w['horse_no']:<2} {_odds(w['win_odds'])} {rank} "
+                     f"{w['horse_name'][:16]}")
+    lines.append("</pre>")
+    g = f["groups"]
+    label = {"book": "Your book", "screen": "Screen four", "top": "Screen's top pick"}
+    for key in ("book", "screen", "top"):
+        x = g[key]
+        if x["runs"]:
+            lines.append(f"{label[key]}: {x['runs']} ran · won {x['won']} v {x['exp_won']} expected"
+                         f" · placed {x['placed']} v {x['exp_placed']}")
+    lines.append("<i>Expected = the final win and place pools' chances.</i>")
+    if link:
+        lines.append(page_link("results", f["race_date"], None))
+    return "\n".join(lines)

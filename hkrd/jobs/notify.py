@@ -5,10 +5,13 @@
     python -m hkrd.jobs.notify --test             # two messages, to check the phone
 
 The schedule is the dumbest line in the crontab, as the odds capture's is: every
-minute, and the job decides. It asks `query/alerts` what is true now, has
-`notify/compose` word anything new, queues it in the outbox (`store/notify`) so
-that each key is said once, and sends what the outbox holds. A tick with
-nothing new and nothing to retry is one read and no network.
+minute, and the job decides. It asks `query/alerts` what is broken now and
+`jobs/notify_race` what a race day owes (a call at T-20 for every race, a
+result when the placings land, the night's summary), has `notify/compose` and
+`notify/compose_race` word anything new, queues it in the outbox
+(`store/notify`) so that each key is said once, sends what the outbox holds,
+and then edits the live race calls with the late money. A tick with nothing
+new and nothing to retry is a few reads and no network.
 
 QUIET HOURS. 00:30 to 07:30 in Hong Kong a message still goes, but silently: a
 04:10 model fit that failed is worth reading at breakfast, not at 04:10. Race
@@ -27,6 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from hkrd.jobs import notify_race
 from hkrd.notify import SendError, compose, transport
 from hkrd.query import alerts as alerts_q
 from hkrd.store import job_log
@@ -47,19 +51,25 @@ class NotifyReport:
     sent: list[str] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)
     expired: int = 0
+    edited: list[str] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)     # race messages not built
     skipped: str = ""                       # why nothing was sent at all
 
     @property
     def idle(self) -> bool:
-        return not (self.queued or self.sent or self.failed or self.expired)
+        return not (self.queued or self.sent or self.failed or self.expired
+                    or self.edited or self.errors)
 
     def render(self) -> str:
         line = (f"notify: {self.alerts} alert(s) true · {len(self.queued)} new · "
-                f"{len(self.sent)} sent · {len(self.failed)} failed · "
-                f"{self.expired} expired")
+                f"{len(self.sent)} sent · {len(self.edited)} edited · "
+                f"{len(self.failed)} failed · {self.expired} expired"
+                + (f" · {len(self.errors)} NOT BUILT" if self.errors else ""))
         lines = [line + (f" — {self.skipped}" if self.skipped else "")]
         lines += [f"  sent    {k}" for k in self.sent]
+        lines += [f"  edited  {k}" for k in self.edited]
         lines += [f"  FAILED  {k}" for k in self.failed]
+        lines += [f"  ERROR   {k}" for k in self.errors]
         return "\n".join(lines)
 
 
@@ -97,21 +107,27 @@ def run(db: Path | None = None, *, now: dt.datetime | None = None,
     try:
         init_db(conn)
         report.alerts, fresh = _messages(conn, now)
-        if dry_run:
-            report.queued = [m["key"] for m in fresh]
-            report.skipped = "dry run: nothing queued or sent"
-            for m in fresh:
-                print(f"--- {m['key']} ({'buzz' if m['ping'] else 'silent'})\n{m['text']}")
-            return report
         channel = transport.active()
-        if channel is None:
+        if channel is None and not dry_run:
+            # Before the race day is planned: building a race call costs
+            # seconds, and with nowhere to send it nothing would remember it
+            # was built, so it would be built again every minute.
             report.skipped = (f"no channel configured; {len(fresh)} message(s) not sent "
                               "(TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID, or NTFY_TOPIC)")
+            return report
+        race = notify_race.plan(conn, now=now, quiet=quiet_hours(now))
+        report.errors += race.errors
+        if dry_run:
+            report.queued = [m["key"] for m in fresh + race.fresh]
+            report.skipped = "dry run: nothing queued or sent"
+            for m in fresh + race.fresh:
+                print(f"--- {m['key']} ({'buzz' if m['ping'] else 'silent'})\n{m['text']}")
             return report
         via = transport.name(channel)
         with transaction(conn):
             report.expired = outbox.expire(conn, now=stamp)
             report.queued = [m["key"] for m in fresh if outbox.queue(conn, m, at=stamp)]
+            report.queued += notify_race.queue(conn, race, stamp=stamp)
         for m in outbox.sendable(conn, now=stamp):
             try:
                 mid = channel.send(m["text"], ping=bool(m["ping"]))
@@ -123,14 +139,18 @@ def run(db: Path | None = None, *, now: dt.datetime | None = None,
                 # for the next minute rather than holding this one for minutes.
                 break
             with transaction(conn):
-                outbox.mark_sent(conn, m["key"], mid, channel=via)
+                outbox.mark_sent(conn, m["key"], mid, channel=via, at=stamp)
             report.sent.append(m["key"])
+        report.edited, edit_errors = notify_race.edit(conn, channel, now=now)
+        report.failed += edit_errors
         if not report.idle:
             # Recorded only when something happened: an idle minute writing a
-            # row would be 1,440 rows a day saying nothing.
+            # row would be 1,440 rows a day saying nothing. A race message that
+            # could not be built fails the run, so the failure check says so.
             with transaction(conn):
-                job_log.record_source(conn, JOB, ok=not report.failed,
-                                      detail=report.render().split("\n")[0])
+                job_log.record_source(conn, JOB, ok=not (report.failed or report.errors),
+                                      detail="; ".join([report.render().split("\n")[0]]
+                                                       + report.errors)[:2000])
         return report
     finally:
         conn.close()

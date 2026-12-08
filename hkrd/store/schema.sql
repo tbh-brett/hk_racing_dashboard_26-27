@@ -1345,3 +1345,24 @@ CREATE TABLE IF NOT EXISTS notify_outbox (
   error         TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_notify_outbox_status ON notify_outbox(status, expires_at);
+
+-- A sent message that can still change (docs/proposal-messenger.md): a race
+-- call edited with the late money until the off, a result edited when HKJC
+-- posts its incidents. `context_json` is what the message was built from --
+-- the field as it stood, the runners it named, the prices at that moment --
+-- so a change to the field can be noticed and, later, a tap or a reply read
+-- back. `text` is what the phone shows now; an edit is sent only when the
+-- text it would show differs from it.
+CREATE TABLE IF NOT EXISTS notify_live (
+  key          TEXT    PRIMARY KEY,      -- the notify_outbox key it belongs to
+  kind         TEXT    NOT NULL,
+  race_date    TEXT,
+  race_no      INTEGER,
+  context_json TEXT    NOT NULL,
+  text         TEXT    NOT NULL,
+  edits        INTEGER NOT NULL DEFAULT 0,
+  edited_at    TEXT,
+  closed       INTEGER NOT NULL DEFAULT 0, -- 1 = it will not change again
+  error        TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_notify_live_open ON notify_live(closed, race_date);

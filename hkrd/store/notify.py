@@ -7,12 +7,15 @@ what turns that into one message: a key already here is never queued again.
 from __future__ import annotations
 
 import datetime as dt
+import json
 from typing import Any
 
 from .connect import Connection
 
 __all__ = ["known", "queue", "sendable", "mark_sent", "mark_failed",
-           "expire", "recent", "MAX_ATTEMPTS"]
+           "expire", "expire_keys", "recent", "MAX_ATTEMPTS",
+           "live_put", "live_open", "live_edited", "live_context", "live_error",
+           "live_close", "sent_id"]
 
 # A send that fails is retried each minute until it expires or has failed
 # this often, whichever comes first. Five is five minutes of Telegram being
@@ -57,7 +60,10 @@ def sendable(conn: Connection, *, now: str | None = None) -> list[dict[str, Any]
     return [dict(r) for r in conn.execute(
         "SELECT * FROM notify_outbox"
         " WHERE status IN ('due', 'failed') AND expires_at > ? AND attempts < ?"
-        " ORDER BY created_at, key", (now or _now(), MAX_ATTEMPTS))]
+        # Alerts first, then by race -- R5's result before R6's call when both
+        # fall due in the same minute -- and the night's summary last.
+        " ORDER BY created_at, kind = 'night', coalesce(race_no, 0), key",
+        (now or _now(), MAX_ATTEMPTS))]
 
 
 def mark_sent(conn: Connection, key: str, message_id: str, *, channel: str,
@@ -79,3 +85,70 @@ def recent(conn: Connection, limit: int = 20) -> list[dict[str, Any]]:
     return [dict(r) for r in conn.execute(
         "SELECT key, kind, status, ping, created_at, sent_at, channel, attempts, error"
         " FROM notify_outbox ORDER BY created_at DESC, key LIMIT ?", (limit,))]
+
+
+def expire_keys(conn: Connection, keys: list[str]) -> int:
+    """Close these messages unsent: a race call whose pool has shut is no use."""
+    if not keys:
+        return 0
+    marks = ",".join("?" * len(keys))
+    return conn.execute(
+        f"UPDATE notify_outbox SET status = 'expired' WHERE key IN ({marks})"
+        " AND status IN ('due', 'failed')", keys).rowcount
+
+
+def sent_id(conn: Connection, key: str) -> tuple[str, str] | None:
+    """(channel, message id) of a sent message, or None if it never went."""
+    row = conn.execute("SELECT channel, channel_message_id FROM notify_outbox"
+                       " WHERE key = ? AND status = 'sent'", (key,)).fetchone()
+    return (row[0], row[1]) if row and row[1] else None
+
+
+# ── messages that can still change ───────────────────────────────────────────
+def live_put(conn: Connection, key: str, kind: str, race_date: str | None,
+             race_no: int | None, context: dict[str, Any], text: str) -> None:
+    """Register a queued message as live, with what it was built from. A second
+    call for the same key changes nothing: the first build is the record."""
+    conn.execute(
+        "INSERT INTO notify_live (key, kind, race_date, race_no, context_json, text)"
+        " VALUES (?,?,?,?,?,?) ON CONFLICT (key) DO NOTHING",
+        (key, kind, race_date, race_no, json.dumps(context, separators=(",", ":")), text))
+
+
+def live_open(conn: Connection, race_date: str) -> list[dict[str, Any]]:
+    """Live messages of one meeting that may still change, with how they were sent."""
+    rows = conn.execute(
+        "SELECT l.*, o.status, o.channel, o.channel_message_id, o.sent_at"
+        " FROM notify_live l JOIN notify_outbox o ON o.key = l.key"
+        " WHERE l.race_date = ? AND l.closed = 0 ORDER BY l.race_no, l.key",
+        (race_date,)).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["context"] = json.loads(d.pop("context_json"))
+        out.append(d)
+    return out
+
+
+def live_edited(conn: Connection, key: str, text: str, *, at: str | None = None,
+                context: dict[str, Any] | None = None) -> None:
+    sets, args = ["text = ?", "edits = edits + 1", "edited_at = ?", "error = NULL"], [text, at or _now()]
+    if context is not None:
+        sets.append("context_json = ?")
+        args.append(json.dumps(context, separators=(",", ":")))
+    conn.execute(f"UPDATE notify_live SET {', '.join(sets)} WHERE key = ?", (*args, key))
+
+
+def live_context(conn: Connection, key: str, context: dict[str, Any]) -> None:
+    """Replace what a live message is built from (a changed field) without
+    counting an edit: the edit is counted when the new text is sent."""
+    conn.execute("UPDATE notify_live SET context_json = ? WHERE key = ?",
+                 (json.dumps(context, separators=(",", ":")), key))
+
+
+def live_error(conn: Connection, key: str, error: str) -> None:
+    conn.execute("UPDATE notify_live SET error = ? WHERE key = ?", (error[:500], key))
+
+
+def live_close(conn: Connection, key: str) -> None:
+    conn.execute("UPDATE notify_live SET closed = 1 WHERE key = ?", (key,))

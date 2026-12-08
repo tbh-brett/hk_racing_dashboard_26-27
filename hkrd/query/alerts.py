@@ -193,7 +193,13 @@ def _odds(conn: Connection, today: str, now: dt.datetime) -> list[dict[str, Any]
         "SELECT max(captured_at) v FROM odds_snapshots WHERE race_date = ? AND race_no = ?"
         " AND captured_at <= ?", (today, race["race_no"], _hk_naive(now))).fetchone()
     last = row["v"] if row else None
-    expected = market.interval_for(race["to_off"])
+    # The cadence that applied WHEN the last capture was taken decides when the
+    # next one is due. Judged by the cadence now, every race read as late for a
+    # minute at T-30, where the ladder steps from 15 minutes to 5: the capture
+    # at T-45 is on time and the next is due at T-30, not at T-40.
+    at_last = None if last is None else (race["off"] - _hk(last)).total_seconds() / 60.0
+    expected = max(market.interval_for(race["to_off"]),
+                   market.interval_for(at_last) if at_last is not None else 0)
     age = None if last is None else (now - _hk(last)).total_seconds() / 60.0
     facts = {"race_date": today, "race_no": race["race_no"],
              "off": race["off"].strftime("%H:%M"), "to_off": round(race["to_off"]),

@@ -246,3 +246,11 @@
 # a channel set (TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID, or NTFY_TOPIC) it sends
 # nothing and queues nothing, so it is safe to deploy before either exists.
 * * * * *   nice -n 19 python -m hkrd.jobs.notify --db /data/hkrd.db --quiet
+
+# A race's placings as soon as HKJC posts them, for the messenger's RESULT
+# (docs/proposal-messenger.md). Every minute, and the job decides: it asks HKJC
+# only about a race whose pool has shut in the last three hours and whose
+# placings are not stored, one page each -- about five requests a race on a
+# race day, and none on any other. The evening's full scrape still writes the
+# same rows, with the dividends.
+* * * * *   nice -n 19 python -m hkrd.jobs.fetch_run_races --db /data/hkrd.db --quiet

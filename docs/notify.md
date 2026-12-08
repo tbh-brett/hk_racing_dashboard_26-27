@@ -96,6 +96,57 @@ From 00:30 to 07:30 Hong Kong time messages still go, but silently.
 Nothing older than a day is reported, so switching it on does not announce the season's
 history.
 
+## Phase 1: race day
+
+Built 8 Dec 2026 from the owner's answers (`docs/proposal-messenger.md`). The checks
+are in `query/race_calls.py`, the facts in `query/race_facts.py`, the wording in
+`notify/compose_race.py`, and the minute's race-day half in `jobs/notify_race.py`.
+
+| Message | When | Buzz? |
+|---|---|---|
+| **Race call** | T−20 for **every** race, until its pool shuts | yes |
+| ⤷ *late money* | the call is edited each minute from T−10 with the move of each horse it named | edit (silent) |
+| ⤷ *off* | when the pool shuts the call is stamped and stops changing | edit (silent) |
+| **R changed** | a scratching or a new rider after the call was sent; the call is rebuilt | yes |
+| **Result** | when the race's placings are stored, about 2 to 6 minutes after the off | yes |
+| ⤷ *incidents* | HKJC's incident lines that arrive after the placings | edit (silent) |
+| **Night summary** | when every race has its placings | yes |
+
+**A race call** holds:
+- **Your book:** each book horse with its state, its price, the model's chance and the
+  place pool's chance, and its tier with that tier's record since 7 Oct.
+- **The Screen's four:** tote, model win, model place and place pool.
+- **GAP:** where the model and the place pool differ by 5 points or more.
+- **QPL pool top:** the pool's top two pairs.
+- **SAID:** interviews with their tone, the Racing & Sports and Racing To Win picks,
+  Fact Check features.
+- **WATCH:** a standout or positive trial since the last run, with no note.
+- **MONEY:** the money in the four pools.
+
+**A result** holds:
+- the first four, each with its price, its Screen rank and its new book state;
+- where the book and the Screen's four finished outside the first four;
+- incident lines for those horses, without the routine ones;
+- the next race as the double pool priced it.
+
+Dividends are left out, as the owner chose.
+
+**The night summary** counts the book, the Screen's four and the Screen's top pick:
+won and placed, against what the final win and place pools expected.
+
+**The late money never buzzes.** The proposal had one extra buzz for a 15% move. Over
+200 races since 1 Oct, a horse in the market's top four moved:
+- 25% or more in the last ten minutes in **88%** of races;
+- 50% or more in **53%** of races.
+
+A buzz that fires in most races carries no news.
+
+**Placings arrive within minutes.** A cron line runs `fetch_run_races --quiet` every
+minute. It asks HKJC about a race only between its pool shutting and its placings being
+stored, and for no more than three hours.
+
+**On ntfy** the calls, results and summary arrive, but nothing is edited.
+
 ## How it behaves
 
 - **Each message goes out once.** Every message is queued under a key in
@@ -111,14 +162,8 @@ history.
 
 ## Later phases (not built)
 
-See the concept, section 9:
-- card out;
-- the briefing the night before;
-- race morning;
-- race calls with the late-money edits and the Banker / Pass / Note buttons;
-- results;
-- the night summary;
-- the alert ledger.
-
-These need per-race results and dividends during a meeting first. At present
-`fetch_run_races` runs only from the Speed Map, and it stores no dividends.
+See `docs/proposal-messenger.md`:
+- **phase 2:** Banker / Pass taps, the one-line reason, the review buttons, commands;
+- **phase 3:** card out, trials to watch, the eve briefing, race morning, the morning
+  after, between meetings;
+- **phase 4:** the ledger and the Messenger page.
