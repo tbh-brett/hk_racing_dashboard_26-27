@@ -76,10 +76,11 @@ def desk(monkeypatch):
     calls = {"decide": [], "save": []}
 
     def decide(date, race_no, banker_no, *, decision, reason=None, confidence=None,
-               db=None, now=None, **kw):
+               partners=None, reasons=None, db=None, now=None, **kw):
         calls["decide"].append({"race": race_no, "horse": banker_no, "decision": decision,
-                                "reason": reason, "confidence": confidence})
-        return {"decision": {"partners": [1, 7]}, "ticket": {}}
+                                "reason": reason, "confidence": confidence,
+                                "partners": partners, "reasons": reasons})
+        return {"decision": {"partners": partners or [1, 7]}, "ticket": {}}
 
     def save(date, race_no, horse_no, *, db=None, now=None, **fields):
         calls["save"].append({"horse": horse_no, **fields})
@@ -127,30 +128,57 @@ def test_only_the_owner_is_answered(db, tg, desk):
 
 
 # ── the banker, in taps ──────────────────────────────────────────────────────
-def test_banker_how_sure_who_then_a_reason(db, tg, desk):
+def test_banker_how_sure_who_reasons_then_a_reason(db, tg, desk):
     inbound.handle(tap("b|20261209|6|4"), now=at("20:30"))
     sure = tg["send"][-1]
     assert "how sure" in sure["text"]
     assert [b["callback_data"] for b in sure["buttons"][0]] == [
         "s|20261209|6|4|strong", "s|20261209|6|4|fair", "s|20261209|6|4|weak"]
     inbound.handle(tap("s|20261209|6|4|fair", mid=101), now=at("20:31"))
-    assert tg["edit"][-1]["buttons"][0][1]["callback_data"] == "p|20261209|6|4|fair|kelvin"
-    inbound.handle(tap("p|20261209|6|4|fair|kelvin", mid=101), now=at("20:31"))
+    assert tg["edit"][-1]["buttons"][0][1]["callback_data"] == "p|20261209|6|4|kelvin"
+    inbound.handle(tap("p|20261209|6|4|kelvin", mid=101), now=at("20:31"))
+    assert "built on" in tg["edit"][-1]["text"] and desk["decide"] == []
+    # Trial (bit 0) and Draw (bit 7) on, then Trial off again, then Run on.
+    inbound.handle(tap("r|20261209|6|4|0|0", mid=101), now=at("20:31"))
+    first = tg["buttons"][-1][1]
+    assert first[0][0]["text"] == "✓ Trial" and first[0][0]["callback_data"] == "r|20261209|6|4|1|0"
+    inbound.handle(tap("r|20261209|6|4|1|7", mid=101), now=at("20:31"))
+    inbound.handle(tap("r|20261209|6|4|129|0", mid=101), now=at("20:31"))
+    inbound.handle(tap("r|20261209|6|4|128|1", mid=101), now=at("20:31"))
+    inbound.handle(tap("r|20261209|6|4|130|d", mid=101), now=at("20:32"))
     assert desk["decide"] == [{"race": 6, "horse": 4, "decision": "accept", "reason": None,
-                               "confidence": "fair"}]
+                               "confidence": "fair", "partners": None,
+                               "reasons": ["run", "draw"]}]
     assert desk["save"] == [{"horse": 4, "picked_by": "kelvin"}]
-    assert "Desk ticket with #1 #7" in tg["edit"][-1]["text"]
+    assert "Built on: Run, Draw" in tg["edit"][-1]["text"]
+    assert tg["edit"][-1]["buttons"][0][0]["callback_data"] == "k|20261209|6|4"
+    assert outbox.answer_get(db, DAY, 6)["answer"] == "banker"
     ask = tg["send"][-1]
     assert ask["force_reply"] and "Why #4" in ask["text"]
-    inbound.handle(say("Drawn 1 and the only speed", reply_to="102"), now=at("20:33"))
-    assert desk["decide"][-1]["reason"] == "Drawn 1 and the only speed"
+    inbound.handle(say("Drawn 1 and the only speed", reply_to=str(100 + len(tg["send"]))),
+                   now=at("20:33"))
+    last = desk["decide"][-1]
+    assert last["reason"] == "Drawn 1 and the only speed"
+    assert sorted(last["reasons"]) == ["draw", "run"]      # the reasons tapped survive the reason
     assert desk["save"][-1] == {"horse": 4, "picked_by": "kelvin"}
     assert "Reason saved" in tg["send"][-1]["text"]
 
 
+def test_partners_by_reply_keep_the_rest_of_the_claim(db, tg, desk):
+    outbox.draft_put(db, {"race_date": DAY, "race_no": 6, "horse_no": 4, "confidence": "strong",
+                          "picked_by": "me", "reasons": ["trial"], "partners": None,
+                          "reason": "the only speed"})
+    outbox.prompt_put(db, "300", "partners", DAY, 6, 4, {})
+    inbound.handle(say("#1, 7", reply_to="300"), now=at("20:34"))
+    last = desk["decide"][-1]
+    assert last["partners"] == [1, 7] and last["reasons"] == ["trial"]
+    assert last["reason"] == "the only speed" and last["confidence"] == "strong"
+    assert "desk ticket with #1 #7" in tg["send"][-1]["text"]
+
+
 def test_nothing_is_taken_once_the_pool_has_shut(db, tg, desk):
     db.execute("INSERT INTO market_close VALUES (?, 6, ?, 'STOP_SELL')", (DAY, f"{DAY}T20:46:00"))
-    inbound.handle(tap("p|20261209|6|4|strong|me"), now=at("20:47"))
+    inbound.handle(tap("r|20261209|6|4|1|d"), now=at("20:47"))
     assert desk["decide"] == [] and "pool has shut" in tg["answer"][-1]
 
 
@@ -168,8 +196,9 @@ def test_a_desk_refusal_comes_back_as_a_sentence(db, tg, monkeypatch):
     def refuse(*a, **k):
         raise suggest.TicketError("no price has been captured for this race")
     monkeypatch.setattr(decide_ticket, "decide", refuse)
-    inbound.handle(tap("p|20261209|6|4|weak|me", mid=101), now=at("20:30"))
+    inbound.handle(tap("r|20261209|6|4|0|d", mid=101), now=at("20:30"))
     assert "not taken" in tg["edit"][-1]["text"] and "no price" in tg["edit"][-1]["text"]
+    assert outbox.answer_get(db, DAY, 6) is None          # refused: the race is not answered
 
 
 def test_other_asks_for_a_number_and_checks_it(db, tg, desk):
@@ -182,9 +211,13 @@ def test_other_asks_for_a_number_and_checks_it(db, tg, desk):
     assert "banker #7 HORSE 7: how sure?" in tg["send"][-1]["text"]
 
 
-def test_pass_records_nothing(db, tg, desk):
+def test_pass_answers_the_race_and_undoes_an_earlier_banker(db, tg, desk):
     inbound.handle(tap("x|20261209|6"), now=at("20:30"))
     assert desk["decide"] == [] and tg["answer"] == ["Passed R6."]
+    assert outbox.answer_get(db, DAY, 6)["answer"] == "pass"
+    outbox.answer_put(db, DAY, 6, "banker", 4)
+    inbound.handle(tap("x|20261209|6"), now=at("20:31"))
+    assert desk["decide"][-1]["decision"] == "reject" and desk["decide"][-1]["horse"] == 4
 
 
 # ── the review, in taps ──────────────────────────────────────────────────────
@@ -240,3 +273,26 @@ def test_an_answer_that_fails_is_recorded_and_not_retried(db, monkeypatch, desk)
     assert out["handled"] and "error" in out
     row = db.execute("SELECT ok, detail FROM job_runs WHERE job = 'notify_inbound'").fetchone()
     assert row["ok"] == 0 and "ConnectionError" in row["detail"]
+
+
+def test_circumstances_come_pre_marked_from_the_stewards(db, tg, desk):
+    db.execute("INSERT INTO runner_comments (race_date, race_no, horse_no, comment_text, source)"
+               " VALUES (?, 6, 4, 'Over the concluding stages was held up for clear running.',"
+               " 'incident')", (DAY,))
+    inbound.handle(tap("v|20261209|6|4|circumstances", mid=77), now=at("21:00"))
+    ask = tg["send"][-1]
+    marked = [b["text"] for row in ask["buttons"] for b in row if b["text"].startswith("✓")]
+    assert marked == ["✓ Held up"] and "stewards named" in ask["text"]
+    held = [b["callback_data"] for row in ask["buttons"] for b in row if b["text"] == "Done"][0]
+    inbound.handle(tap(held, mid=120), now=at("21:01"))
+    assert desk["save"][-1] == {"horse": 4, "circumstances": ["traffic"]}
+
+
+def test_the_night_note_is_saved_from_a_reply(db, tg, monkeypatch):
+    notes = []
+    monkeypatch.setattr(review_banker, "reflect",
+                        lambda date, race_no, note, db=None, now=None: notes.append((race_no, note)))
+    outbox.prompt_put(db, "500", "night", DAY, 0, None, {})
+    inbound.handle(say("Pace held up all night; closers had no chance", reply_to="500"),
+                   now=at("23:10"))
+    assert notes == [(0, "Pace held up all night; closers had no chance")]

@@ -169,6 +169,36 @@ has to agree with the result.
 | `/quiet 60`, `/loud` | everything arrives silently for an hour; `/loud` ends it |
 | `/status` | the Freshness strip, anything broken, and today's messages by state |
 
+### Phase 2b: the desk on the phone, every race answered
+
+Built 8 Dec 2026, when the desk page had been used once (17 Nov) and the review last on
+20 Nov, against 299 statement bets in October and 196 in November. The owner's rule
+from then on: **every race is answered before the off, Banker or Pass.**
+
+- **Banker flow.** Banker #N → how sure → who picked it → **what it is built on**: the
+  desk's ten reasons, tapped on and off, then Done (`banker_record.REASONS`: trial, run,
+  pace, rider, stable, market, weak race, draw, class, gut). Done takes the ticket.
+  Then:
+  - **Change partners** asks for numbers by reply and makes it the desk's "edited"
+    ticket.
+  - **Why #N?** takes the one-line reason by reply.
+
+  Each step calls the desk with the **whole** claim so far (`notify_claim_draft`),
+  because the desk replaces a decision whole. Logic: `jobs/notify_desk.py`.
+- **Pass** answers the race. If a banker was taken earlier, it is rejected on the desk.
+- **T−15 reminder.** A race whose call has gone with no Banker or Pass gets one buzz at
+  T−15 (`answer_nudge`), carrying the call's buttons. Answers are kept in
+  `notify_race_answer`.
+- **Circumstances.** A *Circumstances* verdict asks which ones. The stewards' report
+  ticks what it names (`derive/circumstances`), and the owner's taps decide. Logic:
+  `jobs/notify_review.py`.
+- **Night note.** Under the night summary, "A line on the night?" by reply is saved as
+  the night's note (`review_banker.reflect`, race 0).
+- **The night summary** counts the answers (bankers, passes, unanswered races) and lists
+  the bankers still waiting for a verdict.
+
+Past bets with no claim are left alone, as the owner chose.
+
 **When the buttons appear.** They show only once `TELEGRAM_WEBHOOK_SECRET` is set.
 Until Telegram is pointed at the dashboard a tap would go nowhere. A race call's
 buttons go at the off, and every edit before that sends them again, because Telegram

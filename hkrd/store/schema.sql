@@ -1395,3 +1395,33 @@ CREATE TABLE IF NOT EXISTS notify_prefs (
   value      TEXT,
   updated_at TEXT NOT NULL
 );
+
+-- A banker claim being made on the phone, one tap at a time (phase 2b): how
+-- sure, who picked it, the reasons tapped, the partners, the line of reason.
+-- Every step calls the desk's decide with ALL of it, because the desk replaces
+-- a decision whole -- a reason written without the reasons tapped before it
+-- would erase them.
+CREATE TABLE IF NOT EXISTS notify_claim_draft (
+  race_date     TEXT    NOT NULL,
+  race_no       INTEGER NOT NULL,
+  horse_no      INTEGER NOT NULL,
+  confidence    TEXT,
+  picked_by     TEXT,
+  reasons_json  TEXT    NOT NULL DEFAULT '[]',
+  partners_json TEXT,                    -- NULL = the engine's
+  reason        TEXT,
+  updated_at    TEXT    NOT NULL,
+  PRIMARY KEY (race_date, race_no, horse_no)
+);
+
+-- Every race answered before the off (the owner's rule, 8 Dec 2026): a banker
+-- taken, or a pass. The last answer before the pool shut stands; the night's
+-- summary counts them, and a race still unanswered at T-15 is asked about.
+CREATE TABLE IF NOT EXISTS notify_race_answer (
+  race_date  TEXT    NOT NULL,
+  race_no    INTEGER NOT NULL,
+  answer     TEXT    NOT NULL,           -- banker | pass
+  horse_no   INTEGER,                    -- the banker, for a banker
+  answered_at TEXT   NOT NULL,
+  PRIMARY KEY (race_date, race_no)
+);

@@ -72,6 +72,9 @@ def _build(conn: Connection, c: dict[str, Any]) -> Built:
         return compose_race.result(facts), facts["context"], compose_race.result_buttons(facts)
     if c["kind"] == "night":
         return compose_race.night(race_facts.night(conn, c["race_date"])), None, None
+    if c["kind"] == "answer_nudge":
+        call = f"race_call:{c['race_date']}:R{c['race_no']}"
+        return compose_race.nudge(c["race_no"]), None, outbox.buttons_get(conn, call)
     raise ValueError(f"no wording for race-day message {c['kind']!r}")
 
 
@@ -240,3 +243,14 @@ def edit(conn: Connection, channel: ModuleType, *, now: dt.datetime) -> tuple[li
             with transaction(conn):
                 outbox.live_close(conn, row["key"])
     return edited, errors
+
+
+def after_send(conn: Connection, channel: ModuleType, message: dict[str, Any],
+               message_id: str, *, now: dt.datetime) -> None:
+    """What follows a message once it has gone: under the night's summary, the
+    question his night note answers. Telegram only, and only once the webhook
+    can hear the reply."""
+    if (message["kind"] == "night" and getattr(channel, "__name__", "").endswith("telegram")
+            and setting("TELEGRAM_WEBHOOK_SECRET")):
+        from hkrd.jobs import notify_review
+        notify_review.ask_night_note(conn, message["race_date"], message_id, now)

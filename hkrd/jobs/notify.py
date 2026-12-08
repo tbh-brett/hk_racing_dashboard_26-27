@@ -151,6 +151,10 @@ def run(db: Path | None = None, *, now: dt.datetime | None = None,
             with transaction(conn):
                 outbox.mark_sent(conn, m["key"], mid, channel=via, at=stamp)
             report.sent.append(m["key"])
+            try:
+                notify_race.after_send(conn, channel, m, mid, now=now)
+            except SendError as exc:
+                report.failed.append(f"after {m['key']}: {exc}")
         report.edited, edit_errors = notify_race.edit(conn, channel, now=now)
         report.failed += edit_errors
         if not report.idle:

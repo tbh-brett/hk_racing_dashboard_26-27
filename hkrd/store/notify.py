@@ -16,7 +16,8 @@ __all__ = ["known", "queue", "sendable", "mark_sent", "mark_failed",
            "expire", "expire_keys", "recent", "MAX_ATTEMPTS",
            "live_put", "live_open", "live_edited", "live_context", "live_error",
            "live_close", "sent_id", "key_for_message", "buttons_put", "buttons_get",
-           "prompt_put", "prompt_get", "pref_get", "pref_set"]
+           "prompt_put", "prompt_get", "pref_get", "pref_set", "draft_get", "draft_put",
+           "answer_put", "answer_get", "answers"]
 
 # A send that fails is retried each minute until it expires or has failed
 # this often, whichever comes first. Five is five minutes of Telegram being
@@ -203,3 +204,55 @@ def pref_set(conn: Connection, name: str, value: str | None, *, at: str | None =
     conn.execute("INSERT INTO notify_prefs (name, value, updated_at) VALUES (?,?,?)"
                  " ON CONFLICT (name) DO UPDATE SET value = excluded.value,"
                  " updated_at = excluded.updated_at", (name, value, at or _now()))
+
+
+# ── a claim made tap by tap, and every race answered ─────────────────────────
+def draft_get(conn: Connection, race_date: str, race_no: int, horse_no: int) -> dict[str, Any]:
+    row = conn.execute("SELECT * FROM notify_claim_draft WHERE race_date = ? AND race_no = ?"
+                       " AND horse_no = ?", (race_date, race_no, horse_no)).fetchone()
+    if row is None:
+        return {"race_date": race_date, "race_no": race_no, "horse_no": horse_no,
+                "confidence": None, "picked_by": None, "reasons": [], "partners": None,
+                "reason": None}
+    d = dict(row)
+    d["reasons"] = json.loads(d.pop("reasons_json"))
+    partners = d.pop("partners_json")
+    d["partners"] = json.loads(partners) if partners else None
+    return d
+
+
+def draft_put(conn: Connection, draft: dict[str, Any], *, at: str | None = None) -> None:
+    conn.execute(
+        "INSERT INTO notify_claim_draft (race_date, race_no, horse_no, confidence, picked_by,"
+        " reasons_json, partners_json, reason, updated_at) VALUES (?,?,?,?,?,?,?,?,?)"
+        " ON CONFLICT (race_date, race_no, horse_no) DO UPDATE SET"
+        " confidence = excluded.confidence, picked_by = excluded.picked_by,"
+        " reasons_json = excluded.reasons_json, partners_json = excluded.partners_json,"
+        " reason = excluded.reason, updated_at = excluded.updated_at",
+        (draft["race_date"], draft["race_no"], draft["horse_no"], draft.get("confidence"),
+         draft.get("picked_by"), json.dumps(sorted(draft.get("reasons") or [])),
+         json.dumps(draft["partners"]) if draft.get("partners") else None,
+         draft.get("reason"), at or _now()))
+
+
+def answer_put(conn: Connection, race_date: str, race_no: int, answer: str,
+               horse_no: int | None, *, at: str | None = None) -> None:
+    if answer not in ("banker", "pass"):
+        raise ValueError(f"an answer is banker or pass, not {answer!r}")
+    conn.execute(
+        "INSERT INTO notify_race_answer (race_date, race_no, answer, horse_no, answered_at)"
+        " VALUES (?,?,?,?,?) ON CONFLICT (race_date, race_no) DO UPDATE SET"
+        " answer = excluded.answer, horse_no = excluded.horse_no,"
+        " answered_at = excluded.answered_at",
+        (race_date, race_no, answer, horse_no, at or _now()))
+
+
+def answer_get(conn: Connection, race_date: str, race_no: int) -> dict[str, Any] | None:
+    row = conn.execute("SELECT * FROM notify_race_answer WHERE race_date = ? AND race_no = ?",
+                       (race_date, race_no)).fetchone()
+    return dict(row) if row else None
+
+
+def answers(conn: Connection, race_date: str) -> dict[int, dict[str, Any]]:
+    return {r["race_no"]: dict(r) for r in conn.execute(
+        "SELECT * FROM notify_race_answer WHERE race_date = ?", (race_date,))}

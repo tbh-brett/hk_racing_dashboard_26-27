@@ -5,6 +5,7 @@ few indexed reads. Building a message (`query/race_facts`) is the expensive
 part, and it is done only for a message that is due and has never been sent.
 
     race_call  T-20 for EVERY race (the owner chose every race), until its pool shuts
+    answer_nudge  T-15, the call has gone and the race has no Banker or Pass yet
     change     the field a sent call showed has changed (a scratching, a new rider)
     result     the race's placings are stored
     night      every race of the meeting has its placings
@@ -28,6 +29,7 @@ HK = dt.timezone(dt.timedelta(hours=8))
 LEAD_MIN = 20          # the call goes this far before the scheduled off
 LATE_MIN = 10          # the late-money window, as movement.split_move reads it
 CALL_GRACE_MIN = 15    # an off this late with the pool still open: stop calling it
+ASK_MIN = 15           # a race with no Banker or Pass this close to the off is asked about
 KEEP = dt.timedelta(hours=14)   # how long a result or summary stays worth sending
 
 
@@ -81,6 +83,11 @@ def due(conn: Connection, *, now: dt.datetime) -> list[dict[str, Any]]:
     card = races(conn, today, now=now)
     if not card:
         return []
+    answered = {x[0] for x in conn.execute(
+        "SELECT race_no FROM notify_race_answer WHERE race_date = ?", (today,))}
+    called = {x[0] for x in conn.execute(
+        "SELECT race_no FROM notify_outbox WHERE race_date = ? AND kind = 'race_call'"
+        " AND status = 'sent'", (today,))}
     out = []
     for r in card:
         n, key = r["race_no"], f"{today}:R{r['race_no']}"
@@ -90,6 +97,12 @@ def due(conn: Connection, *, now: dt.datetime) -> list[dict[str, Any]]:
             out.append({"kind": "race_call", "key": f"race_call:{key}", "ping": True,
                         "race_date": today, "race_no": n,
                         "expires_at": _iso(r["off"] + dt.timedelta(minutes=CALL_GRACE_MIN))})
+        # Every race answered before the off (the owner's rule, 8 Dec): a call
+        # that has gone and still has no Banker or Pass at T-15 is asked about.
+        if (open_ and n in called and n not in answered and r["to_off"] is not None
+                and 0 < r["to_off"] <= ASK_MIN):
+            out.append({"kind": "answer_nudge", "key": f"answer_nudge:{key}", "ping": True,
+                        "race_date": today, "race_no": n, "expires_at": _iso(r["off"])})
         if r["has_result"]:
             out.append({"kind": "result", "key": f"result:{key}", "ping": True,
                         "race_date": today, "race_no": n, "expires_at": _iso(now + KEEP)})

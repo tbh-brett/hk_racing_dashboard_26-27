@@ -237,5 +237,18 @@ def night(conn: Connection, date: str) -> dict[str, Any]:
                     g["exp_placed"] += p_place
     for g in groups.values():
         g["exp_won"], g["exp_placed"] = round(g["exp_won"], 1), round(g["exp_placed"], 1)
+    # Every race answered before the off (the owner's rule, 8 Dec), and the
+    # bankers the review still has no verdict on.
+    said = {r["race_no"]: r["answer"] for r in conn.execute(
+        "SELECT race_no, answer FROM notify_race_answer WHERE race_date = ?", (date,))}
+    answers = {"answered": len(said), "banker": sum(v == "banker" for v in said.values()),
+               "pass": sum(v == "pass" for v in said.values()),
+               "unanswered": [n for n in races if n not in said]}
+    judged = {(r[0], r[1]) for r in conn.execute(
+        "SELECT race_no, horse_no FROM banker_review WHERE race_date = ?"
+        " AND verdict IS NOT NULL", (date,))}
+    to_review = [f"R{k[1]} #{k[2]}" for k in sorted(banker_review.key_horses(conn, date, date))
+                 if (k[1], k[2]) not in judged]
     return {"race_date": date, "venue": venue, "races": len(races),
-            "winners": winners, "groups": groups}
+            "winners": winners, "groups": groups, "answers": answers,
+            "to_review": to_review}

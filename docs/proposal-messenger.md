@@ -1,8 +1,9 @@
 # Proposal: the race messenger, phases 1–4
 
 8 Dec 2026. Phase 0 (failures and the race-day check) is live as Fly v99. This document is
-the build for the rest. It follows the owner's answers given the same day. **Phases 1
-and 2 are built**, as described in `docs/notify.md`; phases 3 and 4 are not.
+the build for the rest. It follows the owner's answers given the same day. **Phases 1,
+2 and 2b (the desk on the phone) are built**, as described in `docs/notify.md`; phases 3
+and 4 are not.
 
 ## What the owner asked for
 

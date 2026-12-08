@@ -16,7 +16,7 @@ from typing import Any
 from hkrd.notify import setting
 
 __all__ = ["call", "call_buttons", "late_block", "off_stamp", "change", "result",
-           "result_buttons", "night", "page_link", "VERDICT_BUTTONS"]
+           "result_buttons", "night", "nudge", "page_link", "VERDICT_BUTTONS"]
 
 # The banker review's verdicts as buttons, by whether the banker placed; the
 # keys are query/banker_review.VERDICTS', which also refuses one the result
@@ -238,6 +238,11 @@ def result(f: dict[str, Any], *, link: bool = True) -> str:
     return "\n".join(lines)
 
 
+def nudge(race_no: int) -> str:
+    return (f"⏳ <b>R{race_no}</b> is 15 minutes out and has no answer from you: "
+            "Banker or Pass?")
+
+
 def night(f: dict[str, Any], *, link: bool = True) -> str:
     """The meeting counted against what the final prices expected."""
     lines = [f"🌙 <b>{_e(f['venue'])} {f['race_date']}: {f['races']} races run</b>", "<pre>"]
@@ -254,6 +259,16 @@ def night(f: dict[str, Any], *, link: bool = True) -> str:
             lines.append(f"{label[key]}: {x['runs']} ran · won {x['won']} v {x['exp_won']} expected"
                          f" · placed {x['placed']} v {x['exp_placed']}")
     lines.append("<i>Expected = the final win and place pools' chances.</i>")
+    a = f.get("answers")
+    if a:
+        lines.append(f"\nYou answered {a['answered']} of {f['races']} races: "
+                     f"{a['banker']} banker{'s' if a['banker'] != 1 else ''}, "
+                     f"{a['pass']} pass{'es' if a['pass'] != 1 else ''}"
+                     + (f" · R{', R'.join(map(str, a['unanswered']))} unanswered"
+                        if a["unanswered"] else ""))
+    if f.get("to_review"):
+        lines.append(f"Reviews waiting: {len(f['to_review'])} "
+                     f"({', '.join(f['to_review'])}): the buttons are under each result.")
     if link:
         lines.append(page_link("results", f["race_date"], None))
     return "\n".join(lines)
