@@ -1,0 +1,24 @@
+/* trial-finish.css — the first four under a trial line (trial-finish.js).
+   Its own file: formguide.css is at its line cap. */
+
+/* A winner's margin is the one fact on the line that is good news. */
+.trial-band .trial-line .m.won { color: var(--win); }
+
+/* Indented under the line it belongs to, in the band's own type, so it reads
+   as part of that trial and not as a trial of its own. */
+.trial-top {
+  display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;
+  margin-top: -2px; padding-left: 24px;
+  font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted);
+}
+.trial-top .cap { color: var(--text-faint); letter-spacing: .08em; margin-right: 2px; }
+.trial-top .sep { color: var(--text-faint); }
+.trial-top .pl { color: var(--text-dim); }
+.trial-top .mg { margin-left: 4px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+/* The horse whose form this is: the one name the eye is looking for. */
+.trial-top .tt.self { color: var(--text); font-weight: 600; }
+/* Each one's next race: a winner since is the reading the line is for. */
+.trial-top .nx { margin-left: 5px; color: var(--text-faint); }
+.trial-top .nx.won { color: var(--win); }
+/* How long before this race the trial was run. */
+.trial-band .trial-line .d .ago { color: var(--text-faint); }

@@ -84,7 +84,12 @@ EXTRA_SOURCES = {
                     "briefing-format.js", "briefing-record.js",
                     "briefing-background.js", "background.js"],
     "bets.js": ["bets-entry.js"],
-    "form-guide.js": ["review.js"],
+    # split by section on 8 Dec 2026 (the 600-line cap)
+    "form-guide.js": ["review.js", "form-guide-state.js", "form-guide-card.js",
+                      "form-guide-horse.js", "form-guide-runs.js", "form-guide-aside.js",
+                      "trial-finish.js"],
+    "trials.js": ["trials-state.js", "trials-runner.js", "trials-batches.js",
+                  "trials-flagged.js", "trials-card.js", "trial-finish.js"],
     "results.js": ["review.js"],
     "blackbook.js": ["review.js"],
     "speed-map.js": ["shape-sim.js"],
@@ -294,7 +299,7 @@ def test_the_run_row_columns_are_the_order_the_owner_set() -> None:
     bare initial in the trailing cell), and the race's own pace, the runner's
     ESZ and its running positions had no column at all.
     """
-    text = (ASSETS / "form-guide.js").read_text(encoding="utf-8")
+    text = (ASSETS / "form-guide-runs.js").read_text(encoding="utf-8")
     head = re.search(r"const RUN_HEAD = \[(.*?)\n\];", text, re.S)
     assert head, "RUN_HEAD is no longer a literal array; this test cannot read it"
     labels = re.findall(r"\['([^']+)',", head.group(1))

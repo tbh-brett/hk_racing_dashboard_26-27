@@ -25,11 +25,15 @@ def format_race_time(seconds: float | None) -> str | None:
     The rule, stated so it cannot be misapplied: if a value could exceed 60
     seconds it is a race time and gets the colon form. A 22.91s sectional split
     is a segment and must stay as it is -- converting it would be actively wrong.
+
+    That rule is about the KIND of value, so a finish under a minute keeps the
+    colon too: a 1000m trial or straight sprint reads 0:57.33, as HKJC writes
+    it, not 57.33 in a column of 1:09.53s (owner, 8 Dec 2026).
     """
     if seconds is None:
         return None
     minutes, rest = divmod(float(seconds), 60.0)
-    return f"{int(minutes)}:{rest:05.2f}" if minutes >= 1 else f"{rest:.2f}"
+    return f"{int(minutes)}:{rest:05.2f}"
 
 
 def format_figure(figure: float | None, len_vs_race: float | None,

@@ -104,6 +104,12 @@ def trials_book(f: dict[str, Any]) -> str:
     lines = [f"🏁 <b>Book horses trialled {_day(f['trial_date'])}</b>"]
     for r in f["rows"]:
         where = f"{r['place']}/{r['field_size']}" if r.get("place") else "?"
+        # How far: what a winner won by, or how far behind it the horse was.
+        if r.get("place") == 1 and r.get("won_by_display"):
+            where += (" dead heat" if r["won_by_display"] == "DH"
+                      else f" won by {r['won_by_display']}")
+        elif r.get("margin_display"):
+            where += f" {r['margin_display']}"
         lines.append(f"{_e(r['horse_name'])} · batch {r['trial_no']} {_e(r.get('venue') or '')} · "
                      f"{where} · {BAND.get(r.get('band'), 'trial')}"
                      + (f"\n   {_e(_cut(r.get('comment'), 100))}" if r.get("comment") else ""))

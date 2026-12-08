@@ -132,7 +132,9 @@ def test_the_form_guide_writes_the_note_where_it_reads_it() -> None:
     `trial_notes` and the promotion to `source_trial_no`. Calling it with a
     run subject would file a note on a race that morning instead, silently.
     """
-    src = (ROOT / "web" / "assets" / "form-guide.js").read_text(encoding="utf-8")
+    # the page and the modules it was split into on 8 Dec 2026
+    src = "\n".join(p.read_text(encoding="utf-8")
+                    for p in sorted((ROOT / "web" / "assets").glob("form-guide*.js")))
     assert "trialSubject" in src, (
         "the Form Guide's trial band does not open the review form on a trial")
     # And through the one shared form, never a second copy. `test_smoke.py`

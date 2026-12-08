@@ -324,3 +324,59 @@ def test_one_bad_day_is_reported_and_the_walk_goes_on(tmp_path):
                                     session=hkjc)
     assert report.asked == 3 and report.trial_days == 1 and len(report.errors) == 1
     assert not report.ok and not report.stopped
+
+
+# ── stored days read before the margin was ───────────────────────────────────
+
+def _stored_without_margins(db, date):
+    """A day as the old parser stored it: the winner 0.0, every other NULL."""
+    scrape_trials.scrape(date, db=db, session=_Page(TRIALS_HTML))
+    conn = get_conn(db)
+    with conn:
+        conn.execute("UPDATE trials SET lengths_behind = CASE place WHEN 1 THEN 0.0 END "
+                     "WHERE trial_date = ?", (date,))
+    conn.close()
+
+
+def test_refetch_asks_again_only_for_stored_days_with_no_margin(tmp_path):
+    db = tmp_path / "t.db"
+    _stored_without_margins(db, "2026-01-06")
+    _stored_without_margins(db, "2026-01-08")
+    scrape_trials.scrape("2026-01-07", db=db, session=_Page(TRIALS_HTML))  # has its margins
+    hkjc = _ByDate({"2026-01-06", "2026-01-07", "2026-01-08"})
+    report = scrape_trials.refetch("2026-01-01", "2026-01-31", db=db, session=hkjc)
+    assert hkjc.asked == ["2026-01-08", "2026-01-06"]          # newest first, never 07
+    assert report.ok and report.days == 2 and report.with_margin > 0
+    conn = get_conn(db)
+    filled = conn.execute("SELECT count(*) FROM trials WHERE place > 1 "
+                          "AND lengths_behind > 0").fetchone()[0]
+    conn.close()
+    assert filled == 2 * 3                                     # two behind the winner, three days
+    again = _ByDate({"2026-01-06", "2026-01-08"})
+    scrape_trials.refetch("2026-01-01", "2026-01-31", db=db, session=again)
+    assert again.asked == []                                   # idempotent
+
+
+def test_refetch_outside_its_range_asks_nothing(tmp_path):
+    db = tmp_path / "t.db"
+    _stored_without_margins(db, "2025-06-03")
+    hkjc = _ByDate({"2025-06-03"})
+    report = scrape_trials.refetch("2026-01-01", "2026-01-31", db=db, session=hkjc)
+    assert hkjc.asked == [] and report.days == 0 and report.ok
+
+
+def test_one_stray_cell_read_by_the_old_parser_does_not_hide_a_blank_batch(tmp_path):
+    """The old parser did read a bare "1/2" now and then; a test on the whole
+    day skipped 14 Oct 2025 on the strength of one such cell elsewhere."""
+    db = tmp_path / "t.db"
+    _stored_without_margins(db, "2025-10-14")
+    conn = get_conn(db)
+    with conn:
+        conn.executemany(
+            "INSERT INTO trials (trial_date, trial_no, horse_name, place, finish_time, "
+            "lengths_behind, venue) VALUES ('2025-10-14', 3, ?, ?, ?, ?, 'ST')",
+            [("STRAY WINNER", 1, 58.0, 0.0), ("STRAY HALF", 2, 58.08, 0.5)])
+    conn.close()
+    hkjc = _ByDate({"2025-10-14"})
+    scrape_trials.refetch("2025-10-01", "2025-10-31", db=db, session=hkjc)
+    assert hkjc.asked == ["2025-10-14"]

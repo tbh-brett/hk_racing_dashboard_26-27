@@ -10,10 +10,11 @@ So the rating is `derive/trial_quality.rate`, called here and nowhere else, and
 the Form Guide's inline band reads the same function through `for_horses`. A
 second rating in the page would drift from this one within a season.
 
-HKJC publishes no trial margin. It is derived from the batch winner's time at
-the 0.16s per length HKJC's own race margins imply, and is SHOWN but does not
-enter the rating -- it was measured and does not carry (see
-derive/trial_quality).
+HKJC publishes a trial margin, and this module said it did not: the scrape
+read none of its spellings, so the margin was derived from the batch winner's
+time instead. It is read now where a row carries it and derived where it does
+not (`query/trial_finish`). Either way it is SHOWN but does not enter the
+rating -- it was measured and does not carry (see derive/trial_quality).
 
 Distance IS published, in the batch header, and this module said otherwise
 until `ingest/trials` was written against the page. The claim was wrong about
@@ -30,7 +31,7 @@ import functools
 from typing import Any
 
 from hkrd.derive.trial_quality import BANDS, rate as _rate
-from hkrd.query import book_state
+from hkrd.query import book_state, trial_finish
 from hkrd.query.types import format_race_time
 from hkrd.store.coerce import NO_COMMENT_PREFIX
 from hkrd.store.connect import Connection, get_conn
@@ -38,9 +39,7 @@ from hkrd.store.connect import Connection, get_conn
 __all__ = ["recent_batches", "batch", "for_horses", "list_horses", "standouts",
            "calibration", "SECONDS_PER_LENGTH"]
 
-# What a length is worth in a trial. HKJC's published race margins imply about
-# this over sprint trips, and every trial in the archive is a sprint.
-SECONDS_PER_LENGTH = 0.16
+SECONDS_PER_LENGTH = trial_finish.SECONDS_PER_LENGTH
 
 
 def _column(row, name: str):
@@ -86,7 +85,7 @@ def rate(*, place: int | None, field_size: int, margin: float | None = None,
 
 
 def _runner(row, field_size: int, best: float | None) -> dict[str, Any]:
-    margin = _margin(row["finish_time"], best)
+    margin, source = trial_finish.margin(row, best)
     quality = rate(place=row["place"], field_size=field_size, margin=margin,
                    comment=row["comment_text"])
     return {
@@ -99,6 +98,11 @@ def _runner(row, field_size: int, best: float | None) -> dict[str, Any]:
         # measurement in two notations on one screen.
         "finish_time_display": format_race_time(row["finish_time"]),
         "margin": margin,
+        # HKJC's lengths ("hkjc") or the time gap ("time"), and the figure as
+        # the page prints it. A winner has neither: what it won by is the
+        # next horse's margin, set where the batch is in hand.
+        "margin_source": source,
+        "margin_display": trial_finish.margin_text(margin, source),
         "venue": row["venue"], "surface": row["surface"],
         "gear": row["gear"], "comment": row["comment_text"],
         # Scraped since the first trials run, stored on every row, and dropped
@@ -264,8 +268,16 @@ def recent_batches(*, limit: int = 12, venue: str | None = None,
             f"SELECT DISTINCT trial_date, trial_no, venue FROM trials {where} "
             f"ORDER BY trial_date DESC, venue, trial_no LIMIT ?",
             [*params, limit]).fetchall()
-        return [batch(k["trial_date"], k["trial_no"], venue=k["venue"],
-                      conn=conn) for k in keys]
+        batches = [batch(k["trial_date"], k["trial_no"], venue=k["venue"],
+                         conn=conn) for k in keys]
+        # Each batch's win time against its morning: one read per MORNING in
+        # the feed, not one per batch (`query/trial_finish.mornings`).
+        timed: dict[str, dict] = {}
+        for b in batches:
+            if b["trial_date"] not in timed:
+                timed[b["trial_date"]] = trial_finish.mornings(conn, b["trial_date"])
+            b.update(timed[b["trial_date"]].get((b["venue"], b["trial_no"]), {}))
+        return batches
     finally:
         if own:
             conn.close()
@@ -350,6 +362,10 @@ def batch(date: str, trial_no: int, *, venue: str | None = None,
         field_size = rows[0]["field_size"]
         best = rows[0]["best_time"]
         runners = [_runner(r, field_size, best) for r in rows]
+        won = trial_finish.won_by(runners)
+        for r in runners:
+            if r["place"] == 1:
+                r.update(won)
 
         nxt = _next_starts(conn, [(r["horse_name"], date) for r in runners])
         notes = _notes(conn, date, trial_no)
@@ -369,7 +385,8 @@ def batch(date: str, trial_no: int, *, venue: str | None = None,
         for r in runners:
             r["retro"] = [
                 {"horse_name": o["horse_name"], "place": o["place"],
-                 "margin": o["margin"], "next_start": o["next_start"]}
+                 "margin": o["margin"], "margin_display": o["margin_display"],
+                 "next_start": o["next_start"]}
                 for o in runners if o["horse_name"] != r["horse_name"]]
 
         # Splits are the batch's, not the runner's: HKJC publishes one set of
@@ -380,6 +397,8 @@ def batch(date: str, trial_no: int, *, venue: str | None = None,
             "venue": rows[0]["venue"], "surface": rows[0]["surface"],
             "field_size": field_size,
             "winning_time": best,
+            "winning_time_display": format_race_time(best),
+            **won,
             "section_times": splits,
             "runners": runners,
             # Published in the batch header, so it is read where a scrape
@@ -456,6 +475,17 @@ def for_horses(names: list[str], *, before: str | None = None, limit: int = 2,
                 # calendar otherwise.
                 r["archived"] = bool(latest and str(r["trial_date"]) < str(latest))
                 bucket.append(r)
+        # Who filled the first four, and what the winner won by: one read for
+        # every trial kept, not one per trial.
+        tops = trial_finish.batches(conn, [(r["trial_date"], r["trial_no"], r["venue"])
+                                           for r in kept], before=before)
+        for trials in out.values():
+            for r in trials:
+                top = tops.get((r["trial_date"], r["trial_no"], r["venue"]), {})
+                r["top"] = top.get("top", [])
+                if r["place"] == 1:
+                    r.update({k: top.get(k) for k in
+                              ("won_by", "won_by_source", "won_by_display")})
         if next_start:
             nxt = _next_starts(conn, [(r["horse_name"], r["trial_date"])
                                       for r in kept])

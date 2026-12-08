@@ -72,12 +72,15 @@
 .batch-head .no { color: var(--page-accent); }
 .batch-head .k { font-size: var(--fs-xs); letter-spacing: .1em; color: var(--page-dim); }
 .batch-head .splits { color: var(--text-muted); }
+/* A batch won faster than the morning's others over its trip. */
+.batch-head .quick { color: var(--win); }
 .batch-head .right { margin-left: auto; color: var(--text-faint); font-size: var(--fs-xs); }
 
 .tr-head, .tr-row {
   display: grid; align-items: center;
+  /* MGN is wide enough for a winner's "WON 11.25L". */
   grid-template-columns: 26px 28px 26px minmax(140px, 1fr) 42px 92px 70px
-    52px 56px minmax(180px, 1.5fr) minmax(150px, 0.95fr) 96px;
+    72px 56px minmax(180px, 1.5fr) minmax(150px, 0.95fr) 96px;
   gap: 10px; padding: 0 14px;
 }
 .tr-head {

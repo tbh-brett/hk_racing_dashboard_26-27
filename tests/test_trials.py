@@ -140,7 +140,9 @@ def db(tmp_path):
     return path
 
 
-def test_margin_is_derived_from_the_batch_winner_because_hkjc_publishes_none(db):
+def test_without_hkjc_s_margin_it_is_derived_from_the_batch_winner_s_time(db):
+    """The fixture stores no lengths behind, as the archive did for 90% of
+    trial rows until 8 Dec 2026 (`query/trial_finish`)."""
     conn = get_conn(db)
     b = trials_q.batch("2026-05-01", 1, conn=conn)
     conn.close()
@@ -444,6 +446,7 @@ def test_the_trials_page_asks_for_the_next_start_when_it_searches():
     straight back to "no start since" on every row."""
     from pathlib import Path
 
-    js = (Path(__file__).resolve().parents[1] / "web/assets/trials.js"
-          ).read_text(encoding="utf-8")
+    # the page and the modules it was split into on 8 Dec 2026
+    js = "\n".join(p.read_text(encoding="utf-8") for p in sorted(
+        (Path(__file__).resolve().parents[1] / "web/assets").glob("trials*.js")))
     assert "trialsForHorses([name], null, 200, { next: true })" in js

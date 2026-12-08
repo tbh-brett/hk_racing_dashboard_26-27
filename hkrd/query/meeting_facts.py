@@ -117,6 +117,8 @@ def trials_book(conn: Connection, trial_date: str) -> dict[str, Any]:
                 rows.append({"horse_name": name, "trial_no": t["trial_no"],
                              "venue": t.get("venue"), "place": t.get("place"),
                              "field_size": t.get("field_size"), "margin": t.get("margin"),
+                             "margin_display": t.get("margin_display"),
+                             "won_by_display": t.get("won_by_display"),
                              "comment": t.get("comment"), "band": t.get("quality_band")})
     rows.sort(key=lambda r: (r["band"] != "STANDOUT", r["band"] != "POSITIVE", r["horse_name"]))
     return {"trial_date": trial_date, "rows": rows}

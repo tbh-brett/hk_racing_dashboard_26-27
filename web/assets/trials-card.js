@@ -13,13 +13,14 @@
  * Nothing here rates a trial: the mark comes from the server, from the engine
  * every surface reads.
  */
-import { api, num } from './api.js';
+import { api } from './api.js';
 import { el, DASH, compactDate, ordinal, trialReplayUrl,
          classCell } from './vocab.js';
 import { renderReview, trialSubject } from './review.js';
 import { bookClass } from './book-origin.js';
 import { tierChip, tapsText } from './book-tier.js';
 import { replayLink } from './replay.js';
+import { marginSource } from './trial-finish.js';
 
 /** The view's own state. `scope` is 'since' (trials since the last run, the
  *  default: what the last run cannot have told anyone) or 'recent' (the last
@@ -120,8 +121,11 @@ function trialLine(x, t, redraw) {
   row.append(q);
   row.append(el('span', `fin${t.place === 1 ? ' won' : ''}`,
     t.place === null ? DASH : `${t.place}/${t.field_size}`));
-  row.append(el('span', 'mgn', t.place === 1 ? 'WON'
-    : t.margin === null || t.margin === undefined ? DASH : `${num(t.margin, 1)}L`));
+  const mgn = el('span', `mgn${t.place === 1 ? ' won' : ''}`, t.place === 1
+    ? (t.won_by_display ? `WON ${t.won_by_display}` : 'WON')
+    : t.margin_display ?? DASH);
+  mgn.title = marginSource(t.place === 1 ? t.won_by_source : t.margin_source);
+  row.append(mgn);
   // The time it ran, m:ss.xx from the server's formatter — the notation every
   // race and trial time on the site is written in.
   row.append(el('span', 'tm', t.finish_time_display ?? DASH));

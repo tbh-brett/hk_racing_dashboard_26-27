@@ -216,7 +216,9 @@ def upsert_trials(conn: sqlite3.Connection, rows: Sequence[Row]) -> int:
             "jockey": r.get("jockey"),
             "trainer": r.get("trainer"),
             "draw": coerce.to_int(r.get("draw"), field="draw"),
-            "lengths_behind": r.get("lengths_behind"),
+            # The scrape hands over HKJC's text ("1-1/4", "N"), the legacy
+            # import a number; the results' parser reads both.
+            "lengths_behind": coerce.parse_lbw(r.get("lengths_behind")),
             "gear": coerce.parse_gear(r.get("gear")),
             "comment_text": r.get("comment_text"),
         })

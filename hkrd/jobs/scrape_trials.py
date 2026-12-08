@@ -3,6 +3,7 @@
     python -m hkrd.jobs.scrape_trials --date 2026-08-21   # one day
     python -m hkrd.jobs.scrape_trials                     # whatever is new
     python -m hkrd.jobs.scrape_trials --backfill 2019-05-01   # every older day, once
+    python -m hkrd.jobs.scrape_trials --refetch 2025-08-01    # stored days with no margin
 
 With no date it asks HKJC which trial days exist and fetches the recent ones
 the database does not have. That question has an answer at source — the page
@@ -32,10 +33,11 @@ from pathlib import Path
 
 from hkrd.ingest import trials as trials_ingest
 from hkrd.ingest._client import FetchError, NotFound
-from hkrd.store import job_log, upsert
+from hkrd.store import coerce, job_log, upsert
 from hkrd.store.connect import db_path, get_conn, init_db, transaction
 
-__all__ = ["scrape", "catch_up", "backfill", "TrialScrapeReport", "BackfillReport"]
+__all__ = ["scrape", "catch_up", "backfill", "refetch", "TrialScrapeReport",
+           "BackfillReport", "RefetchReport"]
 
 
 @dataclass
@@ -52,6 +54,10 @@ class TrialScrapeReport:
     # landed whole.
     with_positions: int = 0
     with_comment: int = 0
+    # HKJC's lengths behind, which every runner but a batch winner carries. It
+    # was 0 of every non-winner for sixteen months before anyone saw it, which
+    # is why it is counted beside the other two.
+    with_margin: int = 0
     # Batches with no position or no comment on ANY runner — the same test
     # `outstanding` uses to fetch the day again.
     unfinished: int = 0
@@ -74,7 +80,8 @@ class TrialScrapeReport:
                  f"  runners            {self.runners:>6}",
                  f"  with a distance    {self.with_distance:>6}",
                  f"  with positions     {self.with_positions:>6}",
-                 f"  with a comment     {self.with_comment:>6}"]
+                 f"  with a comment     {self.with_comment:>6}",
+                 f"  with a margin      {self.with_margin:>6}"]
         if self.unfinished:
             lines.append(f"  NOT YET PUBLISHED  {self.unfinished:>6} batches "
                          "— fetched again next run")
@@ -134,6 +141,7 @@ def scrape(date: str, *, db: Path | None = None,
                     "gear": r.get("gear"),
                     "comment_text": r.get("comment"),
                 } for r in batch.get("runners", [])]
+                _readable_margins(rows, report)
                 report.runners += upsert.upsert_trials(conn, rows)
                 if batch.get("distance"):
                     report.with_distance += len(rows)
@@ -141,6 +149,7 @@ def scrape(date: str, *, db: Path | None = None,
                 comments = sum(1 for r in rows if r["comment_text"])
                 report.with_positions += positions
                 report.with_comment += comments
+                report.with_margin += sum(1 for r in rows if r["lengths_behind"])
                 if rows and not (positions and comments):
                     report.unfinished += 1
 
@@ -162,6 +171,19 @@ def scrape(date: str, *, db: Path | None = None,
     finally:
         conn.close()
     return report
+
+
+def _readable_margins(rows: list[dict], report: TrialScrapeReport) -> None:
+    """A margin the results' parser cannot read is stored as no margin and
+    named in the report, rather than costing the whole trial day: one new
+    spelling in one cell is a minor input (AGENTS.md, error handling)."""
+    for row in rows:
+        try:
+            coerce.parse_lbw(row["lengths_behind"])
+        except coerce.CoerceError as exc:
+            report.errors.append(f"trials: {row['trial_date']} batch {row['trial_no']} "
+                                 f"{row['horse_name']}: {exc}")
+            row["lengths_behind"] = None
 
 
 # A batch HKJC has not finished publishing: the times are up, but no runner in
@@ -322,6 +344,99 @@ def backfill(start: str, end: str | None = None, *, db: Path | None = None,
     return report
 
 
+# ── stored days read before the margin was ────────────────────────────────────
+#
+# The scrape read none of HKJC's margin spellings until 8 Dec 2026, so every day
+# it stored before then holds a margin for no runner but the winner. `backfill`
+# skips a held day by design; this asks for exactly those days again. The
+# upsert keeps a stored value against a NULL, so a day asked again gains its
+# margins and loses nothing.
+
+# A day with a BATCH where horses finished behind the winner and none of them
+# carries a margin. HKJC gives every finisher one, so that batch was read by
+# the old parser -- which did read a bare "1/2", once in a while, so a test on
+# the whole day skipped 14 Oct 2025 and four other mornings on the strength of
+# one such cell. A lone blank cell in a batch otherwise read does not count:
+# asking for that day again would be asking every run.
+_NO_MARGIN_DAYS = """
+    SELECT DISTINCT trial_date FROM (
+        SELECT trial_date FROM trials
+         WHERE trial_date BETWEEN ? AND ?
+         GROUP BY trial_date, venue, trial_no
+        HAVING sum(place > 1 AND finish_time IS NOT NULL) > 0
+           AND sum(place > 1 AND lengths_behind > 0) = 0)
+     ORDER BY trial_date DESC
+"""
+
+
+@dataclass
+class RefetchReport:
+    """Stored trial days asked for again: how many, and what came back."""
+
+    start: str = ""
+    end: str = ""
+    days: int = 0               # stored days with no margin, asked again
+    runners: int = 0
+    with_margin: int = 0
+    still_none: int = 0         # days HKJC answered with no margin either
+    stopped: str = ""
+    errors: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return not self.errors and not self.stopped
+
+    def render(self) -> str:
+        lines = [f"  trial margins      {self.end} back to {self.start}",
+                 f"  days asked again   {self.days:>6}",
+                 f"  runners stored     {self.runners:>6}",
+                 f"  with a margin      {self.with_margin:>6}"]
+        if self.still_none:
+            lines.append(f"  NO MARGIN AT HKJC  {self.still_none:>6} days")
+        if self.errors:
+            lines.append(f"  ERRORS             {len(self.errors):>6}")
+            lines += [f"    {e}" for e in self.errors[:10]]
+        if self.stopped:
+            lines.append(f"  STOPPED            {self.stopped}")
+        return "\n".join(lines)
+
+
+def refetch(start: str, end: str | None = None, *, db: Path | None = None,
+            session=None, echo: Callable[[str], None] | None = None) -> RefetchReport:
+    """Every stored trial day from `end` (default today) back to `start` on
+    which no horse behind the winner has a margin, asked for again, newest
+    first. Idempotent: a day that gains its margins is not asked twice."""
+    end = end or dt.date.today().isoformat()
+    report = RefetchReport(start=start, end=end)
+    say = echo or (lambda _line: None)
+    conn = get_conn(db if db is not None else db_path())
+    try:
+        init_db(conn)
+        days = [r[0] for r in conn.execute(_NO_MARGIN_DAYS, (start, end))]
+    finally:
+        conn.close()
+    in_a_row = 0
+    for date in days:
+        one = scrape(date, db=db, session=session)
+        report.days += 1
+        if one.errors and not one.runners:
+            report.errors += one.errors
+            in_a_row += 1
+            say(f"  {date}  ERROR {one.errors[0]}")
+            if in_a_row >= STOP_AFTER_ERRORS:
+                report.stopped = (f"{in_a_row} days in a row failed, the last {date}; "
+                                  f"rerun with --to {date} once HKJC answers again")
+                break
+            continue
+        in_a_row = 0
+        report.errors += one.errors
+        report.runners += one.runners
+        report.with_margin += one.with_margin
+        report.still_none += not one.with_margin
+        say(f"  {date}  {one.runners:>4} runners {one.with_margin:>4} with a margin")
+    return report
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--date", default=None,
@@ -332,9 +447,18 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--backfill", metavar="FROM", default=None,
                     help="YYYY-MM-DD: ask for every date from --to back to FROM that the "
                          "database holds no trial for (HKJC lists only ~13 months)")
+    ap.add_argument("--refetch", metavar="FROM", default=None,
+                    help="YYYY-MM-DD: ask again for every STORED day from --to back to "
+                         "FROM on which no runner behind the winner has a margin")
     ap.add_argument("--to", default=None,
-                    help="YYYY-MM-DD: where --backfill starts (default yesterday)")
+                    help="YYYY-MM-DD: where --backfill or --refetch starts "
+                         "(default yesterday / today)")
     a = ap.parse_args(argv)
+
+    if a.refetch:
+        done = refetch(a.refetch, a.to, db=a.db, echo=lambda line: print(line, flush=True))
+        print(done.render())
+        return 0 if done.ok else 1
 
     if a.backfill:
         filled = backfill(a.backfill, a.to, db=a.db, echo=lambda line: print(line, flush=True))

@@ -74,24 +74,37 @@ def _positions(text: str) -> list[int]:
     return [int(p) for p in re.findall(r"\d+", _clean(text))]
 
 
-def _lbw(text: str) -> float | None:
-    """Lengths behind, from HKJC's mixed vulgar fractions.
+# The trial page names the short margins in words where a race result writes
+# codes. Mapped to the codes so the ONE margin parser (`store.coerce.parse_lbw`)
+# reads both pages; the lengths each code is worth live there and nowhere else.
+_LBW_WORDS = {"NOSE": "NOSE", "SHORT HEAD": "SH", "HEAD": "HD", "H": "HD",
+              "SHORT NECK": "SN", "NECK": "N"}
 
-    "1-1/2" is one and a half lengths, "-" is the winner, "3/4" is three
-    quarters. `float()` on any of them raises, and `pd.to_numeric` -- which
-    the old package used -- silently discards all three.
+
+def _lbw(text: str) -> str | None:
+    """Lengths behind, as text in the spelling a race result uses.
+
+    The trial page writes "1-1/4L", "2L", "3/4L", "Neck", "Head", "SH",
+    "Nose", "ML" and nothing at all for the winner -- counted over twenty
+    trial days to 8 Dec 2026 -- and, in 16 months read back, "2 1/4" with a
+    space nine times and a bare "H" once (NATURAL HIGH, 0.03s behind the
+    winner: a head). The parser this replaced knew only "1-1/4" and "3/4"
+    without the L, and removed every capital N before reading, so "Neck"
+    became "eck": every runner but the winner stored no margin, 90% of trial
+    rows from August 2025 to December 2026. Turned into lengths by the store,
+    at write time, with the parser the results use.
     """
-    raw = _clean(text).replace("N", "").strip()
+    raw = _clean(text)
     if not raw or raw in {"-", "--", "---"}:
-        return 0.0
-    match = re.match(r"^(\d+)?[-\s]*(\d+)/(\d+)$", raw)
-    if match:
-        whole = int(match.group(1) or 0)
-        return round(whole + int(match.group(2)) / int(match.group(3)), 3)
-    try:
-        return float(raw)
-    except ValueError:
         return None
+    word = _LBW_WORDS.get(raw.upper())
+    if word:
+        return word
+    # "1-1/4L" and "2L" ("3/4lL" once, 4 Jun 2026); "ML" (many lengths) keeps
+    # its L, which is no unit.
+    raw = re.sub(r"(?<=\d)\s*L+$", "", raw, flags=re.IGNORECASE)
+    # "2 1/4" is "2-1/4" with the hyphen typed as a space.
+    return re.sub(r"^(\d+)\s+(\d+/\d+)$", r"\1-\2", raw)
 
 
 def _map_columns(cells: list[str], source: str) -> dict[str, int]:
