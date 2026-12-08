@@ -1,0 +1,94 @@
+"""The days around a meeting, for jobs/notify's minute (phase 3).
+
+    card out      when a card is stored: each race's book line, trials to watch
+    eve           the night before at 21:00: an overview that buzzes, then each
+                  race in full, silently (the race call's facts, the Briefing's
+                  reasons to read it), with each field kept for the morning
+    morning       race day, four hours before race 1: what changed since the
+                  eve briefing; it buzzes only if something did
+    trials_book   a book horse trialled, rated as the Trials page rates it
+    comments_in   HKJC's comments on running, when they land, for the book
+                  horses and bankers of that meeting, and the auto-book's new
+                  entries
+
+The ✎ buttons on trials write the owner's trial note by reply
+(`jobs/notify_notes`), dated when written: before the race it is counted for.
+"""
+from __future__ import annotations
+
+import datetime as dt
+from types import ModuleType
+from typing import Any
+
+from hkrd.jobs.notify_race import RaceTick
+from hkrd.notify import compose_brief
+from hkrd.query import meeting_calls
+from hkrd.store import notify as outbox
+from hkrd.store.connect import Connection
+
+__all__ = ["plan"]
+
+
+def _facts() -> ModuleType:
+    """`query/meeting_facts`, loaded only on a minute that builds something."""
+    from hkrd.query import meeting_facts
+    return meeting_facts
+
+
+def _build(conn: Connection, c: dict[str, Any]) -> dict[str, Any]:
+    """Text, buttons, live context and buzz for one due message."""
+    f = _facts()
+    d = c["race_date"]
+    if c["kind"] == "card_out":
+        facts = f.card_out(conn, d)
+        return {"text": compose_brief.card_out(facts),
+                "buttons": compose_brief.note_buttons(facts["watch"])}
+    if c["kind"] == "eve":
+        return {"text": compose_brief.eve(f.eve(conn, d))}
+    if c["kind"] == "eve_race":
+        facts = f.eve_race(conn, d, c["race_no"])
+        return {"text": compose_brief.eve_race(facts),
+                "live": {"field": facts["context"]["field"]}, "live_closed": True}
+    if c["kind"] == "morning":
+        keys = [f"eve:{d}:R{n}" for (n,) in conn.execute(
+            "SELECT race_no FROM races WHERE race_date = ?", (d,))]
+        fields = {int(k.rsplit(":R", 1)[1]): ctx["field"]
+                  for k, ctx in outbox.live_contexts(conn, keys).items() if "field" in ctx}
+        facts = f.morning(conn, d, fields)
+        meta = conn.execute("SELECT venue, min(off_time) FROM races WHERE race_date = ?",
+                            (d,)).fetchone()
+        return {"text": compose_brief.morning(facts, venue=meta[0] or "", first_off=meta[1] or ""),
+                "ping": bool(facts["changes"])}
+    if c["kind"] == "trials_book":
+        facts = f.trials_book(conn, d)
+        rows = [{**r, "trial_date": d} for r in facts["rows"]]
+        return {"text": compose_brief.trials_book(facts),
+                "buttons": compose_brief.note_buttons(rows)}
+    if c["kind"] == "comments_in":
+        facts = f.comments_in(conn, d)
+        if not facts["rows"] and not facts["added"]:
+            return {"text": None}
+        return {"text": compose_brief.comments_in(facts)}
+    raise ValueError(f"no wording for meeting message {c['kind']!r}")
+
+
+def plan(conn: Connection, *, now: dt.datetime, quiet: bool) -> RaceTick:
+    """The meeting messages new at `now`, worded, in the shape `notify_race.queue` takes."""
+    tick = RaceTick()
+    due = meeting_calls.due(conn, now=now)
+    seen = outbox.known(conn, [c["key"] for c in due])
+    for c in due:
+        if c["key"] in seen:
+            continue
+        try:
+            built = _build(conn, c)
+        except Exception as exc:                    # noqa: BLE001 — recorded, not swallowed
+            tick.errors.append(f"{c['key']}: {type(exc).__name__}: {exc}")
+            continue
+        if built.get("text") is None:
+            continue                                 # nothing of his in it: no message
+        ping = built.get("ping", c["ping"])
+        tick.fresh.append({**c, "ping": ping and not quiet, "text": built["text"],
+                           "live": built.get("live"), "live_closed": built.get("live_closed"),
+                           "buttons": built.get("buttons")})
+    return tick

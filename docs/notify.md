@@ -226,6 +226,35 @@ Every tap writes a `notify_inbound` row to `job_runs`, so a failing webhook show
 the failure check. If the answer back to the phone fails, the route still answers 200,
 so Telegram does not deliver the same tap twice.
 
+## Phase 3: around the meeting
+
+Built 8 Dec 2026. The checks are in `query/meeting_calls.py`, the facts in
+`query/meeting_facts.py`, the wording in `notify/compose_brief.py`, and the job in
+`jobs/notify_meeting.py`.
+
+| Message | When | Buzz? |
+|---|---|---|
+| **Card out** | a stored card up to four days ahead, 08:00–22:00, until the eve takes over. Each race's book line (the Briefing's own words), and up to 8 trials to watch, each with a ✎ button. | yes |
+| **Eve overview** | the night before at 21:00, after the PC's 20:30 tips run. Every race in a line: reasons to read it, book horses, a lone leader. | yes |
+| **Eve race** | right after the overview, one per race: the race call's facts, plus the Briefing's reasons to read it. Each keeps the field it showed. | silent |
+| **Race morning** | four hours before race 1: what changed since the eve showed each field | only if something changed |
+| **Book horses trialled** | a trial day in the last two days with a book horse in it, rated as the Trials page rates it, with ✎ buttons | silent |
+| **Comments in** | HKJC's comments on running, which arrive 4–5 days after a meeting, for the book horses and bankers that ran (bankers and placed horses first, at most 12), plus the auto-book's new entries | silent |
+
+The trials worth watching are every declared book horse, plus any runner whose trial
+read standout or positive, with a trial since its last run and no note from the owner.
+
+**"The morning after" became "comments in".** The comments on running, and the
+auto-book that reads them, arrive 4–5 days after a meeting. A message the next morning
+would have had nothing in it.
+
+**✎ trial notes.** A ✎ tap asks for the note by reply (`jobs/notify_notes.py`), and
+the reply is written through `write_notes.save_trial_note`, the Trials page's own write.
+It is dated when written, which is before the race it will be counted for.
+
+No message can be refused for its length: `notify.fit` cuts at a line, closes a
+`<pre>` left open, and says it cut.
+
 ## How it behaves
 
 - **Each message goes out once.** Every message is queued under a key in
@@ -242,6 +271,4 @@ so Telegram does not deliver the same tap twice.
 ## Later phases (not built)
 
 See `docs/proposal-messenger.md`:
-- **phase 3:** card out, trials to watch, the eve briefing, race morning, the morning
-  after, between meetings;
 - **phase 4:** the ledger and the Messenger page.

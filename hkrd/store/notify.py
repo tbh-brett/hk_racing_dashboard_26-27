@@ -17,7 +17,7 @@ __all__ = ["known", "queue", "sendable", "mark_sent", "mark_failed",
            "live_put", "live_open", "live_edited", "live_context", "live_error",
            "live_close", "sent_id", "key_for_message", "buttons_put", "buttons_get",
            "prompt_put", "prompt_get", "pref_get", "pref_set", "draft_get", "draft_put",
-           "answer_put", "answer_get", "answers"]
+           "answer_put", "answer_get", "answers", "live_contexts"]
 
 # A send that fails is retried each minute until it expires or has failed
 # this often, whichever comes first. Five is five minutes of Telegram being
@@ -256,3 +256,13 @@ def answer_get(conn: Connection, race_date: str, race_no: int) -> dict[str, Any]
 def answers(conn: Connection, race_date: str) -> dict[int, dict[str, Any]]:
     return {r["race_no"]: dict(r) for r in conn.execute(
         "SELECT * FROM notify_race_answer WHERE race_date = ?", (race_date,))}
+
+
+def live_contexts(conn: Connection, keys: list[str]) -> dict[str, dict[str, Any]]:
+    """What these messages were built from, closed or not: the eve briefing's
+    fields, which the race morning compares with."""
+    if not keys:
+        return {}
+    marks = ",".join("?" * len(keys))
+    return {r[0]: json.loads(r[1]) for r in conn.execute(
+        f"SELECT key, context_json FROM notify_live WHERE key IN ({marks})", keys)}

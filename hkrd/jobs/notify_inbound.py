@@ -26,7 +26,7 @@ import hmac
 from pathlib import Path
 from typing import Any
 
-from hkrd.jobs import notify_desk, notify_review
+from hkrd.jobs import notify_desk, notify_notes, notify_review
 from hkrd.jobs.notify_common import HK, shut, stamp
 from hkrd.notify import compose_race, setting, telegram
 from hkrd.query import alerts as alerts_q, freshness, race_calls
@@ -66,6 +66,8 @@ def _tap(conn, cq: dict[str, Any], db: Path | None, now: dt.datetime) -> str:
         return notify_desk.tap(conn, data, cq, db, now)
     if data[0] in REVIEW_TAPS and len(data) >= 5:
         return notify_review.tap(conn, data, cq, db, now)
+    if data[0] == "n" and len(data) >= 4:
+        return notify_notes.tap(conn, data, cq, now)
     telegram.answer(cq["id"], "That button is from an older version.")
     return "unknown tap"
 
@@ -74,6 +76,7 @@ def _reply(conn, msg: dict[str, Any], prompt: dict[str, Any], db: Path | None,
            now: dt.datetime) -> str:
     return (notify_desk.reply(conn, msg, prompt, db, now)
             or notify_review.reply(conn, msg, prompt, db, now)
+            or notify_notes.reply(conn, msg, prompt, db, now)
             or "unknown prompt")
 
 

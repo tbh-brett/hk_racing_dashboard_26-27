@@ -71,7 +71,8 @@ def _book_line(r: dict[str, Any]) -> str:
     who = {"system": " · system", "both": " · both books", "note": ""}.get(b["origin"], "")
     state = f" · {_e(b['state_label'])}" if b.get("state_label") else ""
     note = " ✎" if b.get("note") else ""
-    price = (f"\n   {_odds(r.get('win_odds')).strip()} · model {_pct(r.get('model_pct')).strip()}"
+    price = ("\n   " + (f"{_odds(r.get('win_odds')).strip()} · " if r.get("win_odds") else "")
+             + f"model {_pct(r.get('model_pct')).strip()}"
              + (f" · place pool {_pct(r.get('pool_place_pct')).strip()}"
                 if r.get("pool_place_pct") is not None else ""))
     tier = ""

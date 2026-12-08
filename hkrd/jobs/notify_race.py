@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from types import ModuleType
 from typing import Any
 
-from hkrd.notify import SendError, compose_race, setting
+from hkrd.notify import SendError, compose_race, fit, setting
 from hkrd.query import race_calls
 from hkrd.store import notify as outbox
 from hkrd.store.connect import Connection, transaction
@@ -161,11 +161,14 @@ def queue(conn: Connection, tick: RaceTick, *, stamp: str) -> list[str]:
     taps = bool(setting("TELEGRAM_WEBHOOK_SECRET"))
     queued = []
     for m in tick.fresh:
+        m["text"] = fit(m["text"])
         if outbox.queue(conn, m, at=stamp):
             queued.append(m["key"])
             if m.get("live") is not None:
                 outbox.live_put(conn, m["key"], m["kind"], m["race_date"], m["race_no"],
                                 m["live"], m["text"])
+                if m.get("live_closed"):
+                    outbox.live_close(conn, m["key"])      # kept for reading, never edited
             if m.get("buttons") and taps:
                 outbox.buttons_put(conn, m["key"], m["buttons"])
     outbox.expire_keys(conn, tick.expire)
@@ -218,6 +221,10 @@ def edit(conn: Connection, channel: ModuleType, *, now: dt.datetime) -> tuple[li
             context = None
             if done:
                 buttons = None              # the off takes the Banker taps away
+        elif row["kind"] != "result":
+            with transaction(conn):
+                outbox.live_close(conn, row["key"])
+            continue
         else:                                       # a result, waiting for incidents
             count = _incidents(conn, today, row["race_no"])
             text, context = row["text"], None

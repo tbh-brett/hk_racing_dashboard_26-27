@@ -127,7 +127,11 @@ def call(conn: Connection, date: str, race_no: int) -> dict[str, Any]:
             "horse_no": no, "horse_name": r["horse_name"], "jockey": r.get("jockey"),
             "win_odds": r.get("win_odds"), "place_odds": r.get("place_odds"),
             "win_pct": r.get("win_pct"), "market_rank": r.get("market_rank"),
-            "model_pct": m.get("model_pct"), "model_place_pct": pp.get("model_pct"),
+            # The pools' module carries the model's place chance beside the pool;
+            # with no pool yet (the night before) it is the card's own.
+            "model_pct": m.get("model_pct"),
+            "model_place_pct": (pp.get("model_pct") if pp.get("model_pct") is not None
+                                else m.get("place_pct")),
             "pool_place_pct": pp.get("place_pct") if pp.get("place_source") == "place pool" else None,
             "place_gap": pp.get("gap_points") if pp.get("place_source") == "place pool" else None,
             "screen_rank": ranks.get(no), "book": _book(r), "said": said.get(no, [])})

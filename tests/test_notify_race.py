@@ -40,6 +40,10 @@ def _no_alerts(monkeypatch):
     """Phase 0's failure checks have their own tests (test_notify.py); here a
     race day with no odds captured would otherwise add its own messages."""
     monkeypatch.setattr(job.alerts_q, "current", lambda conn, *, now: [])
+    # And phase 3's messages around the meeting (test_notify_meeting.py): a
+    # race day at 18:10 is also inside the race morning's window.
+    from hkrd.jobs.notify_race import RaceTick
+    monkeypatch.setattr(job.notify_meeting, "plan", lambda conn, *, now, quiet: RaceTick())
 
 
 @pytest.fixture()

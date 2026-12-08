@@ -10,7 +10,9 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-__all__ = ["SendError", "setting"]
+__all__ = ["SendError", "setting", "fit"]
+
+LIMIT = 3900          # Telegram takes 4,096 characters; room for the closing tags
 
 
 class SendError(RuntimeError):
@@ -30,3 +32,21 @@ def setting(name: str) -> str:
             if sep and key.strip() == name:
                 return val.strip().strip('"').strip("'")
     return ""
+
+
+def fit(text: str) -> str:
+    """A message cut at a line to fit Telegram, a <pre> left open closed, and
+    the cut said: a message refused for its length would never be sent at all."""
+    if len(text) <= LIMIT:
+        return text
+    kept: list[str] = []
+    size = 0
+    for line in text.split("\n"):
+        if size + len(line) + 1 > LIMIT - 80:
+            break
+        kept.append(line)
+        size += len(line) + 1
+    out = "\n".join(kept)
+    if out.count("<pre>") > out.count("</pre>"):
+        out += "</pre>"
+    return out + "\n<i>… cut to fit; the rest is on the dashboard.</i>"

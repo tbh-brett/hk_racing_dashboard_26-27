@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from hkrd.jobs import notify_race
+from hkrd.jobs import notify_meeting, notify_race
 from hkrd.notify import SendError, compose, transport
 from hkrd.query import alerts as alerts_q
 from hkrd.store import job_log
@@ -123,7 +123,11 @@ def run(db: Path | None = None, *, now: dt.datetime | None = None,
             report.skipped = (f"no channel configured; {len(fresh)} message(s) not sent "
                               "(TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID, or NTFY_TOPIC)")
             return report
-        race = notify_race.plan(conn, now=now, quiet=quiet_now(conn, now))
+        quiet = quiet_now(conn, now)
+        race = notify_race.plan(conn, now=now, quiet=quiet)
+        meet = notify_meeting.plan(conn, now=now, quiet=quiet)
+        race.fresh += meet.fresh
+        race.errors += meet.errors
         report.errors += race.errors
         if dry_run:
             report.queued = [m["key"] for m in fresh + race.fresh]
