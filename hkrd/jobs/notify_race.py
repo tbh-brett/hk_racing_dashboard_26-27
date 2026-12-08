@@ -45,6 +45,7 @@ class RaceTick:
     fresh: list[dict[str, Any]] = field(default_factory=list)
     expire: list[str] = field(default_factory=list)       # calls whose race has gone
     contexts: list[tuple[str, dict, list]] = field(default_factory=list)   # changed fields
+    skip: list[dict[str, Any]] = field(default_factory=list)   # due, but nothing to say
     errors: list[str] = field(default_factory=list)
 
 
@@ -172,6 +173,8 @@ def queue(conn: Connection, tick: RaceTick, *, stamp: str) -> list[str]:
             if m.get("buttons") and taps:
                 outbox.buttons_put(conn, m["key"], m["buttons"])
     outbox.expire_keys(conn, tick.expire)
+    for c in tick.skip:
+        outbox.skip(conn, c, at=stamp)
     for key, ctx, buttons in tick.contexts:
         outbox.live_context(conn, key, ctx)
         if taps:

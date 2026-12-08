@@ -41,8 +41,27 @@ def _build(conn: Connection, c: dict[str, Any]) -> dict[str, Any]:
     d = c["race_date"]
     if c["kind"] == "card_out":
         facts = f.card_out(conn, d)
+        # The book horses it named, kept: one booked or entered later is told of.
         return {"text": compose_brief.card_out(facts),
-                "buttons": compose_brief.note_buttons(facts["watch"])}
+                "buttons": compose_brief.note_buttons(facts["watch"]),
+                "live": {"book_names": sorted({b["horse_name"] for b in facts["book"]})},
+                "live_closed": True}
+    if c["kind"] == "book_declared":
+        return {"text": compose_brief.declared(f.declared(conn, d, c["horse_name"]))}
+    if c["kind"] == "auto_added":
+        facts = f.auto_added(conn, d)
+        if not facts["entries"]:
+            return {"text": None}
+        return {"text": compose_brief.auto_added(facts),
+                "buttons": compose_brief.entry_buttons(facts["entries"], ("✓ Adopt", "ad"),
+                                                       ("✗ Drop", "dr"))}
+    if c["kind"] == "sweep":
+        facts = f.sweep(conn, d)
+        if not facts["entries"]:
+            return {"text": None}
+        return {"text": compose_brief.sweep(facts),
+                "buttons": compose_brief.entry_buttons(facts["entries"], ("↺ Keep", "kp"),
+                                                       ("💤 Retire", "rt"))}
     if c["kind"] == "eve":
         return {"text": compose_brief.eve(f.eve(conn, d))}
     if c["kind"] == "eve_race":
@@ -86,7 +105,8 @@ def plan(conn: Connection, *, now: dt.datetime, quiet: bool) -> RaceTick:
             tick.errors.append(f"{c['key']}: {type(exc).__name__}: {exc}")
             continue
         if built.get("text") is None:
-            continue                                 # nothing of his in it: no message
+            tick.skip.append(c)                      # nothing in it: remembered, not rebuilt
+            continue
         ping = built.get("ping", c["ping"])
         tick.fresh.append({**c, "ping": ping and not quiet, "text": built["text"],
                            "live": built.get("live"), "live_closed": built.get("live_closed"),

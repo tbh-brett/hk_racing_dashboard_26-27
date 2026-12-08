@@ -279,6 +279,27 @@ trial note from the phone replied to the trials list rather than to the question
 it, and was not saved; this is why. A text that answers nothing is told so in one line,
 not with the help list.
 
+## Any horse, any time, and keeping the book tidy
+
+Built 8 Dec 2026 (`jobs/notify_horse.py`, `query/horses.py`, `jobs/notify_book.py`).
+
+| On the phone | What it does |
+|---|---|
+| `/horse jin sheng` | the horse on one screen: its book entry and state, its next race, its last three runs, its latest trial and how many notes you have on it, with 📓 Book and ✎ Note |
+| `/book jin sheng` | books it from its last run, the same steps as 📓 under a result; a horse that has only trialled is booked from its trial |
+| `/note jin sheng` | a note on its last run, or a choice between that run and a trial since |
+| **🤖 The automatic book added N** (silent, the day it adds them) | ✓ Adopt makes a pick yours (`write_book.adopt`); ✗ Drop retires it |
+| **💤 Asleep in your book** (Mondays 10:00, silent) | ↺ Keep starts the count again (`write_book.renew`); 💤 Retire closes the entry; untouched, it stays asleep and muted |
+| **📓 NAME is declared** (buzz) | a book horse in a card after the card was announced: booked since, or added to the field |
+
+**Card out names your book horses.** The card-out message lists each book horse
+declared, by name and state. It keeps those names, so the "is declared" message only
+covers what is new since. That message never fires for a horse that has already run
+today, and never for a card announced before names were kept.
+
+A message that falls due with nothing in it is stored as `skipped`, so the minute job
+does not build it again. An example is a Monday with no asleep horses.
+
 ## How it behaves
 
 - **Each message goes out once.** Every message is queued under a key in

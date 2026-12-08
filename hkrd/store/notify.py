@@ -18,7 +18,7 @@ __all__ = ["known", "queue", "sendable", "mark_sent", "mark_failed",
            "live_close", "sent_id", "key_for_message", "buttons_put", "buttons_get",
            "prompt_put", "prompt_get", "pref_get", "pref_set", "draft_get", "draft_put",
            "answer_put", "answer_get", "answers", "live_contexts", "prompt_latest",
-           "prompt_answered"]
+           "prompt_answered", "skip"]
 
 # A send that fails is retried each minute until it expires or has failed
 # this often, whichever comes first. Five is five minutes of Telegram being
@@ -280,3 +280,13 @@ def prompt_latest(conn: Connection, *, since: str) -> dict[str, Any] | None:
 def prompt_answered(conn: Connection, message_id: str, *, at: str | None = None) -> None:
     conn.execute("UPDATE notify_prompts SET answered_at = coalesce(answered_at, ?)"
                  " WHERE message_id = ?", (at or _now(), str(message_id)))
+
+
+def skip(conn: Connection, due: dict[str, Any], *, at: str | None = None) -> None:
+    """A message that was due with nothing in it (no asleep horses this Monday):
+    remembered as 'skipped', so the minute does not build it again."""
+    conn.execute(
+        "INSERT INTO notify_outbox (key, kind, race_date, race_no, ping, text, created_at,"
+        " expires_at, status) VALUES (?,?,?,?,0,'',?,?,'skipped') ON CONFLICT (key) DO NOTHING",
+        (due["key"], due["kind"], due.get("race_date"), due.get("race_no"), at or _now(),
+         due["expires_at"]))

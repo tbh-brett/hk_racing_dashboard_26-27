@@ -11,12 +11,17 @@ Light, like `query/race_calls`: asked every minute, a few indexed reads.
     comments_in   a meeting in the last six days whose comments on running are
                   in (HKJC posts them four to five days after) and on which a book
                   horse or a banker ran
+    book_declared a book horse in a card AFTER the card was announced (booked
+                  since, or added to the field)
+    auto_added    the automatic book's picks of the last three days, to adopt or drop
+    sweep         Monday 10:00: the horses gone asleep, to retire or keep
 
 Each is keyed by its date, so it is said once. Nothing here builds a message.
 """
 from __future__ import annotations
 
 import datetime as dt
+import json
 from typing import Any
 
 from hkrd.store.connect import Connection
@@ -31,6 +36,8 @@ MORNING_LEAD = dt.timedelta(hours=4)
 TRIAL_DAYS = 2
 COMMENT_DAYS = 6
 PLACEHOLDER = "No Comments on Running%"
+AUTO_DAYS = 3                 # the automatic book's picks are offered for this long
+SWEEP_DAY, SWEEP_AT = 0, dt.time(10, 0)      # Monday, 10:00: the asleep horses
 
 
 def _iso(when: dt.datetime) -> str:
@@ -76,6 +83,7 @@ def due(conn: Connection, *, now: dt.datetime) -> list[dict[str, Any]]:
         if day == today and first and first - MORNING_LEAD <= now < first:
             out.append({"kind": "morning", "key": f"morning:{d}", "ping": True,
                         "race_date": d, "race_no": None, "expires_at": _iso(first)})
+    out += _book(conn, now, local, today, meetings)
     if local.time() >= CARD_HOURS[0]:
         since = (today - dt.timedelta(days=TRIAL_DAYS)).isoformat()
         for (td,) in conn.execute(
@@ -97,4 +105,47 @@ def due(conn: Connection, *, now: dt.datetime) -> list[dict[str, Any]]:
             out.append({"kind": "comments_in", "key": f"comments_in:{d}", "ping": False,
                         "race_date": d, "race_no": None,
                         "expires_at": _iso(now + dt.timedelta(days=1))})
+    return out
+
+
+def _book(conn: Connection, now: dt.datetime, local: dt.datetime, today: dt.date,
+          meetings: list) -> list[dict[str, Any]]:
+    """The book's own messages: a book horse declared after its card was announced,
+    the automatic book's new picks to adopt or drop, and Monday's sweep."""
+    out: list[dict[str, Any]] = []
+    for m in meetings:
+        d = m["race_date"]
+        row = conn.execute("SELECT l.context_json FROM notify_live l JOIN notify_outbox o"
+                           " ON o.key = l.key WHERE l.key = ? AND o.status = 'sent'",
+                           (f"card_out:{d}",)).fetchone()
+        if row is None:
+            continue                      # announced before names were kept: nothing to diff
+        shown = set(json.loads(row[0]).get("book_names") or [])
+        day = dt.date.fromisoformat(d)
+        eve_at = _at(day - dt.timedelta(days=1), EVE_AT)
+        for (name,) in conn.execute(
+                "SELECT DISTINCT u.horse_name FROM runners u JOIN blackbook b"
+                " ON b.horse_name = u.horse_name AND b.status = 'active'"
+                " WHERE u.race_date = ? AND coalesce(u.place_code, '') NOT LIKE 'W%'"
+                # Still to run: a horse booked from a result has already run today.
+                " AND u.place IS NULL AND NOT EXISTS (SELECT 1 FROM market_close m"
+                "  WHERE m.race_date = u.race_date AND m.race_no = u.race_no)", (d,)):
+            if name not in shown:
+                out.append({"kind": "book_declared", "key": f"book_declared:{d}:{name}",
+                            "ping": True, "race_date": d, "race_no": None,
+                            "horse_name": name, "expires_at": _iso(max(eve_at, now))})
+    if local.time() >= CARD_HOURS[0]:
+        since = (today - dt.timedelta(days=AUTO_DAYS)).isoformat()
+        for (d,) in conn.execute(
+                "SELECT DISTINCT source_date FROM blackbook WHERE origin = 'system'"
+                " AND status = 'active' AND adopted_date IS NULL AND added_date >= ?"
+                " AND source_date IS NOT NULL ORDER BY source_date", (since,)):
+            out.append({"kind": "auto_added", "key": f"auto_added:{d}", "ping": False,
+                        "race_date": d, "race_no": None,
+                        "expires_at": _iso(now + dt.timedelta(days=1))})
+    if local.weekday() == SWEEP_DAY and local.time() >= SWEEP_AT:
+        year, week, _ = local.isocalendar()
+        out.append({"kind": "sweep", "key": f"sweep:{year}-W{week:02d}", "ping": False,
+                    "race_date": today.isoformat(), "race_no": None,
+                    "expires_at": _iso(now + dt.timedelta(days=1))})
     return out

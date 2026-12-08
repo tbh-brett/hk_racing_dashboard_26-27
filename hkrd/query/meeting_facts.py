@@ -6,11 +6,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from hkrd.query import banker_review, briefing, race_facts, trial_card, trials
+from hkrd.query import (banker_review, blackbook_band, book_tier, briefing, race_facts,
+                        trial_card, trials)
 from hkrd.store.connect import Connection
 
 __all__ = ["card_out", "eve", "eve_race", "morning", "trials_book", "comments_in",
-           "WATCH_BANDS"]
+           "book_declared_on", "declared", "auto_added", "sweep", "WATCH_BANDS"]
 
 WATCH_BANDS = ("STANDOUT", "POSITIVE")
 MAX_WATCH = 8
@@ -54,7 +55,7 @@ def card_out(conn: Connection, date: str) -> dict[str, Any]:
               "booked": (r.get("book_line") or {}).get("booked") or 0}
              for r in b.get("races", [])]
     return {"race_date": date, "venue": b.get("venue"), "races": races,
-            "watch": _watch(conn, date)}
+            "watch": _watch(conn, date), "book": book_declared_on(conn, date)}
 
 
 def eve(conn: Connection, date: str) -> dict[str, Any]:
@@ -151,3 +152,56 @@ def comments_in(conn: Connection, date: str) -> dict[str, Any]:
         "SELECT horse_name, reasoning FROM blackbook WHERE origin = 'system'"
         " AND source_date = ? ORDER BY horse_name", (date,))]
     return {"race_date": date, "rows": rows, "more": more, "added": added}
+
+
+# ── the book's own messages ──────────────────────────────────────────────────
+MAX_BOOK = 12
+
+
+def book_declared_on(conn: Connection, date: str) -> list[dict[str, Any]]:
+    """Every book horse declared at a meeting, by name, in race order."""
+    rows = blackbook_band.declared_on(date, conn=conn)
+    out = [{"race_no": r["race_no"], "horse_no": r["horse_no"], "horse_name": r["horse_name"],
+            "state": (r.get("state") or {}).get("label"), "origin": r.get("origin"),
+            "both": r.get("both"), "reasoning": r.get("reasoning")}
+           for r in rows if r.get("status") == "active"]
+    return sorted(out, key=lambda r: (r["race_no"], r["horse_no"]))
+
+
+def declared(conn: Connection, date: str, name: str) -> dict[str, Any]:
+    """One book horse in a card announced before it was booked (or entered)."""
+    run = conn.execute(
+        "SELECT u.race_no, u.horse_no, r.venue, r.distance, r.race_class, r.off_time"
+        " FROM runners u JOIN races r USING (race_date, race_no)"
+        " WHERE u.race_date = ? AND u.horse_name = ?", (date, name)).fetchone()
+    entry = conn.execute("SELECT added_date, reasoning, origin FROM blackbook WHERE horse_name = ?"
+                         " AND status = 'active' ORDER BY added_date DESC LIMIT 1",
+                         (name,)).fetchone()
+    return {"race_date": date, "horse_name": name, "run": dict(run) if run else None,
+            "entry": dict(entry) if entry else None}
+
+
+def auto_added(conn: Connection, source_date: str) -> dict[str, Any]:
+    """The automatic book's picks from one day, not yet adopted or dropped."""
+    rows = [dict(r) for r in conn.execute(
+        "SELECT b.id, b.horse_name, b.reasoning, b.source_race_no, b.source_race,"
+        " (SELECT group_concat(t.tag, ',') FROM blackbook_tags t WHERE t.id = b.id) AS tags"
+        " FROM blackbook b WHERE b.origin = 'system' AND b.status = 'active'"
+        " AND b.adopted_date IS NULL AND b.source_date = ? ORDER BY b.source_race,"
+        " b.horse_name", (source_date,))]
+    return {"source_date": source_date, "entries": rows[:MAX_BOOK],
+            "more": max(0, len(rows) - MAX_BOOK)}
+
+
+def sweep(conn: Connection, today: str) -> dict[str, Any]:
+    """The horses gone asleep: three starts since booked, never placed."""
+    asleep = book_tier.asleep_entries(today=today, conn=conn)
+    if not asleep:
+        return {"entries": [], "more": 0}
+    marks = ",".join("?" * len(asleep))
+    rows = [dict(r) for r in conn.execute(
+        f"SELECT id, horse_name, added_date, renewed_date, reasoning, origin FROM blackbook"
+        f" WHERE id IN ({marks}) ORDER BY coalesce(renewed_date, added_date)", list(asleep))]
+    for r in rows:
+        r["starts"] = asleep[r["id"]]
+    return {"entries": rows[:MAX_BOOK], "more": max(0, len(rows) - MAX_BOOK)}

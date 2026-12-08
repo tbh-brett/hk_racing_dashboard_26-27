@@ -9,7 +9,7 @@ from typing import Any
 from hkrd.notify.compose_race import call as race_call, page_link
 
 __all__ = ["card_out", "note_buttons", "eve", "eve_race", "morning", "trials_book",
-           "trial_buttons", "comments_in"]
+           "trial_buttons", "comments_in", "declared", "auto_added", "sweep", "entry_buttons"]
 
 BAND = {"STANDOUT": "standout", "POSITIVE": "positive", "NEUTRAL": "neutral",
         "NEGATIVE": "negative", "UNTESTED": "untested"}
@@ -37,9 +37,15 @@ def card_out(f: dict[str, Any]) -> str:
     lines = [f"📋 <b>Card out: {_e(f['venue'])} {_day(f['race_date'])}</b>, "
              f"{len(f['races'])} races"]
     for r in f["races"]:
-        book = f" · {_e(r['book'])}" if r.get("booked") else ""
+        book = f" · {r['booked']} book" if r.get("booked") else ""
         lines.append(f"R{r['race_no']} {r.get('off_time') or ''} {r.get('distance') or ''}m "
                      f"{_e(_cls(r.get('race_class')))}{book}")
+    if f.get("book"):
+        lines.append(f"\n<b>📓 Your book declared ({len(f['book'])})</b>")
+        for b in f["book"]:
+            who = " · auto" if b.get("origin") == "system" and not b.get("both") else ""
+            lines.append(f"R{b['race_no']} #{b['horse_no']} {_e(b['horse_name'])}"
+                         + (f" · {_e(b['state'])}" if b.get("state") else "") + who)
     if f["watch"]:
         lines.append("\n<b>Trials to watch</b> (no note from you yet)")
         for w in f["watch"]:
@@ -132,4 +138,57 @@ def comments_in(f: dict[str, Any]) -> str:
         lines.append(f"\n<b>Auto-book added {len(f['added'])}</b>: "
                      + ", ".join(_e(a["horse_name"]) for a in f["added"]))
     lines.append(page_link("results", f["race_date"], None))
+    return "\n".join(lines)
+
+
+def declared(f: dict[str, Any]) -> str:
+    """A book horse in a card announced before it was booked or entered."""
+    run, entry = f.get("run") or {}, f.get("entry") or {}
+    lines = [f"📓 <b>{_e(f['horse_name'])} is declared</b>: {_day(f['race_date'])} "
+             f"{_e(run.get('venue') or '')} R{run.get('race_no', '?')} "
+             f"{run.get('off_time') or ''}, #{run.get('horse_no', '?')}, "
+             f"{run.get('distance') or ''}m {_e(_cls(run.get('race_class')))}"]
+    if entry:
+        lines.append(f"In your book since {_day(entry['added_date'])}"
+                     + (f": “{_e(_cut(entry.get('reasoning'), 120))}”" if entry.get("reasoning") else ""))
+    lines.append(page_link("raceday", f["race_date"], run.get("race_no")))
+    return "\n".join(lines)
+
+
+def entry_buttons(entries: list[dict[str, Any]], yes: tuple[str, str],
+                  no: tuple[str, str]) -> list[list[dict[str, str]]] | None:
+    """Two buttons an entry: (label, kind) for each, data kind|entry id."""
+    rows = [[{"text": f"{yes[0]} {e['horse_name']}"[:32], "callback_data": f"{yes[1]}|{e['id']}"},
+             {"text": no[0], "callback_data": f"{no[1]}|{e['id']}"}] for e in entries]
+    return rows or None
+
+
+def auto_added(f: dict[str, Any]) -> str:
+    lines = [f"🤖 <b>The automatic book added {len(f['entries']) + f['more']}</b> "
+             f"from {_day(f['source_date'])}: adopt the ones you want to follow."]
+    for x in f["entries"]:
+        # source_race reads '2026-12-04 R3' for a run and '2026-12-04 T5' for a trial.
+        tail = str(x.get("source_race") or "").split(" ")[-1]
+        where = (f"trial batch {tail[1:]}" if tail.startswith("T")
+                 else tail if tail.startswith("R") else "")
+        lines.append(f"{_e(x['horse_name'])}" + (f" ({where})" if where else "")
+                     + f": {_e(_cut(x.get('reasoning'), 90))}")
+    if f["more"]:
+        lines.append(f"<i>and {f['more']} more on the Blackbook page.</i>")
+    lines.append("<i>Adopt makes it yours (it no longer closes after its test); "
+                 "Drop retires it.</i>")
+    return "\n".join(lines)
+
+
+def sweep(f: dict[str, Any]) -> str:
+    lines = [f"💤 <b>Asleep in your book: {len(f['entries']) + f['more']}</b> "
+             "(three starts since booked, never placed)"]
+    for x in f["entries"]:
+        since = x.get("renewed_date") or x["added_date"]
+        lines.append(f"{_e(x['horse_name'])} · since {_day(since)}: "
+                     f"{_e(_cut(x.get('reasoning'), 80))}")
+    if f["more"]:
+        lines.append(f"<i>and {f['more']} more on the Blackbook page.</i>")
+    lines.append("<i>Keep starts its count again; Retire closes it. Untouched, it stays "
+                 "asleep and muted.</i>")
     return "\n".join(lines)

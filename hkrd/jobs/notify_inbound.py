@@ -26,7 +26,7 @@ import hmac
 from pathlib import Path
 from typing import Any
 
-from hkrd.jobs import notify_book, notify_desk, notify_notes, notify_review
+from hkrd.jobs import notify_book, notify_desk, notify_horse, notify_notes, notify_review
 from hkrd.jobs.notify_common import HK, shut, stamp
 from hkrd.notify import compose_race, setting, telegram
 from hkrd.query import alerts as alerts_q, freshness, race_calls
@@ -41,6 +41,9 @@ HELP = ("<b>hkrd messenger</b>\n"
         "/race 6: race 6's call\n"
         "/quiet 60: everything silent for an hour (/loud ends it)\n"
         "/status: what is current and what has been sent today\n"
+        "/horse jin sheng: a horse on one screen\n"
+        "/book jin sheng: book it from its last run\n"
+        "/note jin sheng: a note on its last run or trial\n"
         "Tap <b>Banker</b> on a race call to take the desk's ticket on it.")
 
 
@@ -75,6 +78,10 @@ def _tap(conn, cq: dict[str, Any], db: Path | None, now: dt.datetime) -> str:
         return notify_notes.tap(conn, data, cq, now)
     if data[0] in BOOK_TAPS and len(data) >= 3:
         return notify_book.tap(conn, data, cq, db, now)
+    if data[0] in notify_book.ENTRY_TAPS and len(data) == 2:
+        return notify_book.tap(conn, data, cq, db, now)
+    if data[0] in notify_horse.TAPS and len(data) >= 2:
+        return notify_horse.tap(conn, data, cq, now)
     telegram.answer(cq["id"], "That button is from an older version.")
     return "unknown tap"
 
@@ -161,6 +168,8 @@ def _command(conn, text: str, now: dt.datetime) -> str:
         return "loud"
     if word == "/status":
         return _status(conn, now)
+    if word in notify_horse.WORDS:
+        return notify_horse.command(conn, word, rest, now)
     telegram.send(HELP, ping=False)
     return "help"
 
