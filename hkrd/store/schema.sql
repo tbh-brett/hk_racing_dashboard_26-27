@@ -1366,3 +1366,32 @@ CREATE TABLE IF NOT EXISTS notify_live (
   error        TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_notify_live_open ON notify_live(closed, race_date);
+
+-- The buttons under a message (phase 2): a race call's Banker taps, a result's
+-- review taps. Kept apart from the message because they change on their own --
+-- a verdict tapped removes that horse's row -- and because every edit of the
+-- message must send them again or Telegram drops them.
+CREATE TABLE IF NOT EXISTS notify_buttons (
+  key          TEXT PRIMARY KEY,         -- the notify_outbox key they sit under
+  buttons_json TEXT NOT NULL             -- rows of {"text", "callback_data"}
+);
+
+-- A question the bot asked that is answered by replying to it: the reason for
+-- a banker, the number of an "other" banker. Telegram tells us which message
+-- a reply answers; this says what that message asked.
+CREATE TABLE IF NOT EXISTS notify_prompts (
+  message_id   TEXT PRIMARY KEY,         -- Telegram's id of the question
+  kind         TEXT NOT NULL,            -- reason | other
+  race_date    TEXT NOT NULL,
+  race_no      INTEGER NOT NULL,
+  horse_no     INTEGER,
+  payload_json TEXT NOT NULL DEFAULT '{}',
+  created_at   TEXT NOT NULL
+);
+
+-- The owner's settings for the messenger, set from the phone (/quiet).
+CREATE TABLE IF NOT EXISTS notify_prefs (
+  name       TEXT PRIMARY KEY,           -- quiet_until
+  value      TEXT,
+  updated_at TEXT NOT NULL
+);

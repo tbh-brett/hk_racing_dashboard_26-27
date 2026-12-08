@@ -147,6 +147,55 @@ stored, and for no more than three hours.
 
 **On ntfy** the calls, results and summary arrive, but nothing is edited.
 
+## Phase 2: answering back
+
+Built 8 Dec 2026. Telegram sends every tap and reply to `POST /api/telegram/hook`
+(`api/routes/telegram.py`). The route is open past the site password, because Telegram
+carries no session. It answers only with the shared secret in Telegram's
+`X-Telegram-Bot-Api-Secret-Token` header, and only for the owner's chat. Everything
+then goes through `jobs/notify_inbound.py`, which writes only through the desk's and
+the review's own write paths. Their rules still hold: a decision after the off is
+refused or marked late, a claim made before the off is never rewritten, and a verdict
+has to agree with the result.
+
+| On the phone | What it does |
+|---|---|
+| **Banker #N** under a race call | asks **how sure** (Strong / Fair / Weak), then **who picked it** (Me / Kelvin / Someone else). That takes the desk's ticket on that banker with the engine's partners (`decide_ticket.decide`, no stake), which writes the claim the review grades. |
+| **Reply** to "Why #N?" | the claim's one-line reason |
+| **Other #** | asks for a number by reply, checks the horse is running, then asks how sure |
+| **Pass** | nothing is recorded; the tap is only acknowledged |
+| a **verdict** under a result | the banker review's verdict (`review_banker.save`); the buttons offered depend on whether it placed, and that horse's row goes away once tapped |
+| `/next`, `/race 6` | the race call, now, with its buttons until the off |
+| `/quiet 60`, `/loud` | everything arrives silently for an hour; `/loud` ends it |
+| `/status` | the Freshness strip, anything broken, and today's messages by state |
+
+**When the buttons appear.** They show only once `TELEGRAM_WEBHOOK_SECRET` is set.
+Until Telegram is pointed at the dashboard a tap would go nowhere. A race call's
+buttons go at the off, and every edit before that sends them again, because Telegram
+drops a message's buttons on any edit that leaves them out.
+
+**Setting it up (once).** The secret is in the repo's `.env`.
+1. Stage it on Fly:
+
+   ```powershell
+   fly secrets set --stage "TELEGRAM_WEBHOOK_SECRET=$((Select-String -Path .env -Pattern '^TELEGRAM_WEBHOOK_SECRET=(.*)').Matches[0].Groups[1].Value)" -a hkrd
+   ```
+
+2. Deploy.
+3. Point Telegram at the dashboard. This needs the code from main:
+
+   ```
+   python -m hkrd.notify.telegram --set-webhook https://hkrd.fly.dev/api/telegram/hook
+   ```
+
+   Once the webhook is set, `python -m hkrd.notify.telegram` with no arguments (find the
+   chat id) stops working, because Telegram sends updates to one place only.
+   `--delete-webhook` undoes it.
+
+Every tap writes a `notify_inbound` row to `job_runs`, so a failing webhook shows up in
+the failure check. If the answer back to the phone fails, the route still answers 200,
+so Telegram does not deliver the same tap twice.
+
 ## How it behaves
 
 - **Each message goes out once.** Every message is queued under a key in
@@ -163,7 +212,6 @@ stored, and for no more than three hours.
 ## Later phases (not built)
 
 See `docs/proposal-messenger.md`:
-- **phase 2:** Banker / Pass taps, the one-line reason, the review buttons, commands;
 - **phase 3:** card out, trials to watch, the eve briefing, race morning, the morning
   after, between meetings;
 - **phase 4:** the ledger and the Messenger page.

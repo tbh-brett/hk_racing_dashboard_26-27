@@ -15,7 +15,8 @@ new and nothing to retry is a few reads and no network.
 
 QUIET HOURS. 00:30 to 07:30 in Hong Kong a message still goes, but silently: a
 04:10 model fit that failed is worth reading at breakfast, not at 04:10. Race
-nights end before 00:30.
+nights end before 00:30. /quiet from the phone does the same for as long as
+it says (`jobs/notify_inbound`).
 
 WHICH CHANNEL. Telegram if its token and chat id are set, otherwise ntfy if a
 topic is (`notify/transport`). A machine with neither queues nothing and says
@@ -37,7 +38,7 @@ from hkrd.store import job_log
 from hkrd.store import notify as outbox
 from hkrd.store.connect import get_conn, init_db, transaction
 
-__all__ = ["run", "main", "NotifyReport", "quiet_hours"]
+__all__ = ["run", "main", "NotifyReport", "quiet_hours", "quiet_now"]
 
 JOB = "notify"
 QUIET_FROM = dt.time(0, 30)
@@ -78,12 +79,19 @@ def quiet_hours(now: dt.datetime) -> bool:
     return QUIET_FROM <= local < QUIET_TO
 
 
+def quiet_now(conn, now: dt.datetime) -> bool:
+    """Overnight, or inside a /quiet the owner sent from the phone."""
+    until = outbox.pref_get(conn, "quiet_until")
+    stamp = now.astimezone(dt.timezone.utc).replace(microsecond=0).isoformat()
+    return quiet_hours(now) or bool(until and until > stamp)
+
+
 def _messages(conn, now: dt.datetime) -> tuple[int, list[dict[str, Any]]]:
     """Every alert true now that has not been queued before, worded."""
     found = alerts_q.current(conn, now=now)
     keys = [a["key"] for a in found] + [a["after_key"] for a in found if a.get("after_key")]
     seen = outbox.known(conn, keys)
-    quiet = quiet_hours(now)
+    quiet = quiet_now(conn, now)
     out = []
     for a in found:
         if a["key"] in seen:
@@ -115,7 +123,7 @@ def run(db: Path | None = None, *, now: dt.datetime | None = None,
             report.skipped = (f"no channel configured; {len(fresh)} message(s) not sent "
                               "(TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID, or NTFY_TOPIC)")
             return report
-        race = notify_race.plan(conn, now=now, quiet=quiet_hours(now))
+        race = notify_race.plan(conn, now=now, quiet=quiet_now(conn, now))
         report.errors += race.errors
         if dry_run:
             report.queued = [m["key"] for m in fresh + race.fresh]
@@ -130,7 +138,9 @@ def run(db: Path | None = None, *, now: dt.datetime | None = None,
             report.queued += notify_race.queue(conn, race, stamp=stamp)
         for m in outbox.sendable(conn, now=stamp):
             try:
-                mid = channel.send(m["text"], ping=bool(m["ping"]))
+                buttons = outbox.buttons_get(conn, m["key"]) if via == "telegram" else None
+                mid = (channel.send(m["text"], ping=bool(m["ping"]), buttons=buttons)
+                       if buttons else channel.send(m["text"], ping=bool(m["ping"])))
             except SendError as exc:
                 with transaction(conn):
                     outbox.mark_failed(conn, m["key"], str(exc))
@@ -150,7 +160,7 @@ def run(db: Path | None = None, *, now: dt.datetime | None = None,
             with transaction(conn):
                 job_log.record_source(conn, JOB, ok=not (report.failed or report.errors),
                                       detail="; ".join([report.render().split("\n")[0]]
-                                                       + report.errors)[:2000])
+                                                       + report.errors)[:2000], at=stamp)
         return report
     finally:
         conn.close()

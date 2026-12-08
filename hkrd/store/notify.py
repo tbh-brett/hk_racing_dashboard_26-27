@@ -15,7 +15,8 @@ from .connect import Connection
 __all__ = ["known", "queue", "sendable", "mark_sent", "mark_failed",
            "expire", "expire_keys", "recent", "MAX_ATTEMPTS",
            "live_put", "live_open", "live_edited", "live_context", "live_error",
-           "live_close", "sent_id"]
+           "live_close", "sent_id", "key_for_message", "buttons_put", "buttons_get",
+           "prompt_put", "prompt_get", "pref_get", "pref_set"]
 
 # A send that fails is retried each minute until it expires or has failed
 # this often, whichever comes first. Five is five minutes of Telegram being
@@ -152,3 +153,53 @@ def live_error(conn: Connection, key: str, error: str) -> None:
 
 def live_close(conn: Connection, key: str) -> None:
     conn.execute("UPDATE notify_live SET closed = 1 WHERE key = ?", (key,))
+
+
+def key_for_message(conn: Connection, message_id: str) -> str | None:
+    """The outbox key of the message Telegram knows by this id."""
+    row = conn.execute("SELECT key FROM notify_outbox WHERE channel_message_id = ?"
+                       " AND status = 'sent' ORDER BY sent_at DESC LIMIT 1",
+                       (str(message_id),)).fetchone()
+    return row[0] if row else None
+
+
+# ── buttons, questions, settings ─────────────────────────────────────────────
+def buttons_put(conn: Connection, key: str, buttons: list[list[dict[str, str]]]) -> None:
+    conn.execute("INSERT INTO notify_buttons (key, buttons_json) VALUES (?, ?)"
+                 " ON CONFLICT (key) DO UPDATE SET buttons_json = excluded.buttons_json",
+                 (key, json.dumps(buttons, separators=(",", ":"), ensure_ascii=False)))
+
+
+def buttons_get(conn: Connection, key: str) -> list[list[dict[str, str]]] | None:
+    row = conn.execute("SELECT buttons_json FROM notify_buttons WHERE key = ?", (key,)).fetchone()
+    return json.loads(row[0]) if row else None
+
+
+def prompt_put(conn: Connection, message_id: str, kind: str, race_date: str, race_no: int,
+               horse_no: int | None, payload: dict[str, Any], *, at: str | None = None) -> None:
+    conn.execute("INSERT INTO notify_prompts (message_id, kind, race_date, race_no, horse_no,"
+                 " payload_json, created_at) VALUES (?,?,?,?,?,?,?)"
+                 " ON CONFLICT (message_id) DO NOTHING",
+                 (str(message_id), kind, race_date, race_no, horse_no,
+                  json.dumps(payload, separators=(",", ":")), at or _now()))
+
+
+def prompt_get(conn: Connection, message_id: str) -> dict[str, Any] | None:
+    row = conn.execute("SELECT * FROM notify_prompts WHERE message_id = ?",
+                       (str(message_id),)).fetchone()
+    if row is None:
+        return None
+    d = dict(row)
+    d["payload"] = json.loads(d.pop("payload_json"))
+    return d
+
+
+def pref_get(conn: Connection, name: str) -> str | None:
+    row = conn.execute("SELECT value FROM notify_prefs WHERE name = ?", (name,)).fetchone()
+    return row[0] if row else None
+
+
+def pref_set(conn: Connection, name: str, value: str | None, *, at: str | None = None) -> None:
+    conn.execute("INSERT INTO notify_prefs (name, value, updated_at) VALUES (?,?,?)"
+                 " ON CONFLICT (name) DO UPDATE SET value = excluded.value,"
+                 " updated_at = excluded.updated_at", (name, value, at or _now()))

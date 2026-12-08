@@ -46,7 +46,8 @@ def _no_alerts(monkeypatch):
 def db(tmp_path, monkeypatch):
     path = tmp_path / "race.db"
     monkeypatch.setenv("HKRD_DB", str(path))
-    for name in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "NTFY_TOPIC"):
+    for name in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "NTFY_TOPIC",
+                 "TELEGRAM_WEBHOOK_SECRET"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.chdir(tmp_path)
     conn = get_conn(path)
@@ -115,11 +116,11 @@ def phone(monkeypatch):
     tg = types.ModuleType("hkrd.notify.telegram")
 
     def send(text, *, ping=True, buttons=None):
-        log["send"].append({"text": text, "ping": ping})
+        log["send"].append({"text": text, "ping": ping, "buttons": buttons})
         return str(len(log["send"]))
 
     tg.send = send
-    tg.edit = lambda mid, text: log["edit"].append({"id": mid, "text": text})
+    tg.edit = lambda mid, text, buttons=None: log["edit"].append({"id": mid, "text": text, "buttons": buttons})
     monkeypatch.setattr(transport, "active", lambda: tg)
     return log
 
@@ -308,3 +309,21 @@ def test_a_result_names_the_book_and_drops_routine_incidents():
     assert "2 #4 FOUR 6.1 · 🟩 Ran well" in text
     assert "⚑ #4: Slow to begin." in text and "sampling" not in text
     assert "R7 as the double pool priced it: #3 24%" in text
+
+
+def test_no_buttons_until_the_webhook_is_set_up(db, facts, phone):
+    job.run(now=at("18:10"))
+    assert phone["send"][0]["buttons"] is None
+
+
+def test_the_call_keeps_its_banker_buttons_until_the_off(db, facts, phone, monkeypatch):
+    monkeypatch.setenv("TELEGRAM_WEBHOOK_SECRET", "s")
+    job.run(now=at("18:10"))
+    taps = [b["callback_data"] for row in phone["send"][0]["buttons"] for b in row]
+    assert taps == [f"o|{DAY.replace('-', '')}|1", f"x|{DAY.replace('-', '')}|1"]
+    facts["now"] = [{"horse_no": 2, "from": 5.0, "now": 4.6, "pct": -8.0, "direction": "shortened"}]
+    job.run(now=at("18:21"))
+    assert phone["edit"][-1]["buttons"] == phone["send"][0]["buttons"]
+    close(db, 1, "18:31")
+    job.run(now=at("18:31"))
+    assert phone["edit"][-1]["buttons"] is None

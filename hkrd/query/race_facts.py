@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from hkrd.query import (book_tier, pools, raceday, screen as screen_q,
+from hkrd.query import (banker_review, book_tier, pools, raceday, screen as screen_q,
                         tips_summary, trial_card)
 from hkrd.query.race_calls import field
 from hkrd.store.connect import Connection
@@ -186,8 +186,15 @@ def result(conn: Connection, date: str, race_no: int) -> dict[str, Any]:
                   "runners": [{"horse_no": x["horse_no"], "implied_pct": x.get("implied_pct"),
                                "win_pct": x.get("win_pct")} for x in top]}
     interest = sorted({x["horse_no"] for x in rows if x["book"] or x["screen_rank"]})
+    # Every horse a ticket or a desk decision in this race could not pay
+    # without: the bankers the review grades (query/banker_review).
+    paid = pools.places_paid(sum(1 for x in rows if x["place"]))
+    keyed = banker_review.key_horses(conn, date, date)
+    claims = [{"horse_no": x["horse_no"], "horse_name": x["horse_name"],
+               "placed": bool(x["place"] and x["place"] <= paid)}
+              for x in rows if (date, race_no, x["horse_no"]) in keyed]
     return {"race_date": date, "race_no": race_no, "venue": card.get("venue"),
-            "runners": rows, "second": second,
+            "runners": rows, "second": second, "claims": claims,
             "context": {"interest": interest,
                         "incidents": sum(1 for x in rows if x["incident"])}}
 

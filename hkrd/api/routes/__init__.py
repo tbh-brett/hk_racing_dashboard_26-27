@@ -7,8 +7,8 @@ page adds a file instead of a section.
 """
 from hkrd.api.routes import (background, bets, blackbook, briefing, jobs,
                              lookup, model_gbm, results, review, screen, shape,
-                             tickets, tips, trials)
+                             telegram, tickets, tips, trials)
 
 __all__ = ["background", "bets", "blackbook", "briefing", "jobs", "lookup",
-           "model_gbm", "results", "review", "screen", "shape", "tickets", "tips",
-           "trials"]
+           "model_gbm", "results", "review", "screen", "shape", "telegram", "tickets",
+           "tips", "trials"]

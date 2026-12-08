@@ -10,7 +10,8 @@ locally), never from the repository:
     TELEGRAM_BOT_TOKEN   from @BotFather
     TELEGRAM_CHAT_ID     the owner's private chat with the bot (`find_chats`)
 
-(Two, not three: the webhook secret arrives with the buttons, in a later phase.)
+and, for the buttons (phase 2), TELEGRAM_WEBHOOK_SECRET: the shared secret
+Telegram sends with every update, which `api/routes/telegram` checks.
 
 A failure raises `TelegramError` naming what Telegram said. The caller records
 it in the outbox as `failed`; nothing here swallows it.
@@ -23,8 +24,8 @@ import requests
 
 from hkrd.notify import SendError, setting as _setting
 
-__all__ = ["TelegramError", "configured", "send", "edit", "find_chats",
-           "MAX_TEXT"]
+__all__ = ["TelegramError", "configured", "send", "edit", "edit_buttons", "answer",
+           "set_webhook", "delete_webhook", "find_chats", "MAX_TEXT"]
 
 API = "https://api.telegram.org/bot{token}/{method}"
 TIMEOUT_S = 5.0
@@ -72,12 +73,19 @@ def _call(method: str, payload: dict[str, Any]) -> Any:
     return body["result"]
 
 
+def _markup(buttons: list[list[dict[str, str]]] | None) -> dict[str, Any]:
+    return {"inline_keyboard": buttons} if buttons else {"inline_keyboard": []}
+
+
 def send(text: str, *, ping: bool = True,
-         buttons: list[list[dict[str, str]]] | None = None) -> str:
+         buttons: list[list[dict[str, str]]] | None = None,
+         reply_to: int | str | None = None, force_reply: bool = False) -> str:
     """Send `text` (Telegram HTML) to the owner; returns Telegram's message id.
 
     `ping=False` delivers silently. `buttons` is an inline keyboard, rows of
-    {"text", "callback_data"}; nothing reads the taps until the webhook exists.
+    {"text", "callback_data"}; a tap reaches `jobs/notify_inbound` through the
+    webhook. `force_reply` opens the reply box under the message, which is how
+    the bot asks for a line of text; `reply_to` threads it under another.
     """
     if len(text) > MAX_TEXT:
         raise TelegramError(f"message is {len(text)} characters; "
@@ -87,19 +95,53 @@ def send(text: str, *, ping: bool = True,
         "disable_notification": not ping,
         "link_preview_options": {"is_disabled": True},
     }
-    if buttons:
-        payload["reply_markup"] = {"inline_keyboard": buttons}
+    if force_reply:
+        payload["reply_markup"] = {"force_reply": True}
+    elif buttons:
+        payload["reply_markup"] = _markup(buttons)
+    if reply_to is not None:
+        payload["reply_parameters"] = {"message_id": int(reply_to),
+                                       "allow_sending_without_reply": True}
     return str(_call("sendMessage", payload)["message_id"])
 
 
-def edit(message_id: int, text: str) -> None:
-    """Replace a sent message's text. An edit never makes the phone buzz."""
+def edit(message_id: int | str, text: str,
+         buttons: list[list[dict[str, str]]] | None = None) -> None:
+    """Replace a sent message's text. An edit never makes the phone buzz.
+    Telegram drops a message's buttons on any edit that does not send them
+    again, so the caller passes the buttons it means to keep -- none to
+    remove them, which is what the stamp at the off wants."""
     if len(text) > MAX_TEXT:
         raise TelegramError(f"edit is {len(text)} characters; "
                             f"Telegram takes {MAX_TEXT}")
-    _call("editMessageText", {"chat_id": _chat(), "message_id": message_id,
+    _call("editMessageText", {"chat_id": _chat(), "message_id": int(message_id),
                               "text": text, "parse_mode": "HTML",
-                              "link_preview_options": {"is_disabled": True}})
+                              "link_preview_options": {"is_disabled": True},
+                              "reply_markup": _markup(buttons)})
+
+
+def edit_buttons(message_id: int | str, buttons: list[list[dict[str, str]]] | None) -> None:
+    """Change only the buttons under a message (a verdict tapped removes its row)."""
+    _call("editMessageReplyMarkup", {"chat_id": _chat(), "message_id": int(message_id),
+                                     "reply_markup": _markup(buttons)})
+
+
+def answer(callback_id: str, text: str = "") -> None:
+    """Acknowledge a tap: a short line shown over the chat, and the button's
+    spinner stopped."""
+    _call("answerCallbackQuery", {"callback_query_id": callback_id, "text": text[:200]})
+
+
+def set_webhook(url: str, secret: str) -> None:
+    """Point Telegram at the dashboard. Every update then arrives at `url` with
+    `secret` in the X-Telegram-Bot-Api-Secret-Token header."""
+    _call("setWebhook", {"url": url, "secret_token": secret,
+                         "allowed_updates": ["message", "callback_query"],
+                         "drop_pending_updates": True})
+
+
+def delete_webhook() -> None:
+    _call("deleteWebhook", {"drop_pending_updates": False})
 
 
 def find_chats() -> list[dict[str, Any]]:
@@ -115,8 +157,27 @@ def find_chats() -> list[dict[str, Any]]:
     return list(seen.values())
 
 
-def main() -> int:
-    """`python -m hkrd.notify.telegram` prints the chat ids that sent /start."""
+def main(argv: list[str] | None = None) -> int:
+    """`python -m hkrd.notify.telegram` prints the chat ids that sent /start;
+    `--set-webhook URL` points Telegram at the dashboard (TELEGRAM_WEBHOOK_SECRET
+    must be set); `--delete-webhook` undoes it."""
+    import argparse
+    ap = argparse.ArgumentParser(description="Telegram transport for the race messenger")
+    ap.add_argument("--set-webhook", metavar="URL")
+    ap.add_argument("--delete-webhook", action="store_true")
+    a = ap.parse_args(argv)
+    if a.set_webhook:
+        secret = _setting("TELEGRAM_WEBHOOK_SECRET")
+        if not secret:
+            print("TELEGRAM_WEBHOOK_SECRET is not set")
+            return 1
+        set_webhook(a.set_webhook, secret)
+        print(f"webhook set: {a.set_webhook}")
+        return 0
+    if a.delete_webhook:
+        delete_webhook()
+        print("webhook removed")
+        return 0
     chats = find_chats()
     if not chats:
         print("no chats yet: open the bot in Telegram, press Start, run this again")

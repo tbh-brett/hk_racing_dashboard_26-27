@@ -69,7 +69,11 @@ SESSION_HOURS = 24 * 14        # a fortnight: long enough not to nag, short
 # `test_the_login_page_can_load_everything_it_asks_for` reads the list out of
 # login.html, so adding a fourth stylesheet there fails the suite rather than
 # the page.
+# /api/telegram/hook is Telegram's, not a browser's: it carries no session and
+# is answered only with the shared secret Telegram sends in its header, which
+# the route checks before anything else (api/routes/telegram).
 _OPEN_PATHS = frozenset({"/api/health", "/login", "/api/login", "/api/logout",
+                         "/api/telegram/hook",
                          "/favicon.svg",
                          "/assets/tokens.css", "/assets/pages.css",
                          "/assets/login.css"})

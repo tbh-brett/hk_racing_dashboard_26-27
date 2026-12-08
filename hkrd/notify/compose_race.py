@@ -15,8 +15,18 @@ from typing import Any
 
 from hkrd.notify import setting
 
-__all__ = ["call", "late_block", "off_stamp", "change", "result", "night",
-           "page_link"]
+__all__ = ["call", "call_buttons", "late_block", "off_stamp", "change", "result",
+           "result_buttons", "night", "page_link", "VERDICT_BUTTONS"]
+
+# The banker review's verdicts as buttons, by whether the banker placed; the
+# keys are query/banker_review.VERDICTS', which also refuses one the result
+# contradicts.
+VERDICT_BUTTONS = {
+    True: (("right_paid", "✓ Read it right"), ("lucky", "🍀 Wrong, placed anyway"),
+           ("unsure", "? Can't tell")),
+    False: (("right_beaten", "✓ Right, beaten fairly"), ("circumstances", "⚠ Circumstances"),
+            ("mistake", "✗ Misread it"), ("unsure", "? Can't tell")),
+}
 
 BASE_URL = "https://hkrd.fly.dev"
 WATCH_BANDS = ("STANDOUT", "POSITIVE")    # a trial worth a line in a call
@@ -114,6 +124,37 @@ def call(f: dict[str, Any], *, link: bool = True) -> str:
     return "\n".join(lines)
 
 
+def _compact(date: str) -> str:
+    return date.replace("-", "")
+
+
+def call_buttons(f: dict[str, Any]) -> list[list[dict[str, str]]]:
+    """Banker taps for the horses the call named (the Screen's four first, then
+    the book), Other for any number, and Pass. Callback data stays well inside
+    Telegram's 64 bytes: kind|date|race|horse."""
+    d, n = _compact(f["race_date"]), f["race_no"]
+    named = sorted((r for r in f["runners"] if r["book"] or r["screen_rank"]),
+                   key=lambda r: (r["screen_rank"] or 9, r["horse_no"]))[:6]
+    taps = [{"text": f"Banker #{r['horse_no']}", "callback_data": f"b|{d}|{n}|{r['horse_no']}"}
+            for r in named]
+    rows = [taps[i:i + 3] for i in range(0, len(taps), 3)]
+    rows.append([{"text": "Other #", "callback_data": f"o|{d}|{n}"},
+                 {"text": "Pass", "callback_data": f"x|{d}|{n}"}])
+    return rows
+
+
+def result_buttons(f: dict[str, Any]) -> list[list[dict[str, str]]] | None:
+    """The review's verdicts for each banker claimed in the race, two to a row."""
+    d, n = _compact(f["race_date"]), f["race_no"]
+    rows: list[list[dict[str, str]]] = []
+    for c in f.get("claims") or []:
+        taps = [{"text": f"#{c['horse_no']} {label}",
+                 "callback_data": f"v|{d}|{n}|{c['horse_no']}|{key}"}
+                for key, label in VERDICT_BUTTONS[bool(c["placed"])]]
+        rows += [taps[i:i + 2] for i in range(0, len(taps), 2)]
+    return rows or None
+
+
 def late_block(moves: list[dict[str, Any]], names: dict[int, str]) -> str:
     """The last ten minutes for the horses the call named. Attention, not a tip:
     the tote pays the final dividend whenever the bet was struck."""
@@ -178,6 +219,12 @@ def result(f: dict[str, Any], *, link: bool = True) -> str:
     if incidents:
         lines.append("")
         lines += [f"⚑ #{r['horse_no']}: {_e(_cut(r['incident'], 220))}" for r in incidents]
+    if f.get("claims"):
+        lines.append("")
+    for c in f.get("claims") or []:
+        lines.append(f"Your banker #{c['horse_no']} {_e(c['horse_name'])}: "
+                     + ("placed ✓" if c["placed"] else "missed ✗")
+                     + (" · review below" if f.get("review_open", True) else ""))
     s = f.get("second")
     if s and s.get("runners"):
         lines.append("")

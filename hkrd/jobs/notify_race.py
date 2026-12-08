@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from types import ModuleType
 from typing import Any
 
-from hkrd.notify import SendError, compose_race
+from hkrd.notify import SendError, compose_race, setting
 from hkrd.query import race_calls
 from hkrd.store import notify as outbox
 from hkrd.store.connect import Connection, transaction
@@ -44,7 +44,7 @@ RESULT_LIVE = dt.timedelta(hours=3)     # how long a result waits for its incide
 class RaceTick:
     fresh: list[dict[str, Any]] = field(default_factory=list)
     expire: list[str] = field(default_factory=list)       # calls whose race has gone
-    contexts: list[tuple[str, dict]] = field(default_factory=list)   # changed fields
+    contexts: list[tuple[str, dict, list]] = field(default_factory=list)   # changed fields
     errors: list[str] = field(default_factory=list)
 
 
@@ -56,18 +56,22 @@ def _facts() -> ModuleType:
     return race_facts
 
 
-def _build(conn: Connection, c: dict[str, Any]) -> tuple[str, dict[str, Any] | None]:
-    """The text of a due message and, for one that stays live, its context."""
+Built = tuple[str, "dict[str, Any] | None", "list[list[dict[str, str]]] | None"]
+
+
+def _build(conn: Connection, c: dict[str, Any]) -> Built:
+    """The text of a due message, its context if it stays live, its buttons."""
     race_facts = _facts()
     if c["kind"] == "race_call":
         facts = race_facts.call(conn, c["race_date"], c["race_no"])
         text = compose_race.call(facts)
-        return text, {**facts["context"], "base": text, "off_time": facts["off_time"]}
+        return (text, {**facts["context"], "base": text, "off_time": facts["off_time"]},
+                compose_race.call_buttons(facts))
     if c["kind"] == "result":
         facts = race_facts.result(conn, c["race_date"], c["race_no"])
-        return compose_race.result(facts), facts["context"]
+        return compose_race.result(facts), facts["context"], compose_race.result_buttons(facts)
     if c["kind"] == "night":
-        return compose_race.night(race_facts.night(conn, c["race_date"])), None
+        return compose_race.night(race_facts.night(conn, c["race_date"])), None, None
     raise ValueError(f"no wording for race-day message {c['kind']!r}")
 
 
@@ -97,12 +101,12 @@ def plan(conn: Connection, *, now: dt.datetime, quiet: bool) -> RaceTick:
         if c["key"] in seen:
             continue
         try:
-            text, context = _build(conn, c)
+            text, context, buttons = _build(conn, c)
         except Exception as exc:                    # noqa: BLE001 — recorded, not swallowed
             tick.errors.append(f"{c['key']}: {type(exc).__name__}: {exc}")
             continue
         tick.fresh.append({**c, "ping": c["ping"] and not quiet, "text": text,
-                           "live": context})
+                           "live": context, "buttons": buttons})
     card = {r["race_no"]: r for r in race_calls.races(conn, today, now=now)}
     extra = []
     for row in outbox.live_open(conn, today):
@@ -132,7 +136,8 @@ def plan(conn: Connection, *, now: dt.datetime, quiet: bool) -> RaceTick:
             else:
                 text = compose_race.call(facts)
                 tick.contexts.append((row["key"], {**facts["context"], "base": text,
-                                                   "off_time": facts["off_time"]}))
+                                                   "off_time": facts["off_time"]},
+                                      compose_race.call_buttons(facts)))
     known = outbox.known(conn, [x["key"] for x in extra])
     tick.fresh += [x for x in extra if x["key"] not in known]
     return tick
@@ -145,7 +150,12 @@ def row_expiry(race: dict[str, Any]) -> str:
 
 
 def queue(conn: Connection, tick: RaceTick, *, stamp: str) -> list[str]:
-    """Queue the new messages, register the live ones, expire the stale calls."""
+    """Queue the new messages, register the live ones, expire the stale calls.
+
+    Buttons only once the webhook's secret is set: until Telegram is pointed at
+    the dashboard a tap goes nowhere, and a button that does nothing teaches
+    the owner not to trust the ones that will."""
+    taps = bool(setting("TELEGRAM_WEBHOOK_SECRET"))
     queued = []
     for m in tick.fresh:
         if outbox.queue(conn, m, at=stamp):
@@ -153,9 +163,13 @@ def queue(conn: Connection, tick: RaceTick, *, stamp: str) -> list[str]:
             if m.get("live") is not None:
                 outbox.live_put(conn, m["key"], m["kind"], m["race_date"], m["race_no"],
                                 m["live"], m["text"])
+            if m.get("buttons") and taps:
+                outbox.buttons_put(conn, m["key"], m["buttons"])
     outbox.expire_keys(conn, tick.expire)
-    for key, ctx in tick.contexts:
+    for key, ctx, buttons in tick.contexts:
         outbox.live_context(conn, key, ctx)
+        if taps:
+            outbox.buttons_put(conn, key, buttons)
     return queued
 
 
@@ -194,10 +208,13 @@ def edit(conn: Connection, channel: ModuleType, *, now: dt.datetime) -> tuple[li
         if race is None:
             continue
         done = False
+        buttons = outbox.buttons_get(conn, row["key"])
         if row["kind"] == "race_call":
             text = _call_text(conn, row, race)
             done = bool(race["closed_at"] or race["has_result"])
             context = None
+            if done:
+                buttons = None              # the off takes the Banker taps away
         else:                                       # a result, waiting for incidents
             count = _incidents(conn, today, row["race_no"])
             text, context = row["text"], None
@@ -206,9 +223,9 @@ def edit(conn: Connection, channel: ModuleType, *, now: dt.datetime) -> tuple[li
                 text, context = compose_race.result(facts), facts["context"]
             sent = dt.datetime.fromisoformat(row["sent_at"])
             done = now - sent > RESULT_LIVE
-        if text != row["text"]:
+        if text != row["text"] or (done and row["kind"] == "race_call"):
             try:
-                channel.edit(int(row["channel_message_id"]), text)
+                channel.edit(int(row["channel_message_id"]), text, buttons)
             except SendError as exc:
                 if "not modified" not in str(exc):
                     with transaction(conn):

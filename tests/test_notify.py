@@ -253,7 +253,11 @@ def test_a_failed_send_is_kept_and_retried(db, bot):
     assert r.failed and outbox.recent(db)[0]["status"] == "failed"
     bot["down"] = False
     r = job.run(now=at("13:06"))
-    assert len(r.sent) == 1 and outbox.recent(db)[0]["status"] == "sent"
+    # The retried message goes; so may a note that the messenger itself failed
+    # a minute ago, which is the failure check doing its job.
+    key = f"job_failed:nightly:{utc(at('13:00'))}"
+    assert key in r.sent
+    assert {m["key"]: m["status"] for m in outbox.recent(db)}[key] == "sent"
 
 
 def test_a_message_past_its_time_is_never_sent_late(db, bot):
