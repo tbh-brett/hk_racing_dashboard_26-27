@@ -7,8 +7,8 @@ across every horse that has run, trialled or been booked. Several matches are
 offered as buttons rather than guessed between.
 
 The profile is what the pages already say, one screen long: the last three
-runs, the next race it is declared for, its book entry and state, its latest
-trial and the notes on it.
+runs and each race's first four, the next race it is declared for, its book
+entry and state, its latest trial and the notes on it.
 """
 from __future__ import annotations
 
@@ -58,6 +58,13 @@ def profile(conn: Connection, name: str, *, today: str) -> dict[str, Any]:
              "field_size": r.field_size, "win_odds": r.win_odds,
              "lengths_behind": r.lengths_behind, "jockey": r.jockey, "trainer": r.trainer}
             for r in race_q.get_horse_form(name, limit=3, before=today, conn=conn)]
+    for r in runs:
+        # Who it ran against: the race's first four, with their prices (8 Dec:
+        # "I would want to see what the top 4 horses were in the races").
+        r["top4"] = [dict(x) for x in conn.execute(
+            "SELECT place, horse_no, horse_name, win_odds FROM runners WHERE race_date = ?"
+            " AND race_no = ? AND place BETWEEN 1 AND 4 ORDER BY place, horse_no",
+            (r["race_date"], r["race_no"]))]
     nxt = conn.execute(
         "SELECT u.race_date, u.race_no, u.horse_no, r.venue, r.distance, r.race_class, r.off_time"
         " FROM runners u JOIN races r USING (race_date, race_no) WHERE u.horse_name = ?"

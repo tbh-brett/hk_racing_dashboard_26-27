@@ -214,3 +214,11 @@ def test_a_sweep_with_nothing_in_it_is_remembered(db, monkeypatch):
         notify_race.queue(db, tick, stamp=minute)
     assert len(calls) == 1
     assert outbox.recent(db)[0]["status"] == "skipped"
+
+
+def test_each_past_race_shows_its_first_four(db, tg):
+    db.execute("INSERT INTO runners (race_date, race_no, horse_no, horse_name, place, win_odds)"
+               " VALUES ('2026-12-06', 4, 4, 'KING''S ARROW', 4, 9.5)")
+    inbound.handle(say("/horse jin sheng"), now=NOW)
+    text = tg["send"][-1]["text"]
+    assert "1 Jin Ying · 2 <b>Jin Sheng</b> · 3 Golden Ace · 4 King's Arrow 9.5" in text

@@ -21,6 +21,15 @@ def _place(p: Any, field: Any) -> str:
     return f"{p}/{field}" if p else "–"
 
 
+def _top(x: dict[str, Any], own: str) -> str:
+    """One of a race's first four: place, name (the horse itself in bold), price."""
+    # Word by word: str.title() would write KING'S ARROW as "King'S Arrow".
+    name = _e(" ".join(w.capitalize() for w in x["horse_name"].split()))
+    name = f"<b>{name}</b>" if x["horse_name"] == own else name
+    price = f" {x['win_odds']:g}" if x.get("win_odds") else ""
+    return f"{x['place']} {name}{price}"
+
+
 def profile(p: dict[str, Any]) -> str:
     lines = [f"🐎 <b>{_e(p['horse_name'])}</b>" + (f" · {_e(p['trainer'])}" if p.get("trainer") else "")]
     b = p.get("book")
@@ -45,6 +54,8 @@ def profile(p: dict[str, Any]) -> str:
                          f" at {r['win_odds']:g} · {_e(r['jockey'] or '')}" if r.get("win_odds")
                          else f"{_day(r['race_date'])} {_e(r['venue'])} {r['distance']}m · "
                               f"{_place(r['place'], r['field_size'])}{beaten}")
+            if r.get("top4"):
+                lines.append("   " + " · ".join(_top(x, p["horse_name"]) for x in r["top4"]))
     else:
         lines.append("No race run yet.")
     t = p.get("trial")
