@@ -62,11 +62,11 @@ export function marginCell(t, cls = 'm') {
 export function topFour(t, horse) {
   const top = t.top ?? [];
   if (!top.length) return null;
+  // No caption (owner, 9 Dec 2026): the places say what the line is. Its
+  // hover still explains the arrows.
   const line = el('div', 'trial-top');
-  const cap = el('span', 'cap', 'FIRST 4');
-  cap.title = 'the first four home, each with its next race (→ place/field, date) '
+  line.title = 'the first four home, each with its next race (→ place/field, date) '
     + 'up to the race on screen';
-  line.append(cap);
   top.forEach((o, i) => {
     if (i) line.append(el('span', 'sep', '·'));
     const who = el('span', `tt${o.horse_name === horse ? ' self' : ''}`);
