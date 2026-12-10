@@ -211,11 +211,16 @@ function renderSummary() {
   host.append(stat(String(n.booked), 'BOOKED'));
   host.append(stat(String(n.notes), 'NOTES'));
   // The calibration behind the marks stays, quieter, on the right.
+  // Against the price, not the raw strike rate: 16% against a baseline of 8%
+  // read as an edge, and it is only the price moving with the band.
   const so = c.bands.STANDOUT;
   const hold = el('span', 'right');
-  hold.append(el('b', null, pct(so.next_win_rate)));
-  hold.append(document.createTextNode(
-    ` STANDOUT NEXT-WIN v ${pct(c.overall.next_win_rate)} BASELINE`));
+  const ae = (a) => (a?.ae == null ? '—' : `${a.ae.toFixed(2)}×`);
+  hold.append(document.createTextNode('STANDOUT v THE PRICE '));
+  hold.append(el('b', null, ae(so.ae_win)));
+  hold.append(document.createTextNode(' WINS · '));
+  hold.append(el('b', null, ae(so.ae_place)));
+  hold.append(document.createTextNode(' PLACINGS'));
   hold.title = so.hold ?? '';
   host.append(hold);
 }

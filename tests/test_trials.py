@@ -450,3 +450,32 @@ def test_the_trials_page_asks_for_the_next_start_when_it_searches():
     js = "\n".join(p.read_text(encoding="utf-8") for p in sorted(
         (Path(__file__).resolve().parents[1] / "web/assets").glob("trials*.js")))
     assert "trialsForHorses([name], null, 200, { next: true })" in js
+
+
+def test_each_band_is_also_read_against_the_price(db):
+    """A band can sort strike rates because the price moves with it, so the
+    table carries the same next starts against what the tote expected of
+    those horses (10 Dec 2026: no band clears it over every trial since 2019).
+    FAST ONE won at 3.0 in a field of eight; its de-vigged chance is the
+    STANDOUT band's whole expectation."""
+    from hkrd.derive.probability import devig
+    conn = get_conn(db)
+    cal = trial_cal.calibration(conn=conn)
+    conn.close()
+    p = devig([3.0, 20.0] + [10.0] * 6)[0]
+    so = cal["bands"]["STANDOUT"]
+    assert so["priced"] == 1 and so["exp_wins"] == round(p, 1)
+    assert so["ae_win"]["ae"] == round(1 / p, 2)
+    assert so["ae_place"]["ae"] is not None
+    assert "Against the price of those same horses" in so["hold"]
+
+
+def test_the_table_is_kept_until_a_trial_or_a_result_lands(db):
+    conn = get_conn(db)
+    first = trial_cal.calibration(conn=conn)
+    assert trial_cal.calibration(conn=conn) is first
+    conn.execute("INSERT INTO trials (trial_date, trial_no, horse_name, place) "
+                 "VALUES ('2026-05-02', 1, 'NEW ONE', 1)")
+    conn.commit()
+    assert trial_cal.calibration(conn=conn) is not first
+    conn.close()

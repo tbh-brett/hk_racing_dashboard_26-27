@@ -1005,8 +1005,8 @@ function renderList() {
     + 'RUNNERS TABLE, NOT FROM WHAT WAS LOGGED'));
   foot.append(el('span', 'amber', '■ DECLARED AT THE LATEST MEETING'));
   foot.append(el('span', 'orchid',
-    '■ BOOKED BY THE SYSTEM OFF RESULTS OR TRIALS — CLOSES AFTER 3 STARTS '
-    + 'UNLESS ADOPTED'));
+    '■ BOOKED BY THE SYSTEM OFF RESULTS (OFF STANDOUT TRIALS UNTIL 10 DEC) — '
+    + 'CLOSES AFTER 3 STARTS UNLESS ADOPTED'));
   // The thresholds come off the summary rather than being typed here. This
   // repo has already paid for the other way: `sarr.MIN_PRIOR` was written as a
   // literal 2 in three places, and the page went on quoting a number the model

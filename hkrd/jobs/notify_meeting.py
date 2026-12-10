@@ -80,7 +80,9 @@ def _build(conn: Connection, c: dict[str, Any]) -> dict[str, Any]:
                 "ping": bool(facts["changes"])}
     if c["kind"] == "trials_book":
         facts = f.trials_book(conn, d)
-        rows = [{**r, "trial_date": d} for r in facts["rows"]]
+        if not facts["rows"] and not facts["standout"]:
+            return {"text": None}
+        rows = [{**r, "trial_date": d} for r in facts["rows"] + facts["standout"]]
         return {"text": compose_brief.trials_book(facts),
                 "buttons": compose_brief.note_buttons(rows)}
     if c["kind"] == "comments_in":

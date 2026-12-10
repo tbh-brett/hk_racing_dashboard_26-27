@@ -2,9 +2,10 @@
 
 The rules under test are the owner's decisions of 2026-09-28: read a meeting
 once, when its comments on running are in (or at the backstop, saying so);
-book at most six; never a horse the book already follows; close a system entry
-after three starts unless it was adopted; and keep every system entry out of
-the owner's own record.
+book at most three (six until 10 Dec 2026); never a horse the book already
+follows; close a system entry after three starts unless it was adopted; and
+keep every system entry out of the owner's own record. Since 10 Dec 2026 a
+STANDOUT trial is counted, not booked.
 """
 from __future__ import annotations
 
@@ -242,7 +243,8 @@ def test_a_meeting_waits_for_its_comments_on_running(db):
 
 
 def test_the_comments_landing_is_what_releases_it(db):
-    _publish_comments(db)
+    # Two reasons, so it is inside a cap of three on the comments alone.
+    _publish_comments(db, "Three wide without cover throughout; held up in the straight.")
     auto_book.run(db, since=MEETING, today=WAITING)
     got = {e["horse_name"]: e for e in _system(db)}
     assert "WIDE NO COVER" in got
@@ -508,40 +510,45 @@ def _trials(path, *, comments=True):
     conn.close()
 
 
-def test_a_standout_trial_is_booked_with_its_comment(db):
+def test_a_standout_trial_is_counted_and_the_day_read_but_nothing_is_booked(db):
+    """Over every trial since 2019 a STANDOUT ran at the price (1.06x the wins,
+    0.93x the placings), so since 10 Dec 2026 it is a watch, not an entry."""
     _trials(db)
     report = auto_book.run(db, since=TRIAL_DAY, today=TRIAL_DAY)
-    got = {e["horse_name"]: e for e in _system(db)}
-    assert set(got) == {"TRIAL STAR"}
-    star = got["TRIAL STAR"]
-    assert star["source_race"] == f"{TRIAL_DAY} T3"
-    assert star["source_race_no"] is None
-    assert star["added_date"] == TRIAL_DAY           # never a day in the future
-    assert "Rated STANDOUT" in star["reasoning"]
-    assert any(p.startswith("trials") for p in report.passes)
+    assert _system(db) == []
+    trial_pass = next(p for p in report.passes if p.startswith("trials"))
+    assert "1 STANDOUT, not booked" in trial_pass
+    conn = get_conn(db)
+    try:
+        row = conn.execute("SELECT flagged, picked, added FROM auto_book_pass "
+                           "WHERE kind = 'trials'").fetchone()
+    finally:
+        conn.close()
+    assert tuple(row) == (1, 0, 0)
+    # Read once: the next night's pass does not find the day again.
+    again = auto_book.run(db, since=TRIAL_DAY, today=TRIAL_DAY)
+    assert not any(p.startswith("trials") for p in again.passes)
 
 
-def test_a_standout_already_followed_gets_a_trial_note_not_a_run_note(db):
-    """A trial is a T, not an R: its note goes on the trial, where a note on
-    race 3 of that date would be a different run altogether."""
+def test_a_standout_already_followed_gets_no_note_either(db):
+    """The trial line already shows the grade; a "System:" note repeating it
+    would be the same claim the review took off the book."""
     write_book.promote_to_blackbook("TRIAL STAR", reasoning="mine", db=db)
     _trials(db)
     auto_book.run(db, since=TRIAL_DAY, today=TRIAL_DAY)
     conn = get_conn(db)
     try:
-        trial = conn.execute("SELECT note FROM trial_notes WHERE trial_no = 3"
-                             ).fetchone()
-        races = conn.execute("SELECT count(*) FROM run_notes").fetchone()[0]
+        notes = conn.execute("SELECT count(*) FROM trial_notes").fetchone()[0]
     finally:
         conn.close()
-    assert trial["note"].startswith(write_notes.SYSTEM_NOTE)
-    assert races == 0
+    assert notes == 0
 
 
 def test_days_read_together_are_read_in_the_order_they_happened(db):
-    """A backfill reads a season at once. A horse that won a trial before the
-    meeting it was picked from is booked off the trial — the meeting is its
-    first test and gets the note — as it would have been, read live."""
+    """A backfill reads a season at once, trials before races on the same day
+    and every day in order. A horse that won a STANDOUT trial before the
+    meeting it was picked from is booked off the meeting: the trial is no
+    longer booked."""
     conn = get_conn(db)
     with transaction(conn):
         upsert.upsert_trials(conn, [
@@ -555,9 +562,9 @@ def test_days_read_together_are_read_in_the_order_they_happened(db):
     _publish_comments(db)
     report = auto_book.run(db, since="2026-09-20", today=WAITING)
     got = {e["horse_name"]: e for e in _system(db)}
-    assert got["HELD UP LATE"]["source_race"] == "2026-09-20 T1"
-    assert _run_note(db, "HELD UP LATE").startswith(write_notes.SYSTEM_NOTE)
+    assert got["HELD UP LATE"]["source_race"] == f"{MEETING} R1"
     assert report.passes[0].startswith("trials  2026-09-20")
+    assert report.passes[1].startswith(f"results {MEETING}")
 
 
 def test_a_trial_day_hkjc_has_not_finished_waits(db):

@@ -8,7 +8,7 @@ import { $, DASH, MINUS, classLabel, compactDate, drawText, el, ordinal,
 import { renderReview, trialSubject } from './review.js';
 import { replayLink } from './replay.js';
 import { bookClass, bookWord, isSystem } from './book-origin.js';
-import { marginSource } from './trial-finish.js';
+import { gradeTitle, marginSource } from './trial-finish.js';
 import { state } from './trials-state.js';
 import { chip, nextStart, qMark, render } from './trials.js';
 /* ── batches ─────────────────────────────────────────────────────────────── */
@@ -234,8 +234,9 @@ export function runnerRow(r) {
   const horse = el('div', 'horse');
   horse.append(document.createTextNode(r.horse_name));
   if (r.blackbook) {
-    // The system books every STANDOUT trial (`jobs/auto_book`); those read in
-    // its colour, as on every other page, until the owner adopts one.
+    // A system entry (`jobs/auto_book`, which booked STANDOUT trials until
+    // 10 Dec 2026) reads in its colour, as on every other page, until the
+    // owner adopts one.
     const sys = isSystem(r.blackbook);
     const cls = bookClass(r.blackbook);
     const chip = el('span', `bb${cls ? ` ${cls}` : ''}`, bookWord(r.blackbook));
@@ -249,8 +250,7 @@ export function runnerRow(r) {
     pen.title = r.note.note;
     horse.append(pen);
   }
-  horse.title = `${r.quality_band}${r.quality_reasons.length
-    ? ` — ${r.quality_reasons.join('; ')}` : ''}`;
+  horse.title = gradeTitle(r);
   row.append(horse);
   row.append(el('div', null, r.gear || DASH));
   const jockey = el('div', 'jockey', r.jockey || DASH);

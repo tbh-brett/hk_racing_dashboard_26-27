@@ -47,6 +47,16 @@ export function renderFlagged() {
   $('match-count').textContent = `${rows.length} flagged`;
 }
 
+/** A/E against the closing tote, with its interval on the hover. */
+function aeCell(a, what) {
+  const td = el('td', 'r', a?.ae == null ? '—' : `${a.ae.toFixed(2)}×`);
+  if (a?.ae != null) {
+    td.title = `${what} against the tote's expectation over ${a.ae_runs.toLocaleString()} `
+      + `next starts with a price: 95% interval ${a.ae_lo.toFixed(2)}–${a.ae_hi.toFixed(2)}`;
+  }
+  return td;
+}
+
 export function renderCalibration() {
   const c = state.calibration;
   const host = $('calibration');
@@ -56,7 +66,7 @@ export function renderCalibration() {
   const head = el('div', 'section-head');
   head.append(el('span', 'title', 'DOES THE RATING HOLD'));
   head.append(el('span', 'sub',
-    'WHAT EACH BAND WENT ON TO DO AT THE RACES · RECOMPUTED, NOT QUOTED'));
+    'WHAT EACH BAND WENT ON TO DO AT THE RACES, AND AGAINST ITS PRICE · RECOMPUTED, NOT QUOTED'));
   host.append(head);
 
   const base = c.overall.next_win_rate ?? 0;
@@ -66,7 +76,8 @@ export function renderCalibration() {
   const table = el('table', 'cal-tab');
   const hr = el('tr');
   [['BAND', ''], ['TRIALS', 'r'], ['WITH A NEXT START', 'r'],
-   ['NEXT-START WIN %', 'r'], ['', ''], ['NEXT-START PLACE %', 'r']]
+   ['NEXT-START WIN %', 'r'], ['', ''], ['NEXT-START PLACE %', 'r'],
+   ['WINS v PRICE', 'r'], ['PLACES v PRICE', 'r']]
     .forEach(([label, cls]) => hr.append(el('th', cls || null, label)));
   const thead = el('thead');
   thead.append(hr);
@@ -97,6 +108,8 @@ export function renderCalibration() {
     bar.append(track);
     tr.append(bar);
     tr.append(el('td', 'r', pct(v.next_place_rate)));
+    tr.append(aeCell(v.ae_win, 'wins'));
+    tr.append(aeCell(v.ae_place, 'placings'));
     return tr;
   };
   c.order.forEach((band) => body.append(row(band, c.bands[band])));
@@ -106,6 +119,16 @@ export function renderCalibration() {
   box.append(table);
   host.append(box);
 
+  host.append(el('div', 'caveat',
+    'v PRICE is what those same horses did against what the closing tote '
+    + 'expected of them: 1.00 is the price. The strike rates separate because '
+    + 'the price moves with the band (a STANDOUT starts around 8.0, a NEGATIVE '
+    + 'around 37); against the price no band beats the ALL TRIALS row by more '
+    + 'than its interval, and STANDOUT and NEGATIVE both sit under it for a '
+    + 'place. Read the band '
+    + 'as a description of the trial, not as a tip. Long-priced horses as a '
+    + 'whole return a little under 1.00, so compare a band with the ALL TRIALS '
+    + 'row rather than with 1.00 itself.'));
   host.append(el('div', 'caveat',
     'The rating is only worth showing if the bands separate, so this is here '
     + 'rather than a claim that they do. UNTESTED landing on the baseline is '

@@ -6,8 +6,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from hkrd.query import (banker_review, blackbook_band, book_tier, briefing, race_facts,
-                        trial_card, trials)
+from hkrd.query import (auto_book, banker_review, blackbook_band, book_tier, briefing,
+                        race_facts, trial_card, trials)
 from hkrd.store.connect import Connection
 
 __all__ = ["card_out", "eve", "eve_race", "morning", "trials_book", "comments_in",
@@ -108,8 +108,21 @@ def morning(conn: Connection, date: str, fields: dict[int, list[list[Any]]]) -> 
 
 
 def trials_book(conn: Connection, trial_date: str) -> dict[str, Any]:
-    """Book horses that trialled on one day, each as the Trials page rates it."""
-    names = sorted(_book_names(conn))
+    """Book horses that trialled on one day, each as the Trials page rates it,
+    and the day's STANDOUT trials by horses the book does not follow.
+
+    The second list is the watch the automatic book left behind: until 10 Dec
+    2026 every STANDOUT was booked as a system entry, and over every trial
+    since 2019 a STANDOUT ran at the price (docs/auto-book.md), so it is named
+    here, with a note button, rather than put on the card as a book horse."""
+    book = _book_names(conn)
+    names = sorted(book)
+    standout = [{"horse_name": r["horse_name"], "trial_no": r["trial_no"],
+                 "venue": r.get("venue"), "place": r.get("place"),
+                 "field_size": r.get("field_size"), "margin_display": r.get("margin_display"),
+                 "comment": r.get("comment"), "band": "STANDOUT"}
+                for r in auto_book.trial_day(conn, trial_date)
+                if r.get("quality_band") == "STANDOUT" and r["horse_name"] not in book]
     seen = trials.for_horses(names, limit=4, conn=conn)
     rows = []
     for name, runs in seen.items():
@@ -122,7 +135,7 @@ def trials_book(conn: Connection, trial_date: str) -> dict[str, Any]:
                              "won_by_display": t.get("won_by_display"),
                              "comment": t.get("comment"), "band": t.get("quality_band")})
     rows.sort(key=lambda r: (r["band"] != "STANDOUT", r["band"] != "POSITIVE", r["horse_name"]))
-    return {"trial_date": trial_date, "rows": rows}
+    return {"trial_date": trial_date, "rows": rows, "standout": standout}
 
 
 def comments_in(conn: Connection, date: str) -> dict[str, Any]:

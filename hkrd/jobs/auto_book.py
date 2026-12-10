@@ -8,8 +8,11 @@ Reads a meeting once HKJC's comments on running are in (or at the backstop,
 `query/auto_book.BACKSTOP_DAYS`), books its top `RESULTS_CAP` runs by the
 owner's own reasons, and writes them to the blackbook as SYSTEM entries — the
 page shows them in their own colour, with the reason written out and the day
-they were added. A trial day is read the same way once HKJC has finished
-publishing it, and its STANDOUT trials are booked.
+they were added. A trial day is read once HKJC has finished publishing it, and
+its STANDOUT trials are counted but not booked: until 10 Dec 2026 they were,
+and over every trial since 2019 a STANDOUT ran at the price (1.06x for the
+win, 0.93x for a place), so they are a watch now — the Trials page and the
+phone's trial-day message carry them (`derive/book_candidates`).
 
 What it does not do is book a horse the book already follows — it writes the
 reason on that run as a note instead, "System: …", and never over a note that
@@ -140,36 +143,25 @@ def _results(conn, report: AutoBookReport, date: str, basis: str, *,
 
 def _trials(conn, report: AutoBookReport, date: str, *, today: str,
             dry_run: bool) -> None:
+    """Count the day's STANDOUT trials and record the day as read. Nothing is
+    written to the book or to a note: a STANDOUT is a watch since 10 Dec 2026
+    (module docstring). The day is still recorded, so the pass's own log says
+    what each trial day held and `--pending` does not keep finding it."""
     rated = auto_q.trial_day(conn, date)
     flagged = bc.trial_candidates(rated)
-    picked = bc.pick(flagged, bc.TRIALS_CAP)
-    in_book = auto_q.followed(conn, [c.horse_name for c in picked])
-    new = [c for c in picked if c.horse_name not in in_book]
     report.passes.append(
         f"trials  {date}   {len(rated):>4} runners, {len(flagged)} STANDOUT, "
-        f"{len(new)} added"
-        + (f", {len(in_book)} already in the book ({', '.join(sorted(in_book))})"
-           if in_book else "")
+        "not booked (a watch: Trials page, phone)"
         + ("  DRY RUN" if dry_run else ""))
     report.picks += [f"T{c.source_no:<2} {c.horse_name:<20} {c.reasoning()}"
-                     for c in picked]
+                     for c in flagged]
     if dry_run:
         return
     with transaction(conn):
-        for c in new:
-            write_book.insert_entry(
-                conn, c.horse_name, reasoning=c.reasoning(),
-                added_date=_added(date, today), source_date=date,
-                source_trial_no=c.source_no, tags=c.tags,
-                confidence=c.confidence, origin="system")
-        _note_in_book(report, [
-            write_notes.add_system_note(conn, c.horse_name, date, c.source_no,
-                                        c.reasoning(), trial=True)
-            for c in picked if c.horse_name in in_book])
         auto_store.record_pass(
             conn, kind="trials", source_date=date, ran_at=_now(), basis="full",
-            considered=len(rated), flagged=len(flagged), picked=len(picked),
-            added=len(new), in_book=sorted(in_book))
+            considered=len(rated), flagged=len(flagged), picked=0, added=0,
+            in_book=[])
 
 
 def _close_tested(conn, report: AutoBookReport) -> None:
@@ -238,11 +230,9 @@ def run(db: Path | None = None, *, since: str = FIRST_DAY,
             report.waiting += waiting + t_waiting
 
         # In date order, trials before races on the same day (they are run in
-        # the morning). When several days are read at once — a backfill, or a
-        # week of comments landing together — a horse that won a trial on the
-        # 2nd and was picked off a race on the 16th has to be booked from the
-        # trial, with the race as its first test, exactly as it would have
-        # been had each day been read as it happened.
+        # the morning), so the report reads as the days happened. It mattered
+        # more while trials were booked: a horse that won a trial on the 2nd
+        # and was picked off a race on the 16th was booked from the trial.
         days = sorted([(d, 1, "results", basis) for d, basis in meetings]
                       + [(d, 0, "trials", None) for d in trial_days])
         for date, _, kind, basis in days:

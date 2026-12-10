@@ -106,19 +106,30 @@ def morning(f: dict[str, Any], *, venue: str = "", first_off: str = "") -> str:
     return "\n".join(lines)
 
 
+def _trial_line(r: dict[str, Any]) -> str:
+    where = f"{r['place']}/{r['field_size']}" if r.get("place") else "?"
+    # How far: what a winner won by, or how far behind it the horse was.
+    if r.get("place") == 1 and r.get("won_by_display"):
+        where += (" dead heat" if r["won_by_display"] == "DH"
+                  else f" won by {r['won_by_display']}")
+    elif r.get("margin_display"):
+        where += f" {r['margin_display']}"
+    return (f"{_e(r['horse_name'])} · batch {r['trial_no']} {_e(r.get('venue') or '')} · "
+            f"{where} · {BAND.get(r.get('band'), 'trial')}"
+            + (f"\n   {_e(_cut(r.get('comment'), 100))}" if r.get("comment") else ""))
+
+
 def trials_book(f: dict[str, Any]) -> str:
-    lines = [f"🏁 <b>Book horses trialled {_day(f['trial_date'])}</b>"]
-    for r in f["rows"]:
-        where = f"{r['place']}/{r['field_size']}" if r.get("place") else "?"
-        # How far: what a winner won by, or how far behind it the horse was.
-        if r.get("place") == 1 and r.get("won_by_display"):
-            where += (" dead heat" if r["won_by_display"] == "DH"
-                      else f" won by {r['won_by_display']}")
-        elif r.get("margin_display"):
-            where += f" {r['margin_display']}"
-        lines.append(f"{_e(r['horse_name'])} · batch {r['trial_no']} {_e(r.get('venue') or '')} · "
-                     f"{where} · {BAND.get(r.get('band'), 'trial')}"
-                     + (f"\n   {_e(_cut(r.get('comment'), 100))}" if r.get("comment") else ""))
+    standout = f.get("standout") or []
+    lines = [f"🏁 <b>Book horses trialled {_day(f['trial_date'])}</b>" if f["rows"]
+             else f"🏁 <b>Standout trials {_day(f['trial_date'])}</b>"]
+    lines += [_trial_line(r) for r in f["rows"]]
+    if standout:
+        # Not booked since 10 Dec 2026: a STANDOUT ran at the price over every
+        # trial since 2019. Named, so a horse worth a note is not missed.
+        if f["rows"]:
+            lines.append("\n<b>Standout, not in the book</b>")
+        lines += [_trial_line(r) for r in standout]
     lines.append("<i>Tap ✎ to write the note on a trial.</i>")
     lines.append(page_link("trials", f["trial_date"], None))
     return "\n".join(lines)

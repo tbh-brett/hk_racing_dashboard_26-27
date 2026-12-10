@@ -64,6 +64,14 @@ The bands separate, which is the only reason to show them. Measured over the
 NEUTRAL 7.8%, NEGATIVE 4.2%, UNTESTED 7.7%, against a baseline of 8.2%.
 `query/trials.calibration()` recomputes that table live so the page can print
 it rather than asking anyone to take the mark on trust.
+
+Separating is not beating the price. The bands sort strike rates because the
+price moves with them, and re-measured on 10 Dec 2026 over every trial since
+2019 none clears the closing tote: at the same price a horse off a NEUTRAL or
+NEGATIVE trial placed as often as one off a STANDOUT, and STANDOUT ran 0.93x
+the tote's place expectation. The page prints that beside the strike rates
+(`query/trial_calibration`), and the automatic blackbook stopped booking
+STANDOUT trials on the strength of it.
 """
 from __future__ import annotations
 

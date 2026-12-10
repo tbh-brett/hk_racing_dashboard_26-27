@@ -41,6 +41,16 @@ function nextStart(n) {
 }
 
 /** Where a margin came from, for its hover. */
+/** The hover on a trial's grade: the reasons it got there, and what it is
+ *  worth once the price is known. Measured 10 Dec 2026 over every trial since
+ *  2019: at the same price, a horse off a NEUTRAL or NEGATIVE trial placed as
+ *  often as one off a STANDOUT or POSITIVE trial (Trials, DOES IT HOLD). */
+export function gradeTitle(t) {
+  const why = t.quality_reasons?.length ? ` — ${t.quality_reasons.join('; ')}` : '';
+  return `${t.quality_band}${why}\nA description of the trial, not a tip: at the same `
+    + 'price, horses off a poor trial place as often as horses off a good one.';
+}
+
 export function marginSource(source) {
   if (source === 'hkjc') return "HKJC's margin";
   if (source === 'time') return 'from the finishing times (HKJC margin not captured)';

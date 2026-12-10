@@ -20,7 +20,7 @@ import { renderReview, trialSubject } from './review.js';
 import { bookClass } from './book-origin.js';
 import { tierChip, tapsText } from './book-tier.js';
 import { replayLink } from './replay.js';
-import { marginSource } from './trial-finish.js';
+import { gradeTitle, marginSource } from './trial-finish.js';
 
 /** The view's own state. `scope` is 'since' (trials since the last run, the
  *  default: what the last run cannot have told anyone) or 'recent' (the last
@@ -117,7 +117,7 @@ function trialLine(x, t, redraw) {
     row.append(el('span'));
   }
   const q = el('span', `q q-${t.quality_band.toLowerCase()}`, t.quality_mark);
-  q.title = `${t.quality_band}${t.quality_reasons?.length ? ` — ${t.quality_reasons.join('; ')}` : ''}`;
+  q.title = gradeTitle(t);
   row.append(q);
   row.append(el('span', `fin${t.place === 1 ? ' won' : ''}`,
     t.place === null ? DASH : `${t.place}/${t.field_size}`));

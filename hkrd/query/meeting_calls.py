@@ -7,7 +7,9 @@ Light, like `query/race_calls`: asked every minute, a few indexed reads.
     eve           the night before, from 21:00 (after the PC's 20:30 tips run):
                   the overview, and one message per race
     morning       race day, from four hours before race 1: what changed overnight
-    trials_book   a trial day in the last two days on which a book horse trialled
+    trials_book   a trial day in the last two days on which a book horse trialled,
+                  or a horse won its batch (the only finish a STANDOUT comes from;
+                  the message itself is skipped when no winner rated STANDOUT)
     comments_in   a meeting in the last six days whose comments on running are
                   in (HKJC posts them four to five days after) and on which a book
                   horse or a banker ran
@@ -88,8 +90,8 @@ def due(conn: Connection, *, now: dt.datetime) -> list[dict[str, Any]]:
         since = (today - dt.timedelta(days=TRIAL_DAYS)).isoformat()
         for (td,) in conn.execute(
                 "SELECT DISTINCT t.trial_date FROM trials t WHERE t.trial_date >= ?"
-                " AND t.trial_date <= ? AND EXISTS (SELECT 1 FROM blackbook b"
-                "  WHERE b.horse_name = t.horse_name AND b.status = 'active')"
+                " AND t.trial_date <= ? AND (t.place = 1 OR EXISTS (SELECT 1 FROM blackbook b"
+                "  WHERE b.horse_name = t.horse_name AND b.status = 'active'))"
                 " ORDER BY t.trial_date", (since, today.isoformat())):
             out.append({"kind": "trials_book", "key": f"trials_book:{td}", "ping": False,
                         "race_date": td, "race_no": None,

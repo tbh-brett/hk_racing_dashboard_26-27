@@ -3,7 +3,7 @@
  */
 import { $, DASH, MINUS, compactDate, el, positionsText, trialReplayUrl } from './vocab.js';
 import { replayLink } from './replay.js';
-import { marginCell, topFour, trialDate } from './trial-finish.js';
+import { gradeTitle, marginCell, topFour, trialDate } from './trial-finish.js';
 import { state } from './form-guide-state.js';
 import { showTrialNote } from './form-guide-aside.js';
 /* ── expanded horse ──────────────────────────────────────────────────────── */
@@ -64,8 +64,7 @@ export function trialBand(runner) {
     row.append(worn);
     const txt = el('span', 'c', t.comment ?? '');
     // The reasons, so a mark nobody can check is not a mark anyone acts on.
-    txt.title = `${t.quality_band}${t.quality_reasons.length
-      ? ` — ${t.quality_reasons.join('; ')}` : ''}`;
+    txt.title = gradeTitle(t);
     row.append(txt);
 
     // What YOU wrote about this trial, on the Trials page. HKJC's comment says

@@ -7,8 +7,9 @@ Under test, each because the easy version is wrong:
   * the eve briefing comes the night before at 21:00, an overview that buzzes
     and each race after it, silently, each keeping the field it showed;
   * race morning compares with THAT field, and buzzes only if something changed;
-  * a trial day is reported only if a book horse trialled on it, comments on
-    running only once they are HKJC's words and not its placeholder;
+  * a trial day is reported only if a book horse trialled on it or a horse
+    not in the book trialled STANDOUT; comments on running only once they are
+    HKJC's words and not its placeholder;
   * a ✎ tap asks for the note and the reply is written through the Trials
     page's own write;
   * no message can be refused for its length.
@@ -191,3 +192,37 @@ def test_no_message_is_too_long_for_telegram():
     assert len(out) <= 4096 and out.count("<pre>") == out.count("</pre>")
     assert out.endswith("the rest is on the dashboard.</i>")
     assert fit("short") == "short"
+
+
+def test_a_standout_trial_by_a_horse_not_in_the_book_is_named_on_the_phone(db):
+    """Since 10 Dec 2026 the automatic book no longer books a STANDOUT trial;
+    the trial-day message names it instead, with a note button, and a day
+    with a winner that was not STANDOUT says nothing at all."""
+    from hkrd.jobs import notify_meeting
+    db.execute("INSERT INTO trials (trial_date, trial_no, horse_name, place, venue, comment_text)"
+               " VALUES ('2026-12-08', 2, 'BRIGHT SPARK', 1, 'ST', 'Led early; drew away to score.')")
+    db.execute("INSERT INTO trials (trial_date, trial_no, horse_name, place, venue, comment_text)"
+               " VALUES ('2026-12-08', 2, 'ALSO RAN', 2, 'ST', 'Raced wide.')")
+    due = [c for c in meeting_calls.due(db, now=at("2026-12-08", "13:00"))
+           if c["kind"] == "trials_book"]
+    assert [c["key"] for c in due] == ["trials_book:2026-12-08"]
+    facts = meeting_facts.trials_book(db, "2026-12-08")
+    assert facts["rows"] == []
+    assert [r["horse_name"] for r in facts["standout"]] == ["BRIGHT SPARK"]
+    built = notify_meeting._build(db, due[0])
+    assert "Standout trials" in built["text"] and "BRIGHT SPARK" in built["text"]
+    assert "Standout, not in the book" not in built["text"]
+    assert any("BRIGHT SPARK" in b["callback_data"] for row in built["buttons"] for b in row)
+    # Booked, it is the book's line and not the watch's.
+    book(db, "BRIGHT SPARK")
+    again = meeting_facts.trials_book(db, "2026-12-08")
+    assert again["standout"] == [] and [r["horse_name"] for r in again["rows"]] == ["BRIGHT SPARK"]
+
+
+def test_a_trial_day_with_no_book_horse_and_no_standout_is_skipped(db):
+    from hkrd.jobs import notify_meeting
+    db.execute("INSERT INTO trials (trial_date, trial_no, horse_name, place, venue, comment_text)"
+               " VALUES ('2026-12-08', 2, 'PLAIN WINNER', 1, 'ST', 'Raced wide.')")
+    due = [c for c in meeting_calls.due(db, now=at("2026-12-08", "13:00"))
+           if c["kind"] == "trials_book"]
+    assert notify_meeting._build(db, due[0]) == {"text": None}

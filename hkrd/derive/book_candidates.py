@@ -26,8 +26,21 @@ It does the trawl through the results, it never misses one, and it books in
 the owner's vocabulary so each reason gets a mechanical record to set the
 owner's own picks against.
 
-Trials are the exception. A trial rated STANDOUT (`derive/trial_quality`) went
-on to win 1.36x what the closing tote expected next start, n=225, +/-0.35.
+Trials were thought to be the exception and are not. A trial rated STANDOUT
+(`derive/trial_quality`) went on to win 1.36x what the closing tote expected
+next start on the 225 measured in Sep 2026; over every trial since 2019 (848
+starts after a STANDOUT last trial, re-measured 10 Dec 2026) it is 1.06x for
+the win and 0.93x for a place, and the live entries placed 18 times in 76
+starts where the tote expected 22.2. So since 10 Dec a STANDOUT trial is no
+longer booked: it is a watch, on the Trials page and the phone's trial-day
+message (`jobs/auto_book`, `query/meeting_facts.trials_book`).
+
+The same review re-ran these race rules over every meeting since Oct 2023:
+11,093 next starts, won 1.02x and placed 1.00x the tote's expectation, and
+flat by reason, by number of reasons and by rank in the meeting's list —
+rank 1-6 did what rank 21-40 did. Which is why the cap is three, not six
+(`RESULTS_CAP`): a smaller sample of the same flags, and fewer horses on the
+card (Claude outputs/2026-12-10-system-book-review.md).
 """
 from __future__ import annotations
 
@@ -40,17 +53,19 @@ from typing import Any
 from hkrd.derive import tags as tagger
 from hkrd.store.coerce import parse_running_positions
 
-__all__ = ["DERIVE_VERSION", "RESULTS_CAP", "TRIALS_CAP", "Evidence",
+__all__ = ["DERIVE_VERSION", "RESULTS_CAP", "Evidence",
            "Candidate", "race_candidates", "pick", "trial_candidates",
            "margin_text", "KEEN", "WIDE_TRIP", "EQUIPMENT", "is_traffic"]
 
-DERIVE_VERSION = "book-1.0"
+DERIVE_VERSION = "book-1.1"
 
-# The most entries one meeting, or one trial day, may write. Every rule
-# together fires on about 29 runners a meeting; of the runs each one flagged
-# over April to July 2026, the owner booked roughly one in ten.
-RESULTS_CAP = 6
-TRIALS_CAP = 6
+# The most entries one meeting may write. Every rule together fires on about
+# 42 runners a meeting; of the runs each one flagged over April to July 2026,
+# the owner booked roughly one in ten. Six until 10 Dec 2026: the order the
+# cap takes them in predicts nothing (rank 1-6 and rank 21-40 both ran at the
+# price), so halving it loses nothing measurable and takes about half a
+# system horse off every race on the card.
+RESULTS_CAP = 3
 
 # Runs this far behind the winner are not "ran better than it finished". The
 # closing figure gets more room because a fast finish from last is exactly the
@@ -390,7 +405,9 @@ def pick(candidates: Iterable[Candidate], cap: int) -> list[Candidate]:
 
 def trial_candidates(rated: Sequence[dict[str, Any]]) -> list[Candidate]:
     """Trials rated STANDOUT, from rows `query/trials` has already rated with
-    `derive/trial_quality` — the one engine every trial surface uses."""
+    `derive/trial_quality` — the one engine every trial surface uses.
+
+    Counted by the trial-day pass, no longer booked: see the module docstring."""
     out: list[Candidate] = []
     for r in rated:
         if r.get("quality_band") != "STANDOUT":
