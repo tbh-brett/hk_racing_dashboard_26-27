@@ -85,12 +85,12 @@ def _rows(df: pd.DataFrame, date: str, race_no: int | None = None) -> pd.DataFra
 # ─── the definition ──────────────────────────────────────────────────────────
 
 def test_the_groups_cover_every_input_once() -> None:
-    # the lab's 83 numbers and two categories -- the "85 of 85 inputs" of the
-    # replay audit -- and since feat-1.1 the 11 trial inputs after them
+    # the lab's 83 numbers and two categories -- the "85 of 85 inputs" of the replay
+    # audit -- then the 11 trial inputs (feat-1.1) and the 5 early-speed ones (feat-1.2)
     assert len(F.LAB_FEATURES) + len(F.CATEGORICAL) == 85
     assert F.FEATURES[:len(F.LAB_FEATURES)] == F.LAB_FEATURES, "the lab's columns keep their places"
-    assert F.FEATURES[len(F.LAB_FEATURES):] == F.GROUPS["trials"]
-    assert len(INPUTS) == 96 and len(set(INPUTS)) == 96
+    assert F.FEATURES[len(F.LAB_FEATURES):] == F.GROUPS["trials"] + F.EARLY_SPEED
+    assert len(INPUTS) == 101 and len(set(INPUTS)) == 101
     grouped = [f for fs in F.GROUPS.values() for f in fs]
     assert sorted(grouped) == sorted(INPUTS), "every input in exactly one group"
     assert list(F.GROUPS) == ["form", "market history", "rider", "stable", "draw", "weight",
@@ -288,8 +288,8 @@ def _frame(races: int = 480, field: int = 10, seed: int = 11, signal: float = 1.
     rng = np.random.default_rng(seed)
     n = races * field
     f = pd.DataFrame(rng.normal(size=(n, len(F.LAB_FEATURES))), columns=F.LAB_FEATURES)
-    # no trials in this world: drawn after the lab's columns would shift every
-    # later random draw, and the gate tests read this exact frame
+    # no trials or early speed in this world: drawn after the lab's columns would
+    # shift every later random draw, and the gate tests read this exact frame
     for c in F.FEATURES[len(F.LAB_FEATURES):]:
         f[c] = np.nan
     f["draw"] = np.tile(np.arange(1, field + 1), races).astype(float)

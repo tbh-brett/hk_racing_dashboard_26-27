@@ -30,7 +30,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from hkrd.derive.features import GROUPS, TIME, reads_trials
+from hkrd.derive.features import GROUPS, reads_trials, time_inputs
 from hkrd.derive.probability import scale_place
 from hkrd.model.gbm_flags import FLAGS, flags
 from hkrd.model.gbm_unseen import UNSEEN
@@ -310,7 +310,8 @@ def record(*, conn: Connection | None = None) -> dict[str, Any] | None:
                              "promoted": bool(newest["promoted"]),
                              "gate": json.loads(newest["record_json"]).get("gate")},
                 "walk_forward": wf, "meetings": model["record"].get("meetings", []),
-                "gap_note": _gap_note(wf), "groups": groups_of(model), "time_inputs": TIME,
+                "gap_note": _gap_note(wf), "groups": groups_of(model),
+                "time_inputs": time_inputs(model.get("features_version")),
                 "flags": FLAGS}
     finally:
         if own:

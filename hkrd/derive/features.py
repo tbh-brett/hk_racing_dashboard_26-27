@@ -36,14 +36,18 @@ import pandas as pd
 from hkrd.derive import trial_inputs
 
 __all__ = ["DERIVE_VERSION", "FEATURES", "CATEGORICAL", "GROUPS", "TIME", "FACTS",
-           "LAB_FEATURES", "build", "season_of", "class_num", "reads_trials"]
+           "LAB_FEATURES", "EARLY_SPEED", "build", "season_of", "class_num", "reads_trials",
+           "time_inputs"]
 
 # feat-1.1 (Nov 2026): the trial inputs (`derive/trial_inputs`), after the lab's.
-DERIVE_VERSION = "feat-1.1"
+# feat-1.2 (Dec 2026): the runner's early speed (`EARLY_SPEED`), after those.
+DERIVE_VERSION = "feat-1.2"
 # Feature versions built before the model read trials. A model fitted on one
 # is still scored on its own inputs (`model/gbm.predict` reads them off the
 # booster), and the Briefing still names its trials as unseen.
 TRIALLESS = ("feat-1.0",)
+# ... and before it read the runner's early speed.
+BEFORE_EARLY_SPEED = ("feat-1.0", "feat-1.1")
 
 # The lab's order, kept: feature_fraction samples columns by position, so a
 # reordering is a different model.
@@ -72,6 +76,18 @@ FEATURES = [
 # columns keep their positions.
 LAB_FEATURES = list(FEATURES)
 FEATURES += trial_inputs.INPUTS
+# How quickly the runner usually begins, from its own earlier runs, and where
+# that puts it in today's field (the race-pace study, 10 Dec 2026):
+#   esz5             its early sectional against its race's median (s/400m,
+#                    negative = quicker away), over its last 5 runs that have one
+#   esz_rank_frac    esz5's rank in today's field (1 = quickest), over the field
+#   esz_gap_to_best  esz5 less the quickest esz5 in today's field (0 for it)
+#   front_rate       share of its last 10 runs with a first call 1st or 2nd
+#   lead_rate        share of its last 10 runs leading at the first call
+# The field's make-up (how many go forward, its three quickest) was measured
+# beside them and added nothing, so it is not here.
+EARLY_SPEED = ["esz5", "esz_rank_frac", "esz_gap_to_best", "front_rate", "lead_rate"]
+FEATURES += EARLY_SPEED
 CATEGORICAL = ["vs", "going_g"]
 
 # The factor groups the page speaks in: the lab's twelve (gbm-SPEC §14.1, its
@@ -94,14 +110,15 @@ GROUPS = {
                      "top3_dist", "posf_dist", "vs", "going_g"],
     "pace & sectionals": ["l1_early_frac", "l1_late_gain", "l1_early_dev", "l1_late_dev",
                           "ew_early_frac", "ew_late_dev", "ew_early_dev", "hab_early",
-                          "n_leaders", "early_rank"],
+                          "n_leaders", "early_rank", *EARLY_SPEED],
     "trouble & vet": ["l1_n_trouble", "l1_n_wide", "l1_n_vet", "l1_eased", "l1_weakened", "l1_keen"],
     "trials": list(trial_inputs.INPUTS),
     "race": ["field", "race_no"],
 }
 # The inputs made from a race time (the MODEL view's "where time enters").
 TIME = ["l1_fmrp", "l2_fmrp", "l3_fmrp", "ew_fmrp", "best5_fmrp", "rel_ew_fmrp",
-        "l1_early_dev", "l1_late_dev", "ew_late_dev", "ew_early_dev"]
+        "l1_early_dev", "l1_late_dev", "ew_late_dev", "ew_early_dev",
+        "esz5", "esz_rank_frac", "esz_gap_to_best"]
 # Not inputs: what the Race Day flags read beside them (gbm-SPEC §14.4).
 FACTS = ["l1_place", "l1_vs", "l2_vs", "l3_vs"]
 
@@ -157,6 +174,17 @@ def _back(res: pd.Series, n_keys: int) -> pd.Series:
     return res.droplevel(list(range(n_keys)))
 
 
+def _last_known(s: pd.Series, horse: pd.Series, n: int) -> pd.Series:
+    """Per horse, the mean of its last `n` known values before each run: a run
+    without one is passed over, not counted (in a frame sorted by horse)."""
+    known = s.notna()
+    through = _back(_per(s[known], [horse[known]]).rolling(n, min_periods=1).mean(), 1)
+    # the mean through each run that has one, carried over those that do not,
+    # then taken one run back
+    through = through.reindex(s.index).groupby(horse, sort=False).ffill()
+    return through.groupby(horse, sort=False).shift(1)
+
+
 def _add(r: pd.DataFrame, cols: dict[str, object]) -> pd.DataFrame:
     """Columns added in one concat, each aligned to the frame's rows: a hundred
     single inserts fragment the frame, and packing them into one block first
@@ -187,6 +215,14 @@ def _connections(r: pd.DataFrame, who: str) -> pd.DataFrame:
 def reads_trials(features_version: str | None) -> bool:
     """Was a model with this feature version fitted on trial inputs?"""
     return (features_version or TRIALLESS[0]) not in TRIALLESS
+
+
+def time_inputs(features_version: str | None) -> list[str]:
+    """The inputs made from a race time that a model with this feature version
+    reads: the early-speed ones only from feat-1.2."""
+    if (features_version or BEFORE_EARLY_SPEED[0]) in BEFORE_EARLY_SPEED:
+        return [c for c in TIME if c not in EARLY_SPEED]
+    return list(TIME)
 
 
 def build(runs: pd.DataFrame, card_dates: Iterable[str] = (), *,
@@ -241,7 +277,10 @@ def build(runs: pd.DataFrame, card_dates: Iterable[str] = (), *,
     r["lbw"] = r["lengths_behind"].where(r["place"] != 1, 0.0).clip(upper=30)
     med = _per(r["finish_time"], key).transform("median")
     r["fmrp"] = (r["finish_time"] - med) / med * 100
-    r["early_frac"] = (_first_call(r["running_positions"]) - 1) / span
+    first = _first_call(r["running_positions"])
+    r["early_frac"] = (first - 1) / span
+    r["front"] = (first <= 2).astype(float).where(first.notna())
+    r["lead"] = (first <= 1).astype(float).where(first.notna())
     r["late_gain"] = r["early_frac"] - r["pos_frac"]
     r["beat_mkt"] = (mkt_rank - 1) / span - r["pos_frac"]
     r["logp_run"] = np.log(r["p_mkt"])
@@ -275,6 +314,10 @@ def build(runs: pd.DataFrame, card_dates: Iterable[str] = (), *,
     won, top3 = (_back(_per(g[c].shift(1), [horse]).expanding().sum(), 1) for c in ("won", "top3"))
     hist["career_win_rate"] = (won + 0.1) / (r["n_prior"] + 1)
     hist["career_top3_rate"] = (top3 + 0.3) / (r["n_prior"] + 1)
+    # early speed: its last 5 runs with an early sectional, its last 10 with a first call
+    hist["esz5"] = _last_known(r["early_dev"], horse, 5)
+    hist["front_rate"] = _last_known(r["front"], horse, 10)
+    hist["lead_rate"] = _last_known(r["lead"], horse, 10)
 
     # the same venue and surface, and the same trip, earlier runs only
     for col in ("vs", "dist"):
@@ -317,7 +360,9 @@ def build(runs: pd.DataFrame, card_dates: Iterable[str] = (), *,
     hab = r[["l1_early_frac", "l2_early_frac", "l3_early_frac"]].mean(axis=1)
     ctx = {"hab_early": hab,
            "n_leaders": _per(hab < _LEADER, key).transform("sum"),
-           "early_rank": _per(hab, key).rank(method="average") / r["field"]}
+           "early_rank": _per(hab, key).rank(method="average") / r["field"],
+           "esz_rank_frac": _per(r["esz5"], key).rank(method="average") / r["field"],
+           "esz_gap_to_best": r["esz5"] - _per(r["esz5"], key).transform("min")}
     for c in ("ew_fmrp", "ew_pos_frac", "ew_logp_run", "rating", "jockey_ae", "career_top3_rate"):
         ctx[f"rel_{c}"] = r[c] - _per(r[c], key).transform("mean")
     ctx["rel_wt"] = r["actual_weight"] - _per(r["actual_weight"], key).transform("mean")
