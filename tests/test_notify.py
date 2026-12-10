@@ -382,3 +382,17 @@ def test_every_kind_has_wording_and_logs_are_not_markup():
     assert "&lt;tag&gt; &amp; more" in failed and "<tag>" not in failed
     check = compose.text({"kind": "raceday_check", "facts": FACTS["raceday_check"]})
     assert "Tue 8 Dec 17:30" in check and "All clear." in check
+
+
+def test_a_killed_run_followed_by_a_good_one_is_not_news(db):
+    run_row(db, "nightly", at("07:00"), None)          # cut off by a restart
+    assert "job_killed" in kinds(alerts.current(db, now=at("10:30")))
+    run_row(db, "nightly", at("13:00"), 1)
+    assert "job_killed" not in kinds(alerts.current(db, now=at("13:30")))
+
+
+def test_the_messenger_needs_two_failing_minutes(db):
+    run_row(db, "notify", at("18:29"), 0, "1 failed")
+    assert "job_failed" not in kinds(alerts.current(db, now=at("18:30")))
+    run_row(db, "notify", at("18:30"), 0, "1 failed")
+    assert "job_failed" in kinds(alerts.current(db, now=at("18:31")))

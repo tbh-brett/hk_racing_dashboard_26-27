@@ -329,7 +329,17 @@ _ABSENT = re.compile(r"^-+$")
 
 
 def is_absent(token: object) -> bool:
-    """True for HKJC's not-applicable marker: a token that is only dashes."""
+    """True for HKJC's not-applicable marker: a token that is only dashes --
+    and for a float NaN, which is how pandas spells a missing cell.
+
+    The NaN case is not HKJC's: it is a row read into a DataFrame and handed
+    back. On a Happy Valley night the 22:45 run scores the card while part of
+    it has results and part has not, and a runner with no positions arrived
+    here as NaN, was read as the text "nan", and failed the whole SARR step:
+    "bad position 'nan' in nan", on 4 Nov, 11 Nov and 9 Dec 2026. A missing
+    value is missing however it is spelt."""
+    if isinstance(token, float) and token != token:      # NaN is never equal to itself
+        return True
     return bool(_ABSENT.match(str(token if token is not None else "").strip()))
 
 

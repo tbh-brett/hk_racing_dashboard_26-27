@@ -11,7 +11,8 @@ every minute and must say each thing once:
   job_failed      a run of failures of one job since its last success, keyed
                   by the first failure (one message however long it lasts)
   job_recovered   that run ended in a success; sent only if the failure was
-  job_killed      a run opened and never closed, three hours on
+  job_killed      a run opened and never closed, three hours on, with no good
+                  run of the same job since
   odds_silent     the next race is within the hour and its capture is late
                   against its OWN cadence (`market.interval_for`), keyed by the
                   last capture seen, so a dead capture is one message
@@ -57,8 +58,9 @@ MINOR_JOBS = frozenset({"scrape_fixed_odds", "scrape_background",
                         "scrape_track_weather:going", "fit_day_bias"})
 
 # A job that runs every minute can fail one minute and succeed the next: HKJC
-# answered slowly. Three in a row is a capture that has stopped.
-STREAK_MIN = {"scrape_odds": 3}
+# answered slowly. Three in a row is a capture that has stopped. The messenger's
+# own sends are retried each minute too: two failing minutes is a real outage.
+STREAK_MIN = {"scrape_odds": 3, "notify": 2}
 
 
 def _utc(stamp: str) -> dt.datetime:
@@ -156,9 +158,15 @@ def _job_alert(kind: str, job: str, streak: list, first: str, *, ended=None,
 
 def _killed(conn: Connection, now: dt.datetime) -> list[dict[str, Any]]:
     rows = conn.execute(
-        "SELECT job, started_at FROM job_runs WHERE ok IS NULL"
-        " AND started_at >= ? AND started_at <= ? ORDER BY started_at",
-        (_iso(now - LOOKBACK), _iso(now - KILLED_AFTER))).fetchall()
+        "SELECT r.job, r.started_at FROM job_runs r WHERE r.ok IS NULL"
+        " AND r.started_at >= ? AND r.started_at <= ?"
+        # A run cut off by a restart (a deploy) and followed by a good one is
+        # history, not news: on 9 Dec the race-day check buzzed for the 19:00
+        # nightly a deploy had killed, when the 22:45 one had run fine.
+        " AND NOT EXISTS (SELECT 1 FROM job_runs l WHERE l.job = r.job AND l.ok = 1"
+        "   AND l.started_at > r.started_at AND l.started_at <= ?)"
+        " ORDER BY r.started_at",
+        (_iso(now - LOOKBACK), _iso(now - KILLED_AFTER), _iso(now))).fetchall()
     return [{"kind": "job_killed", "key": f"job_killed:{r['job']}:{r['started_at']}",
              "ping": r["job"] not in MINOR_JOBS,
              "expires_at": _iso(now + LOOKBACK),

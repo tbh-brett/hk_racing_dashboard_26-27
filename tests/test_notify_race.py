@@ -353,3 +353,23 @@ def test_an_answered_race_is_not_asked_about(db, facts, phone):
     outbox.answer_put(db, DAY, 1, "banker", 2)
     job.run(now=at("18:15"))
     assert not any("Banker or Pass" in m["text"] for m in phone["send"])
+
+
+def test_an_edit_that_fails_does_not_fail_the_run(db, facts, monkeypatch):
+    from hkrd.notify import SendError
+    tg = types.ModuleType("hkrd.notify.telegram")
+    tg.send = lambda text, *, ping=True, buttons=None: "1"
+
+    def edit(mid, text, buttons=None):
+        raise SendError("editMessageText: ReadTimeout")
+
+    tg.edit = edit
+    monkeypatch.setattr(transport, "active", lambda: tg)
+    job.run(now=at("18:10"))
+    outbox.answer_put(db, DAY, 1, "pass", None)
+    facts["now"] = [{"horse_no": 2, "from": 5.0, "now": 4.6, "pct": -8.0, "direction": "shortened"}]
+    r = job.run(now=at("18:21"))
+    assert r.failed == [] and r.edit_errors and "ReadTimeout" in r.edit_errors[0]
+    row = db.execute("SELECT ok, detail FROM job_runs WHERE job = 'notify'"
+                     " ORDER BY started_at DESC LIMIT 1").fetchone()
+    assert row["ok"] == 1 and "ReadTimeout" in row["detail"]

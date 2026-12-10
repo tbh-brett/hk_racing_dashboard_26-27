@@ -53,13 +53,14 @@ class NotifyReport:
     failed: list[str] = field(default_factory=list)
     expired: int = 0
     edited: list[str] = field(default_factory=list)
+    edit_errors: list[str] = field(default_factory=list)   # retried next minute
     errors: list[str] = field(default_factory=list)     # race messages not built
     skipped: str = ""                       # why nothing was sent at all
 
     @property
     def idle(self) -> bool:
         return not (self.queued or self.sent or self.failed or self.expired
-                    or self.edited or self.errors)
+                    or self.edited or self.errors or self.edit_errors)
 
     def render(self) -> str:
         line = (f"notify: {self.alerts} alert(s) true · {len(self.queued)} new · "
@@ -70,6 +71,7 @@ class NotifyReport:
         lines += [f"  sent    {k}" for k in self.sent]
         lines += [f"  edited  {k}" for k in self.edited]
         lines += [f"  FAILED  {k}" for k in self.failed]
+        lines += [f"  edit    {k} (retried next minute)" for k in self.edit_errors]
         lines += [f"  ERROR   {k}" for k in self.errors]
         return "\n".join(lines)
 
@@ -159,8 +161,11 @@ def run(db: Path | None = None, *, now: dt.datetime | None = None,
                 notify_race.after_send(conn, channel, m, mid, now=now)
             except SendError as exc:
                 report.failed.append(f"after {m['key']}: {exc}")
-        report.edited, edit_errors = notify_race.edit(conn, channel, now=now)
-        report.failed += edit_errors
+        # An edit that fails is retried by the next minute's (its text still
+        # differs), so it is reported here and in the log but does not fail the
+        # run. On 9 Dec five one-minute edit hiccups each buzzed "notify failed"
+        # and then "working again": ten messages for nothing.
+        report.edited, report.edit_errors = notify_race.edit(conn, channel, now=now)
         if not report.idle:
             # Recorded only when something happened: an idle minute writing a
             # row would be 1,440 rows a day saying nothing. A race message that
@@ -168,7 +173,8 @@ def run(db: Path | None = None, *, now: dt.datetime | None = None,
             with transaction(conn):
                 job_log.record_source(conn, JOB, ok=not (report.failed or report.errors),
                                       detail="; ".join([report.render().split("\n")[0]]
-                                                       + report.errors)[:2000], at=stamp)
+                                                       + report.errors + report.edit_errors
+                                                       )[:2000], at=stamp)
         return report
     finally:
         conn.close()
