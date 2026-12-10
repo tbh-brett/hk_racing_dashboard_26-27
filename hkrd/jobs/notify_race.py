@@ -238,7 +238,7 @@ def edit(conn: Connection, channel: ModuleType, *, now: dt.datetime) -> tuple[li
             done = now - sent > RESULT_LIVE
         if text != row["text"] or (done and row["kind"] == "race_call"):
             try:
-                channel.edit(int(row["channel_message_id"]), text, buttons)
+                channel.edit(row["channel_message_id"], text, buttons)
             except SendError as exc:
                 if "not modified" not in str(exc):
                     with transaction(conn):

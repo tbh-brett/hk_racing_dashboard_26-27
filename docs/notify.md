@@ -300,6 +300,83 @@ today, and never for a card announced before names were kept.
 A message that falls due with nothing in it is stored as `skipped`, so the minute job
 does not build it again. An example is a Monday with no asleep horses.
 
+## Replays, a layout in sections, and a group with topics
+
+Built 10 Dec 2026 (`notify/links.py`, `notify/topics.py`, `jobs/notify_topics.py`).
+Asked for because "I can't really remember much just from looking at words", and
+because the messages could look overwhelming.
+
+**▶ plays HKJC's replay.** The links are the ones the dashboard pages build
+(`web/assets/vocab.js`: `replayUrl` for a race, `trialReplayUrl` for a trial). Nothing
+is fetched or stored. A trial without a known course gets no link, because a link to
+the wrong course's trial plays a different set of horses. Telegram can't play HKJC's
+stream inside the chat, so a tap opens HKJC's player.
+
+| Where | The ▶ |
+|---|---|
+| `/horse` | each of the last three runs and the latest trial. Your own run or trial note sits under the run it is about |
+| a race call | each book horse's last run (▶ last run), and each trial to watch |
+| a result | the race itself, next to the title |
+| card out | each trial to watch |
+| book horses trialled / standout trials | each trial |
+| comments on running | each run |
+| the ✎ and 📓 questions | "▶ watch it, then reply with your note" |
+
+**Sections, and detail behind a tap.** Each message has headed sections (📓 Your book,
+📊 Screen four, 🏆 Winners and so on). Secondary detail sits in a collapsed block that
+opens with a tap ("show more"):
+- in a race call: what was said, trials to watch and the money in the pools;
+- in a result: the stewards' lines;
+- in card out: the declared book.
+
+The card-out book is grouped by state (won, won up in class, ran well, woken, new
+yours, new auto-book, asleep), one line a horse. A horse with two active book entries
+used to be listed twice. In a race call, asleep book horses share a single line.
+
+**Message length is what Telegram counts:** the text after the HTML is parsed, in
+UTF-16 units (`notify.visible`). A link's address is free. A message over the limit is
+cut at a line, with every open tag closed (`notify.fit`).
+
+### A group with topics (optional)
+
+One bot, in a private group with Telegram's Topics turned on, one topic a stream:
+
+| Topic | What goes there |
+|---|---|
+| 🏇 Race day | race calls, the T-15 reminder, results, changes, the night summary (and the night-note question) |
+| 🌙 Briefings | card out, eve (overview and each race), race morning |
+| 📓 Book & trials | book horses trialled, standout trials, comments on running, auto-book picks, a book horse declared, the Monday sweep |
+| ⚠ System | failures, working again, the race-day check |
+| ✍ Ask & notes | where you type `/horse`, `/book`, `/note`, `/next`, `/status`; answers come back there |
+
+Each topic can be muted on its own. Keep Race day and System loud.
+
+**Why not a second bot:** a button answers only the bot that sent it. A separate
+"inputs" bot could never take the Banker, verdict, ✎ or 📓 taps.
+
+**Set it up (once, on the phone):**
+1. Make a group with just you and @hkrd_brief_bot.
+2. In the group settings, turn on **Topics**.
+3. Make the bot an **admin** with "Manage topics" on. As an admin it also reads plain
+   replies, not only commands.
+4. Type `/setup` in the group.
+
+The bot makes the five topics and says in each what it is for. From the next minute,
+every message goes to its topic. Running `/setup` again finds the same topics and
+re-makes any you deleted. `/setup private` sends everything back to the private
+chat, and the private chat always answers commands.
+
+**How it is told apart:**
+- **The owner is recognised by who sent a message** (`from.id` = `TELEGRAM_CHAT_ID`,
+  which is his user id), not by the chat it came from.
+- **Only two chats are answered:** the private chat and the group on record
+  (`notify_prefs.tg_group`). A group never set up is answered only for `/setup`.
+- **Each tap or message is answered where it came from:** same chat, same topic
+  (`telegram.conversation`).
+- **How a sent message is named:** in the private chat by its bare number, which is
+  the form every earlier row has. Anywhere else it is `chat/number`, so edits and
+  replies find the right chat.
+
 ## How it behaves
 
 - **Each message goes out once.** Every message is queued under a key in

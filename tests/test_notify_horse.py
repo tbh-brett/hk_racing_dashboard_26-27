@@ -71,11 +71,12 @@ def at(day: str, hhmm: str) -> dt.datetime:
 
 
 def say(text: str) -> dict:
-    return {"message": {"message_id": 900, "chat": {"id": int(OWNER)}, "text": text}}
+    return {"message": {"message_id": 900, "chat": {"id": int(OWNER)}, "from": {"id": int(OWNER)},
+                        "text": text}}
 
 
 def tap(data: str, mid: int = 77) -> dict:
-    return {"callback_query": {"id": "c", "data": data,
+    return {"callback_query": {"id": "c", "data": data, "from": {"id": int(OWNER)},
                                "message": {"message_id": mid, "chat": {"id": int(OWNER)}}}}
 
 

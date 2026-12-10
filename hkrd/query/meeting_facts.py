@@ -174,11 +174,20 @@ MAX_BOOK = 12
 def book_declared_on(conn: Connection, date: str) -> list[dict[str, Any]]:
     """Every book horse declared at a meeting, by name, in race order."""
     rows = blackbook_band.declared_on(date, conn=conn)
-    out = [{"race_no": r["race_no"], "horse_no": r["horse_no"], "horse_name": r["horse_name"],
-            "state": (r.get("state") or {}).get("label"), "origin": r.get("origin"),
-            "both": r.get("both"), "reasoning": r.get("reasoning")}
-           for r in rows if r.get("status") == "active"]
-    return sorted(out, key=lambda r: (r["race_no"], r["horse_no"]))
+    # One line a RUNNER, not an entry: a horse booked twice (CALL ME SPARKLE,
+    # 13 Apr and 4 Oct) was listed twice on the 13 Dec card. declared_on puts
+    # the preferred entry last, so the last one seen for a runner is kept.
+    out: dict[tuple[int, int], dict[str, Any]] = {}
+    for r in rows:
+        if r.get("status") != "active":
+            continue
+        state = r.get("state") or {}
+        out[(r["race_no"], r["horse_no"])] = {
+            "race_no": r["race_no"], "horse_no": r["horse_no"], "horse_name": r["horse_name"],
+            "state": state.get("label"), "state_key": state.get("state"),
+            "mark": race_facts.STATE_MARK.get(state.get("state") or "", "📓"),
+            "origin": r.get("origin"), "both": r.get("both"), "reasoning": r.get("reasoning")}
+    return [out[k] for k in sorted(out)]
 
 
 def declared(conn: Connection, date: str, name: str) -> dict[str, Any]:

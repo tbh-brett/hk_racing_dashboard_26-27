@@ -26,7 +26,8 @@ import hmac
 from pathlib import Path
 from typing import Any
 
-from hkrd.jobs import notify_book, notify_desk, notify_horse, notify_notes, notify_review
+from hkrd.jobs import (notify_book, notify_desk, notify_horse, notify_notes, notify_review,
+                       notify_topics)
 from hkrd.jobs.notify_common import HK, shut, stamp
 from hkrd.notify import compose_race, setting, telegram
 from hkrd.query import alerts as alerts_q, freshness, race_calls
@@ -44,6 +45,7 @@ HELP = ("<b>hkrd messenger</b>\n"
         "/horse jin sheng: a horse on one screen\n"
         "/book jin sheng: book it from its last run\n"
         "/note jin sheng: a note on its last run or trial\n"
+        "/setup: split the messages into topics in a group (/setup private undoes it)\n"
         "Tap <b>Banker</b> on a race call to take the desk's ticket on it.")
 
 
@@ -139,9 +141,11 @@ def _status(conn, now: dt.datetime) -> str:
     return "status"
 
 
-def _command(conn, text: str, now: dt.datetime) -> str:
+def _command(conn, text: str, now: dt.datetime, msg: dict[str, Any]) -> str:
     word, _, rest = text.partition(" ")
     word = word.split("@")[0].lower()
+    if word == "/setup":
+        return notify_topics.setup(conn, msg, rest, now)
     if word == "/next":
         return _send_call(conn, None, now)
     if word == "/race":
@@ -181,14 +185,22 @@ def handle(update: dict[str, Any], *, db: Path | None = None,
     owner = setting("TELEGRAM_CHAT_ID")
     cq = update.get("callback_query")
     msg = (cq or {}).get("message") if cq else update.get("message")
+    # His by who SENT it: the private chat's id is his user id, and in his
+    # group the chat is the group's while the sender is still him.
+    who = str(((cq or msg or {}).get("from") or {}).get("id", ""))
     chat = str(((msg or {}).get("chat") or {}).get("id", ""))
-    if not owner or chat != owner:
-        return {"handled": False, "why": "not the owner's chat"}
+    if not owner or who != owner:
+        return {"handled": False, "why": "not the owner"}
     conn = get_conn(db)
     try:
         init_db(conn)
+        setup = not cq and (msg.get("text") or "").split("@")[0].strip().lower().startswith("/setup")
+        if chat != owner and chat != notify_topics.group(conn) and not setup:
+            return {"handled": False, "why": "not the owner's chat"}
+        thread = msg.get("message_thread_id") if msg.get("is_topic_message") else None
         try:
-            did = _dispatch(conn, cq, msg, db, now)
+            with telegram.conversation(chat, thread):
+                did = _dispatch(conn, cq, msg, db, now)
         except telegram.TelegramError as exc:
             # The update was acted on; only the answer back failed. Said where
             # the failure check reads it, and answered 200 so Telegram does not
@@ -210,13 +222,13 @@ def _dispatch(conn, cq: dict[str, Any] | None, msg: dict[str, Any], db: Path | N
         return _tap(conn, cq, db, now)
     text = (msg.get("text") or "").strip()
     if text.startswith("/"):
-        return _command(conn, text, now)
+        return _command(conn, text, now, msg)
     # The question this text answers: the one it replies to, or else the latest
     # still open. On 8 Dec the first trial note from the phone replied to the
     # trials list rather than to the question under it, and went nowhere; a
     # note typed without pressing reply at all is just as clear in intent.
     reply = msg.get("reply_to_message") or {}
-    prompt = outbox.prompt_get(conn, str(reply.get("message_id"))) if reply else None
+    prompt = outbox.prompt_get(conn, telegram.ref_of(reply)) if reply else None
     if prompt is None and text:
         prompt = outbox.prompt_latest(conn, since=stamp(now - ANSWER_WINDOW))
     if prompt:

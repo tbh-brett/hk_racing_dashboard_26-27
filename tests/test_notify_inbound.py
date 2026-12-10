@@ -97,12 +97,12 @@ def at(hhmm: str) -> dt.datetime:
 
 
 def tap(data: str, *, chat: str = OWNER, mid: int = 50) -> dict:
-    return {"callback_query": {"id": "cb1", "data": data,
+    return {"callback_query": {"id": "cb1", "data": data, "from": {"id": int(OWNER)},
                                "message": {"message_id": mid, "chat": {"id": int(chat)}}}}
 
 
 def say(text: str, *, reply_to: str | None = None, chat: str = OWNER) -> dict:
-    msg = {"message_id": 900, "chat": {"id": int(chat)}, "text": text}
+    msg = {"message_id": 900, "chat": {"id": int(chat)}, "from": {"id": int(OWNER)}, "text": text}
     if reply_to:
         msg["reply_to_message"] = {"message_id": int(reply_to)}
     return {"message": msg}

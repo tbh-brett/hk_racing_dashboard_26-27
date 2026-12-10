@@ -8,7 +8,9 @@ Two settings, from the environment (Fly secrets in production, `.env`
 locally), never from the repository:
 
     TELEGRAM_BOT_TOKEN   from @BotFather
-    TELEGRAM_CHAT_ID     the owner's private chat with the bot (`find_chats`)
+    TELEGRAM_CHAT_ID     the owner's private chat with the bot (`find_chats`),
+                         which is also his user id: in his group, a message
+                         is his when it is FROM this id
 
 and, for the buttons (phase 2), TELEGRAM_WEBHOOK_SECRET: the shared secret
 Telegram sends with every update, which `api/routes/telegram` checks.
@@ -18,14 +20,18 @@ it in the outbox as `failed`; nothing here swallows it.
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
+from collections.abc import Iterator
 from typing import Any
 
 import requests
 
-from hkrd.notify import SendError, setting as _setting
+from hkrd.notify import SendError, setting as _setting, visible
 
 __all__ = ["TelegramError", "configured", "send", "edit", "edit_buttons", "answer",
-           "set_webhook", "delete_webhook", "find_chats", "MAX_TEXT"]
+           "set_webhook", "delete_webhook", "find_chats", "MAX_TEXT", "conversation",
+           "ref_of", "create_topic"]
 
 API = "https://api.telegram.org/bot{token}/{method}"
 TIMEOUT_S = 5.0
@@ -56,6 +62,49 @@ def configured() -> bool:
     return bool(_setting("TELEGRAM_BOT_TOKEN") and _setting("TELEGRAM_CHAT_ID"))
 
 
+# ── where a message goes, and how a sent one is named ───────────────────────
+# Since 10 Dec 2026 a message may live in the owner's group as well as the
+# private chat, and Telegram numbers messages per chat. A sent message is named
+# by a REFERENCE: its bare number in the private chat -- the form every row
+# written before the group stored -- and "chat/number" anywhere else.
+#
+# The conversation is the chat (and topic) an incoming tap or message came
+# from. `jobs/notify_inbound` sets it for the length of one update, so every
+# answer goes back where he typed or tapped; a bare number inside it is a
+# message of that chat. Per request, not a global: the webhook can be handling
+# two updates at once.
+_here: contextvars.ContextVar[tuple[str, int | None] | None] = contextvars.ContextVar(
+    "telegram_conversation", default=None)
+
+
+@contextlib.contextmanager
+def conversation(chat: str | int, thread: int | None = None) -> Iterator[None]:
+    token = _here.set((str(chat), thread))
+    try:
+        yield
+    finally:
+        _here.reset(token)
+
+
+def ref_of(message: dict[str, Any]) -> str:
+    """The reference for a message Telegram handed back or sent in."""
+    here = _here.get()
+    chat = str((message.get("chat") or {}).get("id") or (here[0] if here else _chat()))
+    mid = str(message["message_id"])
+    return mid if chat == _chat() else f"{chat}/{mid}"
+
+
+def _split(ref: int | str) -> tuple[str, int]:
+    """(chat, message number) for a reference; a bare number is in the
+    conversation's chat, or the private chat outside one."""
+    text = str(ref)
+    if "/" in text:
+        chat, mid = text.rsplit("/", 1)
+        return chat, int(mid)
+    here = _here.get()
+    return (here[0] if here else _chat()), int(text)
+
+
 def _call(method: str, payload: dict[str, Any]) -> Any:
     url = API.format(token=_token(), method=method)
     try:
@@ -79,30 +128,37 @@ def _markup(buttons: list[list[dict[str, str]]] | None) -> dict[str, Any]:
 
 def send(text: str, *, ping: bool = True,
          buttons: list[list[dict[str, str]]] | None = None,
-         reply_to: int | str | None = None, force_reply: bool = False) -> str:
-    """Send `text` (Telegram HTML) to the owner; returns Telegram's message id.
+         reply_to: int | str | None = None, force_reply: bool = False,
+         to: tuple[str, int | None] | None = None) -> str:
+    """Send `text` (Telegram HTML) to the owner; returns the message's reference.
 
     `ping=False` delivers silently. `buttons` is an inline keyboard, rows of
     {"text", "callback_data"}; a tap reaches `jobs/notify_inbound` through the
     webhook. `force_reply` opens the reply box under the message, which is how
     the bot asks for a line of text; `reply_to` threads it under another.
+    `to` is (chat, topic) -- a topic of the owner's group; without it the
+    message goes to the conversation, or else the private chat.
     """
-    if len(text) > MAX_TEXT:
-        raise TelegramError(f"message is {len(text)} characters; "
+    if visible(text) > MAX_TEXT:
+        raise TelegramError(f"message is {visible(text)} characters; "
                             f"Telegram takes {MAX_TEXT}")
+    chat, thread = to or _here.get() or (_chat(), None)
     payload: dict[str, Any] = {
-        "chat_id": _chat(), "text": text, "parse_mode": "HTML",
+        "chat_id": chat, "text": text, "parse_mode": "HTML",
         "disable_notification": not ping,
         "link_preview_options": {"is_disabled": True},
     }
+    if thread:
+        payload["message_thread_id"] = thread
     if force_reply:
         payload["reply_markup"] = {"force_reply": True}
     elif buttons:
         payload["reply_markup"] = _markup(buttons)
     if reply_to is not None:
-        payload["reply_parameters"] = {"message_id": int(reply_to),
-                                       "allow_sending_without_reply": True}
-    return str(_call("sendMessage", payload)["message_id"])
+        rchat, rmid = _split(reply_to)
+        payload["reply_parameters"] = {"message_id": rmid, "allow_sending_without_reply": True,
+                                       **({"chat_id": rchat} if rchat != str(chat) else {})}
+    return ref_of(_call("sendMessage", payload))
 
 
 def edit(message_id: int | str, text: str,
@@ -111,10 +167,11 @@ def edit(message_id: int | str, text: str,
     Telegram drops a message's buttons on any edit that does not send them
     again, so the caller passes the buttons it means to keep -- none to
     remove them, which is what the stamp at the off wants."""
-    if len(text) > MAX_TEXT:
-        raise TelegramError(f"edit is {len(text)} characters; "
+    if visible(text) > MAX_TEXT:
+        raise TelegramError(f"edit is {visible(text)} characters; "
                             f"Telegram takes {MAX_TEXT}")
-    _call("editMessageText", {"chat_id": _chat(), "message_id": int(message_id),
+    chat, mid = _split(message_id)
+    _call("editMessageText", {"chat_id": chat, "message_id": mid,
                               "text": text, "parse_mode": "HTML",
                               "link_preview_options": {"is_disabled": True},
                               "reply_markup": _markup(buttons)})
@@ -122,8 +179,16 @@ def edit(message_id: int | str, text: str,
 
 def edit_buttons(message_id: int | str, buttons: list[list[dict[str, str]]] | None) -> None:
     """Change only the buttons under a message (a verdict tapped removes its row)."""
-    _call("editMessageReplyMarkup", {"chat_id": _chat(), "message_id": int(message_id),
+    chat, mid = _split(message_id)
+    _call("editMessageReplyMarkup", {"chat_id": chat, "message_id": mid,
                                      "reply_markup": _markup(buttons)})
+
+
+def create_topic(chat: str, name: str, color: int) -> int:
+    """A new topic in a forum group; needs the bot to be an admin allowed to
+    manage topics. Returns its thread id."""
+    return int(_call("createForumTopic", {"chat_id": chat, "name": name,
+                                          "icon_color": color})["message_thread_id"])
 
 
 def answer(callback_id: str, text: str = "") -> None:

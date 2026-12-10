@@ -66,7 +66,7 @@ def tap(conn: Connection, data: list[str], cq: dict[str, Any], db: Path | None,
                 review_banker.NotInRace) as exc:
             telegram.answer(cq["id"], str(exc)[:190])
             return "refused"
-        key = outbox.key_for_message(conn, str(mid))
+        key = outbox.key_for_message(conn, telegram.ref_of(cq["message"]))
         if key:
             left = [row for row in (outbox.buttons_get(conn, key) or [])
                     if not any(b["callback_data"].startswith(f"v|{d}|{race_no}|{horse}|")

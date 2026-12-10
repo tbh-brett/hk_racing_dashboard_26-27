@@ -26,13 +26,14 @@ still within its time.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from hkrd.jobs import notify_meeting, notify_race
-from hkrd.notify import SendError, compose, transport
+from hkrd.jobs import notify_meeting, notify_race, notify_topics
+from hkrd.notify import SendError, compose, telegram, transport
 from hkrd.query import alerts as alerts_q
 from hkrd.store import job_log
 from hkrd.store import notify as outbox
@@ -145,8 +146,10 @@ def run(db: Path | None = None, *, now: dt.datetime | None = None,
         for m in outbox.sendable(conn, now=stamp):
             try:
                 buttons = outbox.buttons_get(conn, m["key"]) if via == "telegram" else None
-                mid = (channel.send(m["text"], ping=bool(m["ping"]), buttons=buttons)
-                       if buttons else channel.send(m["text"], ping=bool(m["ping"])))
+                # Its topic in the owner's group, once /setup has made one.
+                to = notify_topics.where(conn, m["kind"]) if via == "telegram" else None
+                extra = {**({"buttons": buttons} if buttons else {}), **({"to": to} if to else {})}
+                mid = channel.send(m["text"], ping=bool(m["ping"]), **extra)
             except SendError as exc:
                 with transaction(conn):
                     outbox.mark_failed(conn, m["key"], str(exc))
@@ -158,7 +161,9 @@ def run(db: Path | None = None, *, now: dt.datetime | None = None,
                 outbox.mark_sent(conn, m["key"], mid, channel=via, at=stamp)
             report.sent.append(m["key"])
             try:
-                notify_race.after_send(conn, channel, m, mid, now=now)
+                # A question asked under it (the night note) goes where it went.
+                with telegram.conversation(*to) if to else contextlib.nullcontext():
+                    notify_race.after_send(conn, channel, m, mid, now=now)
             except SendError as exc:
                 report.failed.append(f"after {m['key']}: {exc}")
         # An edit that fails is retried by the next minute's (its text still

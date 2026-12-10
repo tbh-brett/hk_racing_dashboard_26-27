@@ -15,8 +15,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from hkrd.query import (banker_review, book_tier, pools, raceday, screen as screen_q,
-                        tips_summary, trial_card)
+from hkrd.query import (banker_review, book_tier, horses, pools, raceday,
+                        screen as screen_q, tips_summary, trial_card)
 from hkrd.query.race_calls import field
 from hkrd.store.connect import Connection
 
@@ -96,6 +96,7 @@ def _to_watch(conn: Connection, date: str, race_no: int) -> list[dict[str, Any]]
         if fresh:
             out.append({"horse_no": r["horse_no"], "horse_name": r["horse_name"],
                         "trial_date": fresh[0]["trial_date"],
+                        "trial_no": fresh[0].get("trial_no"), "venue": fresh[0].get("venue"),
                         "band": fresh[0].get("quality_band")})
     return out
 
@@ -135,6 +136,10 @@ def call(conn: Connection, date: str, race_no: int) -> dict[str, Any]:
             "pool_place_pct": pp.get("place_pct") if pp.get("place_source") == "place pool" else None,
             "place_gap": pp.get("gap_points") if pp.get("place_source") == "place pool" else None,
             "screen_rank": ranks.get(no), "book": _book(r), "said": said.get(no, [])})
+    for x in runners:
+        # The run a book horse was most likely booked from, for its ▶ replay.
+        if x["book"]:
+            x["last_run"] = horses.last_run(conn, x["horse_name"])
     pairs = pools.ranked_pairs(date, race_no, top=2, conn=conn)
     money = (card.get("pool_money") or {}).get("pools") or {}
     interest = sorted({x["horse_no"] for x in runners if x["book"] or x["screen_rank"]})

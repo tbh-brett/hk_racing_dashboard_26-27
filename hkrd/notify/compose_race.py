@@ -14,6 +14,7 @@ import html
 from typing import Any
 
 from hkrd.notify import setting
+from hkrd.notify.links import play, race_replay, trial_replay
 
 __all__ = ["call", "call_buttons", "late_block", "off_stamp", "change", "result",
            "result_buttons", "night", "nudge", "page_link", "VERDICT_BUTTONS"]
@@ -63,63 +64,81 @@ def _head(f: dict[str, Any]) -> str:
     cls = f"C{cls}" if cls and str(cls).isdigit() else (cls or "")
     track = "AWT " if f.get("surface") == "AWT" else ""
     return (f"<b>R{f['race_no']} · {_e(f.get('venue') or '')} {track}{f.get('distance') or ''}m "
-            f"{_e(cls)} · {f.get('field_size')} run · off {_e(f.get('off_time') or '?')}</b>")
+            f"{_e(cls)}</b>\n<i>{f.get('field_size')} runners · off {_e(f.get('off_time') or '?')}</i>")
+
+
+ORIGIN = {"system": " 🤖", "both": " 🔷", "note": ""}
 
 
 def _book_line(r: dict[str, Any]) -> str:
+    """A book horse in two lines: who it is and how it stands, then its price
+    against the model and the place pool, with its tier's record in italics."""
     b = r["book"]
-    who = {"system": " · system", "both": " · both books", "note": ""}.get(b["origin"], "")
     state = f" · {_e(b['state_label'])}" if b.get("state_label") else ""
     note = " ✎" if b.get("note") else ""
-    price = ("\n   " + (f"{_odds(r.get('win_odds')).strip()} · " if r.get("win_odds") else "")
-             + f"model {_pct(r.get('model_pct')).strip()}"
-             + (f" · place pool {_pct(r.get('pool_place_pct')).strip()}"
-                if r.get("pool_place_pct") is not None else ""))
-    tier = ""
+    last = r.get("last_run") or {}
+    replay = play(race_replay(last.get("race_date"), last.get("race_no")), "▶ last run")
+    nums = ((f"{_odds(r.get('win_odds')).strip()} · " if r.get("win_odds") else "")
+            + f"model {_pct(r.get('model_pct')).strip()}"
+            + (f" · place pool {_pct(r.get('pool_place_pct')).strip()}"
+               if r.get("pool_place_pct") is not None else ""))
+    out = (f"{b['mark']} <b>#{r['horse_no']} {_e(r['horse_name'])}</b>{state}"
+           f"{ORIGIN.get(b['origin'], '')}{note}{replay}\n   {nums}")
+    rec = b.get("record")
     if b.get("tier"):
-        rec = b.get("record")
-        tier = f"\n   {_e(b['tier'])} · {_e(b.get('action') or '')}"
-        if rec:
-            tier += f" · {rec['won']}/{rec['runs']} won v {rec['expected']} {_e(rec['label'])}"
-    return f"{b['mark']} #{r['horse_no']} {_e(r['horse_name'])}{state}{who}{note}{price}{tier}"
+        out += (f"\n   <i>{_e(b['tier'])} · {_e(b.get('action') or '')}"
+                + (f" · {rec['won']}/{rec['runs']} won v {rec['expected']} {_e(rec['label'])}"
+                   if rec else "") + "</i>")
+    return out
 
 
 def call(f: dict[str, Any], *, link: bool = True) -> str:
-    """The race call: book horses, the Screen's four against the pools, the
-    biggest gaps, what was said, trials worth a look, the money in the pools."""
+    """The race call, in sections: the book, the Screen's four against the
+    pools, then -- collapsed, one tap to open -- what was said, trials worth a
+    look and the money in the pools. Asleep book horses share one line."""
     runners = f["runners"]
     lines = [f"🏇 {_head(f)}"]
     book = [r for r in runners if r["book"]]
+    awake = [r for r in book if r["book"].get("state") != "ASLEEP"]
+    asleep = [r for r in book if r["book"].get("state") == "ASLEEP"]
     if book:
-        lines += ["", "<b>Your book</b>"] + [_book_line(r) for r in book]
+        lines += ["", "📓 <b>Your book</b>"] + [_book_line(r) for r in awake]
+        if asleep:
+            lines.append("💤 <i>asleep: " + ", ".join(
+                f"#{r['horse_no']} {_e(r['horse_name'])}" for r in asleep) + "</i>")
     four = sorted((r for r in runners if r["screen_rank"]), key=lambda r: r["screen_rank"])
     if four:
         table = ["SCREEN  tote  win  plc pool"]
         for r in four:
             table.append(f"#{r['horse_no']:<4} {_odds(r['win_odds'])} {_pct(r['model_pct'])}"
                          f" {_pct(r['model_place_pct'])} {_pct(r['pool_place_pct'])}")
-        lines += ["", "<pre>" + "\n".join(table) + "</pre>"]
+        lines += ["", "📊 <b>Screen four</b>", "<pre>" + "\n".join(table) + "</pre>"]
     gaps = sorted((r for r in runners if r.get("place_gap") is not None
                    and abs(r["place_gap"]) >= GAP_POINTS), key=lambda r: -abs(r["place_gap"]))[:2]
     for r in gaps:
-        lines.append(f"GAP #{r['horse_no']} place: pool {r['pool_place_pct']:.0f}% "
+        lines.append(f"<b>Gap</b> #{r['horse_no']} place: pool {r['pool_place_pct']:.0f}% "
                      f"v model {r['model_place_pct']:.0f}%")
     if f.get("pairs"):
-        lines.append("QPL pool top " + " · ".join(
+        lines.append("<b>QPL top</b> " + " · ".join(
             f"{p['horse_nos'][0]}-{p['horse_nos'][1]} {p['prob']:.0f}%" for p in f["pairs"]))
+    more = []
     said = sorted((r for r in runners if r["said"]),
-                  key=lambda r: (not (r["book"] or r["screen_rank"]), -len(r["said"])))[:4]
+                  key=lambda r: (not (r["book"] or r["screen_rank"]), -len(r["said"])))[:5]
     if said:
-        lines.append("SAID " + " · ".join(
-            f"#{r['horse_no']} " + ", ".join(_e(s) for s in r["said"][:3]) for r in said))
+        more.append("💬 <b>Said</b>")
+        more += [f"#{r['horse_no']} " + ", ".join(_e(s) for s in r["said"][:3]) for r in said]
     watch = [w for w in f.get("watch") or [] if w.get("band") in WATCH_BANDS][:3]
     if watch:
-        lines.append("WATCH " + " · ".join(
-            f"#{w['horse_no']} {w['band'].lower()} trial {w['trial_date'][8:]}/{w['trial_date'][5:7]}, no note"
-            for w in watch))
+        more.append("🎬 <b>Trials to watch</b>")
+        more += [f"#{w['horse_no']} {_e(w['horse_name'])} · {w['band'].lower()} "
+                 f"{w['trial_date'][8:]}/{w['trial_date'][5:7]}, no note"
+                 + play(trial_replay(w['trial_date'], w.get('trial_no'), w.get('venue')))
+                 for w in watch]
     if f.get("money"):
-        lines.append("MONEY " + " · ".join(f"{k} {_money(v)}" for k, v in f["money"].items())
-                     + (f" · {_e(f['band'])} race" if f.get("band") else ""))
+        more.append("💰 <b>Money</b> " + " · ".join(f"{k} {_money(v)}" for k, v in f["money"].items())
+                    + (f" · {_e(f['band'])} race" if f.get("band") else ""))
+    if more:
+        lines += ["", "<blockquote expandable>" + "\n".join(more) + "</blockquote>"]
     if link:
         lines.append(page_link("raceday", f["race_date"], f["race_no"]))
     return "\n".join(lines)
@@ -203,40 +222,42 @@ def _who(r: dict[str, Any]) -> str:
 
 
 def result(f: dict[str, Any], *, link: bool = True) -> str:
-    """The first four, then the book and the Screen's four that missed them,
-    incidents for the horses that matter, and the next race as the double
-    priced it."""
+    """The first four, then the book and the Screen's four behind them, your
+    bankers, the stewards' lines (collapsed) and the next race as the double
+    priced it -- with the replay one tap away."""
     ran = [r for r in f["runners"] if r.get("place")]
     ran.sort(key=lambda r: r["place"])
-    lines = [f"🏁 <b>R{f['race_no']} result</b>"]
+    lines = [f"🏁 <b>R{f['race_no']} result</b>"
+             + play(race_replay(f["race_date"], f["race_no"]), "▶ replay")]
     for r in ran[:4]:
         who = _who(r)
-        lines.append(f"{r['place']} #{r['horse_no']} {_e(r['horse_name'])} "
+        lines.append(f"<b>{r['place']}</b> #{r['horse_no']} {_e(r['horse_name'])} "
                      f"{_odds(r['win_odds']).strip()}" + (f" · {who}" if who else ""))
     others = [r for r in ran[4:] if r.get("book") or r.get("screen_rank")]
     if others:
-        lines.append("")
+        lines += ["", "<b>Behind them</b>"]
         lines += [f"{r['place']}th #{r['horse_no']} {_e(r['horse_name'])} · {_who(r)}" for r in others]
+    if f.get("claims"):
+        lines += ["", "<b>Your banker</b>"]
+    for c in f.get("claims") or []:
+        lines.append(f"#{c['horse_no']} {_e(c['horse_name'])}: "
+                     + ("placed ✓" if c["placed"] else "missed ✗")
+                     + (" · review below" if f.get("review_open", True) else ""))
     interest = set(f["context"]["interest"]) | {r["horse_no"] for r in ran[:1]}
     incidents = [r for r in ran if r["horse_no"] in interest and r.get("incident")
                  and not r["incident"].strip().lower().startswith(ROUTINE)]
     if incidents:
-        lines.append("")
-        lines += [f"⚑ #{r['horse_no']}: {_e(_cut(r['incident'], 220))}" for r in incidents]
-    if f.get("claims"):
-        lines.append("")
-    for c in f.get("claims") or []:
-        lines.append(f"Your banker #{c['horse_no']} {_e(c['horse_name'])}: "
-                     + ("placed ✓" if c["placed"] else "missed ✗")
-                     + (" · review below" if f.get("review_open", True) else ""))
+        lines += ["", "<blockquote expandable>⚑ <b>Stewards</b>\n" + "\n".join(
+            f"#{r['horse_no']}: {_e(_cut(r['incident'], 220))}" for r in incidents)
+            + "</blockquote>"]
     s = f.get("second")
     if s and s.get("runners"):
         lines.append("")
-        lines.append(f"R{s['race_no']} as the double pool priced it: " + " · ".join(
+        lines.append(f"<i>R{s['race_no']} as the double pool priced it: " + " · ".join(
             f"#{x['horse_no']} {x['implied_pct']:.0f}%" for x in s["runners"])
             + " (win pool now: " + "/".join(
             f"{x['win_pct']:.0f}" if x.get("win_pct") is not None else "–"
-            for x in s["runners"]) + ")")
+            for x in s["runners"]) + ")</i>")
     if link:
         lines.append(page_link("results", f["race_date"], f["race_no"]))
     return "\n".join(lines)
@@ -249,23 +270,26 @@ def nudge(race_no: int) -> str:
 
 def night(f: dict[str, Any], *, link: bool = True) -> str:
     """The meeting counted against what the final prices expected."""
-    lines = [f"🌙 <b>{_e(f['venue'])} {f['race_date']}: {f['races']} races run</b>", "<pre>"]
+    lines = [f"🌙 <b>{_e(f['venue'])} {f['race_date']}</b>", f"<i>{f['races']} races run</i>",
+             "", "🏆 <b>Winners</b>", "<pre>"]
     for w in f["winners"]:
         rank = f"S{w['screen_rank']}" if w.get("screen_rank") else "  "
         lines.append(f"R{w['race_no']:<2} #{w['horse_no']:<2} {_odds(w['win_odds'])} {rank} "
                      f"{w['horse_name'][:16]}")
     lines.append("</pre>")
     g = f["groups"]
-    label = {"book": "Your book", "screen": "Screen four", "top": "Screen's top pick"}
+    label = {"book": "📓 Your book", "screen": "📊 Screen four", "top": "🥇 Screen's top pick"}
+    lines.append("📈 <b>Against the price</b>")
     for key in ("book", "screen", "top"):
         x = g[key]
         if x["runs"]:
-            lines.append(f"{label[key]}: {x['runs']} ran · won {x['won']} v {x['exp_won']} expected"
-                         f" · placed {x['placed']} v {x['exp_placed']}")
-    lines.append("<i>Expected = the final win and place pools' chances.</i>")
+            lines.append(f"{label[key]} ({x['runs']} ran)\n   won <b>{x['won']}</b> v {x['exp_won']}"
+                         f" · placed <b>{x['placed']}</b> v {x['exp_placed']}")
+    lines.append("<i>v = what the final win and place pools expected.</i>")
     a = f.get("answers")
     if a:
-        lines.append(f"\nYou answered {a['answered']} of {f['races']} races: "
+        lines += ["", "🙋 <b>You</b>"]
+        lines.append(f"Answered {a['answered']} of {f['races']} races: "
                      f"{a['banker']} banker{'s' if a['banker'] != 1 else ''}, "
                      f"{a['pass']} pass{'es' if a['pass'] != 1 else ''}"
                      + (f" · R{', R'.join(map(str, a['unanswered']))} unanswered"

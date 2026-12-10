@@ -149,7 +149,7 @@ def test_the_eve_keeps_each_field_and_the_morning_compares_with_it(db, facts, ph
     db.execute("DELETE FROM notify_outbox WHERE key = ?", (f"morning:{DAY}",))
     job.run(now=at(DAY, "14:31"))
     changed = phone["send"][-1]
-    assert "R2: #1 HORSE 21: rider Z Purton → A Badel" in changed["text"] and changed["ping"]
+    assert "<b>R2</b>: #1 HORSE 21: rider Z Purton → A Badel" in changed["text"] and changed["ping"]
 
 
 def test_the_eve_rows_are_never_edited(db, facts, phone):
@@ -169,11 +169,11 @@ def test_a_note_tap_asks_and_the_reply_is_written(db, monkeypatch):
                         lambda horse, td, no, note, db=None, **k: saved.append((horse, td, no, note)))
     db.execute("INSERT INTO trials (trial_date, trial_no, horse_name) VALUES"
                " ('2026-12-04', 3, 'GEORGIAN SIGMA')")
-    cq = {"callback_query": {"id": "c", "data": "n|20261204|3|GEORGIAN SIGMA",
+    cq = {"callback_query": {"id": "c", "data": "n|20261204|3|GEORGIAN SIGMA", "from": {"id": 876},
                              "message": {"message_id": 9, "chat": {"id": 876}}}}
     inbound.handle(cq, now=at("2026-12-08", "13:00"))
     assert "GEORGIAN SIGMA, trial 4 Dec batch 3" in sent[-1]
-    inbound.handle({"message": {"message_id": 10, "chat": {"id": 876}, "text": "Cruised, never asked",
+    inbound.handle({"message": {"message_id": 10, "chat": {"id": 876}, "from": {"id": 876}, "text": "Cruised, never asked",
                                 "reply_to_message": {"message_id": 41}}},
                    now=at("2026-12-08", "13:02"))
     assert saved == [("GEORGIAN SIGMA", "2026-12-04", 3, "Cruised, never asked")]

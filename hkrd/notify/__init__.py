@@ -7,7 +7,9 @@ onto Telegram. Both raise `SendError`, so the job handles either the same way.
 """
 from __future__ import annotations
 
+import html
 import os
+import re
 from pathlib import Path
 
 __all__ = ["SendError", "setting", "fit"]
@@ -34,19 +36,38 @@ def setting(name: str) -> str:
     return ""
 
 
+_TAG = re.compile(r"<(/?)([a-z]+)[^>]*>")
+
+
+def visible(text: str) -> int:
+    """The length Telegram holds a message to: its text after the HTML is
+    parsed, in UTF-16 units (an emoji is two). A ▶ link's address does not
+    count, which is why a card-out carrying eight replays still fits."""
+    flat = html.unescape(_TAG.sub("", text))
+    return len(flat.encode("utf-16-le")) // 2
+
+
 def fit(text: str) -> str:
-    """A message cut at a line to fit Telegram, a <pre> left open closed, and
+    """A message cut at a line to fit Telegram, every tag left open closed, and
     the cut said: a message refused for its length would never be sent at all."""
-    if len(text) <= LIMIT:
+    if visible(text) <= LIMIT:
         return text
     kept: list[str] = []
     size = 0
     for line in text.split("\n"):
-        if size + len(line) + 1 > LIMIT - 80:
+        if size + visible(line) + 1 > LIMIT - 80:
             break
         kept.append(line)
-        size += len(line) + 1
+        size += visible(line) + 1
     out = "\n".join(kept)
-    if out.count("<pre>") > out.count("</pre>"):
-        out += "</pre>"
+    # Close what the cut left open (a <pre> table, a collapsed <blockquote>),
+    # innermost first, or Telegram refuses the whole message.
+    stack: list[str] = []
+    for m in _TAG.finditer(out):
+        if m.group(1):
+            if stack and stack[-1] == m.group(2):
+                stack.pop()
+        else:
+            stack.append(m.group(2))
+    out += "".join(f"</{t}>" for t in reversed(stack))
     return out + "\n<i>… cut to fit; the rest is on the dashboard.</i>"

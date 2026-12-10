@@ -30,6 +30,7 @@ from hkrd.derive import circumstances
 from hkrd.jobs import write_book, write_notes
 from hkrd.jobs.notify_common import compact, date_of, e, picked, stamp, toggle
 from hkrd.notify import telegram
+from hkrd.notify.links import play, race_replay, trial_replay
 from hkrd.store import notify as outbox
 from hkrd.store.connect import Connection, transaction
 
@@ -104,7 +105,9 @@ def _ask(conn: Connection, kind: str, text: str, date: str, race_no: int, horse_
 
 def ask_run_note(conn: Connection, date: str, race_no: int, horse_no: int, name: str,
                  reply_to: Any, now: dt.datetime) -> None:
-    _ask(conn, "run_note", f"✎ {e(name)}, {date} R{race_no}: reply with your note on the run.",
+    video = play(race_replay(date, race_no), "▶ watch it")
+    _ask(conn, "run_note", f"✎ {e(name)}, {date} R{race_no}:"
+                           f"{video + ', then' if video else ''} reply with your note on the run.",
          date, race_no, horse_no, {"horse_name": name}, reply_to, now)
 
 
@@ -124,7 +127,13 @@ def ask_book(conn: Connection, date: str, race_no: int, horse_no: int, name: str
                       ping=False, reply_to=reply_to)
         return "already booked"
     where = f"its trial {date} batch {race_no}" if trial else f"{date} R{race_no}"
-    _ask(conn, "book_line", f"📓 {e(name)} (from {where}): why book it? Reply with one line.",
+    if trial:
+        venue = conn.execute("SELECT venue FROM trials WHERE trial_date = ? AND trial_no = ?"
+                             " AND horse_name = ?", (date, race_no, name)).fetchone()
+        video = play(trial_replay(date, race_no, venue["venue"] if venue else None))
+    else:
+        video = play(race_replay(date, race_no))
+    _ask(conn, "book_line", f"📓 {e(name)} (from {where}{video}): why book it? Reply with one line.",
          date, race_no, horse_no, {"horse_name": name, "trial": trial}, reply_to, now)
     return "book asked"
 
@@ -149,7 +158,7 @@ def _entry_tap(conn: Connection, data: list[str], cq: dict[str, Any], db: Path |
         why = "dropped from the phone" if kind == "dr" else "retired from the phone: asleep"
         write_book.set_status(entry_id, "retired", reason=why, db=db)
         said = f"{'Dropped' if kind == 'dr' else 'Retired'} {name}"
-    key = outbox.key_for_message(conn, str(mid))
+    key = outbox.key_for_message(conn, telegram.ref_of(cq["message"]))
     if key:
         left = [r for r in (outbox.buttons_get(conn, key) or [])
                 if not any(b["callback_data"].endswith(f"|{entry_id}") for b in r)]

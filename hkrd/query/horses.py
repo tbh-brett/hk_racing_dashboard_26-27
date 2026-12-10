@@ -65,6 +65,11 @@ def profile(conn: Connection, name: str, *, today: str) -> dict[str, Any]:
             "SELECT place, horse_no, horse_name, win_odds FROM runners WHERE race_date = ?"
             " AND race_no = ? AND place BETWEEN 1 AND 4 ORDER BY place, horse_no",
             (r["race_date"], r["race_no"]))]
+        # His own words on the run, beside its replay: the note says what he
+        # saw, the video shows it again (10 Dec: "my notes are not enough").
+        note = conn.execute("SELECT note FROM run_notes WHERE horse_name = ? AND race_date = ?"
+                            " AND race_no = ?", (name, r["race_date"], r["race_no"])).fetchone()
+        r["note"] = note["note"] if note else None
     nxt = conn.execute(
         "SELECT u.race_date, u.race_no, u.horse_no, r.venue, r.distance, r.race_class, r.off_time"
         " FROM runners u JOIN races r USING (race_date, race_no) WHERE u.horse_name = ?"

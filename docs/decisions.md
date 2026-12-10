@@ -1086,3 +1086,19 @@ set. Only `notify/ntfy.py` and `notify/transport.py` know there are two channels
 
 On a race day it also sends one silent all-clear three hours before race 1, so that
 hearing nothing means "all fine" and not "the messenger is dead".
+
+**One bot in a group with topics, not a second bot** (10 Dec 2026). Asked for as "one
+for updates, another for my inputs". A Telegram button answers only the bot that sent
+it, so an inputs bot could never take the Banker, verdict, ✎ or 📓 taps, which are
+most of what is sent back. A private group with Topics splits the streams instead,
+each topic muted or loud on its own, with the same bot behind every button. It is
+optional: `/setup` in the group turns it on, and `/setup private` turns it off.
+`notify/topics` decides where a message kind goes; the group and its thread ids are
+kept in `notify_prefs`. Two things change underneath:
+- **The owner is known by who sent a message,** not by the chat it came from.
+- **A sent message is named with its chat once it is not the private one.** The
+  private chat keeps the bare numbers every earlier row was written with.
+
+**Replays are links, not videos.** HKJC streams them, and Telegram plays only files
+sent to it, so a ▶ opens HKJC's player. The addresses are the pages' own (`vocab.js`),
+rebuilt in `notify/links`: nothing is fetched, stored or scraped.

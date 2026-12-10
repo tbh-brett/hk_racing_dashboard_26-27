@@ -5,6 +5,8 @@ import datetime as dt
 import html
 from typing import Any
 
+from hkrd.notify.links import play, race_replay, trial_replay
+
 __all__ = ["profile", "profile_buttons", "choices"]
 
 
@@ -30,7 +32,26 @@ def _top(x: dict[str, Any], own: str) -> str:
     return f"{x['place']} {name}{price}"
 
 
+def _run(r: dict[str, Any], own: str) -> list[str]:
+    """One past run: where and how it finished, its replay, the first four, his note."""
+    beaten = (f", {r['lengths_behind']:g}L" if r.get("lengths_behind") and r["place"] != 1 else "")
+    head = (f"<b>{_day(r['race_date'])}</b> {_e(r['venue'])} {r['distance']}m"
+            + (f" C{_e(r['race_class'])}" if r.get("race_class") else "")
+            + f" · <b>{_place(r['place'], r['field_size'])}</b>{beaten}"
+            + (f" at {r['win_odds']:g}" if r.get("win_odds") else "")
+            + (f" · {_e(r['jockey'])}" if r.get("jockey") else "")
+            + play(race_replay(r["race_date"], r["race_no"])))
+    out = [head]
+    if r.get("top4"):
+        out.append("   " + " · ".join(_top(x, own) for x in r["top4"]))
+    if r.get("note"):
+        out.append(f"   ✎ <i>{_e(r['note'])}</i>")
+    return out
+
+
 def profile(p: dict[str, Any]) -> str:
+    """Sections: who and the book, next race, last three runs (▶ each), the
+    latest trial (▶), with his own notes beside the runs they are about."""
     lines = [f"🐎 <b>{_e(p['horse_name'])}</b>" + (f" · {_e(p['trainer'])}" if p.get("trainer") else "")]
     b = p.get("book")
     if b:
@@ -39,32 +60,30 @@ def profile(p: dict[str, Any]) -> str:
                      + (f" · {_e(b['state'])}" if b.get("state") else ""))
         if b.get("reasoning"):
             text = " ".join(b["reasoning"].split())
-            lines.append(f"   “{_e(text[:160] + (' …' if len(text) > 160 else ''))}”")
+            lines.append(f"   <i>“{_e(text[:160] + (' …' if len(text) > 160 else ''))}”</i>")
     if p.get("next"):
         n = p["next"]
-        lines.append(f"Next: {_day(n['race_date'])} {_e(n['venue'])} R{n['race_no']} "
+        lines.append(f"⏭ Next: {_day(n['race_date'])} {_e(n['venue'])} R{n['race_no']} "
                      f"{n.get('distance') or ''}m, #{n['horse_no']}")
+    lines += ["", "🏇 <b>Last runs</b>"]
     if p["runs"]:
-        lines.append("<b>Last runs</b>")
         for r in p["runs"]:
-            beaten = (f", {r['lengths_behind']:g}L" if r.get("lengths_behind") and r["place"] != 1
-                      else "")
-            lines.append(f"{_day(r['race_date'])} {_e(r['venue'])} {r['distance']}m "
-                         f"C{_e(r['race_class'])} · {_place(r['place'], r['field_size'])}{beaten}"
-                         f" at {r['win_odds']:g} · {_e(r['jockey'] or '')}" if r.get("win_odds")
-                         else f"{_day(r['race_date'])} {_e(r['venue'])} {r['distance']}m · "
-                              f"{_place(r['place'], r['field_size'])}{beaten}")
-            if r.get("top4"):
-                lines.append("   " + " · ".join(_top(x, p["horse_name"]) for x in r["top4"]))
+            lines += _run(r, p["horse_name"])
     else:
         lines.append("No race run yet.")
     t = p.get("trial")
     if t:
-        lines.append(f"Trial {_day(t['trial_date'])} batch {t['trial_no']} · "
-                     f"{_place(t.get('place'), t.get('field_size'))} · "
-                     f"{_e((t.get('quality_band') or 'trial').lower())}"
-                     + (f"\n   {_e(t['comment'])}" if t.get("comment") else ""))
-    lines.append(f"Your notes: {p['notes']} run, {p['trial_notes']} trial")
+        note = (t.get("note") or {}).get("note")
+        lines += ["", "🎬 <b>Latest trial</b>",
+                  f"<b>{_day(t['trial_date'])}</b> batch {t['trial_no']} {_e(t.get('venue') or '')} · "
+                  f"<b>{_place(t.get('place'), t.get('field_size'))}</b> · "
+                  f"{_e((t.get('quality_band') or 'trial').lower())}"
+                  + play(trial_replay(t["trial_date"], t["trial_no"], t.get("venue")))]
+        if t.get("comment"):
+            lines.append(f"   {_e(t['comment'])}")
+        if note:
+            lines.append(f"   ✎ <i>{_e(note)}</i>")
+    lines += ["", f"<i>Your notes: {p['notes']} run, {p['trial_notes']} trial · ▶ plays HKJC's replay</i>"]
     return "\n".join(lines)
 
 

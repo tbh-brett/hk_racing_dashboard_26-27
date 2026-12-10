@@ -7,6 +7,7 @@ import html
 from typing import Any
 
 from hkrd.notify.compose_race import call as race_call, page_link
+from hkrd.notify.links import play, race_replay, trial_replay
 
 __all__ = ["card_out", "note_buttons", "eve", "eve_race", "morning", "trials_book",
            "trial_buttons", "comments_in", "declared", "auto_added", "sweep", "entry_buttons"]
@@ -33,26 +34,63 @@ def _cut(text: str | None, limit: int = 120) -> str:
     return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0] + " …"
 
 
+# The order a declared book is read in: the horses with something to show
+# first, then the untested, then the ones gone quiet.
+STATE_ORDER = (("WON", "Won"), ("WON_UP", "Won, up in class"), ("RAN_WELL", "Ran well"),
+               ("WOKEN", "Woken"), ("NEW", "New"), ("ASLEEP", "Asleep"))
+
+
+def _book_groups(book: list[dict[str, Any]]) -> list[str]:
+    """The declared book by state, each state a heading. New is split into
+    the ones you booked and the automatic book's, which you have not judged."""
+    groups: list[tuple[str, list[dict[str, Any]]]] = []
+    for key, label in STATE_ORDER:
+        rows = [b for b in book if b.get("state_key") == key]
+        if key == "NEW":
+            auto = [b for b in rows if b.get("origin") == "system" and not b.get("both")]
+            groups += [("🟦 New, yours", [b for b in rows if b not in auto]),
+                       ("🤖 New, auto-book", auto)]
+        elif rows:
+            groups.append((f"{rows[0]['mark']} {label}", rows))
+    groups.append(("📓 Other", [b for b in book
+                               if b.get("state_key") not in {k for k, _ in STATE_ORDER}]))
+    lines: list[str] = []
+    for head, rows in groups:
+        if rows:
+            lines.append(f"<b>{head}</b> ({len(rows)})")
+            lines += [f"R{b['race_no']} #{b['horse_no']} {_e(b['horse_name'])}" for b in rows]
+    return lines
+
+
+def _summary(book: list[dict[str, Any]]) -> str:
+    counts = {k: sum(b.get("state_key") == k for b in book) for k, _ in STATE_ORDER}
+    bits = [f"{n} {label.lower()}" for (k, label), n in
+            zip(STATE_ORDER, counts.values()) if n]
+    return " · ".join(bits)
+
+
 def card_out(f: dict[str, Any]) -> str:
-    lines = [f"📋 <b>Card out: {_e(f['venue'])} {_day(f['race_date'])}</b>, "
-             f"{len(f['races'])} races"]
+    """Three sections: the races, the book declared (grouped by how each horse
+    stands, collapsed -- one tap opens it), the trials worth watching (▶)."""
+    lines = [f"📋 <b>Card out: {_e(f['venue'])} {_day(f['race_date'])}</b>",
+             f"<i>{len(f['races'])} races</i>", ""]
     for r in f["races"]:
-        book = f" · {r['booked']} book" if r.get("booked") else ""
-        lines.append(f"R{r['race_no']} {r.get('off_time') or ''} {r.get('distance') or ''}m "
+        book = f" · 📓 {r['booked']}" if r.get("booked") else ""
+        lines.append(f"<b>R{r['race_no']}</b> {r.get('off_time') or ''} {r.get('distance') or ''}m "
                      f"{_e(_cls(r.get('race_class')))}{book}")
     if f.get("book"):
-        lines.append(f"\n<b>📓 Your book declared ({len(f['book'])})</b>")
-        for b in f["book"]:
-            who = " · auto" if b.get("origin") == "system" and not b.get("both") else ""
-            lines.append(f"R{b['race_no']} #{b['horse_no']} {_e(b['horse_name'])}"
-                         + (f" · {_e(b['state'])}" if b.get("state") else "") + who)
+        lines += ["", f"📓 <b>Your book declared: {len(f['book'])}</b>",
+                  f"<i>{_summary(f['book'])}</i>",
+                  "<blockquote expandable>" + "\n".join(_book_groups(f["book"])) + "</blockquote>"]
     if f["watch"]:
-        lines.append("\n<b>Trials to watch</b> (no note from you yet)")
+        lines += ["", "🎬 <b>Trials to watch</b> <i>(no note from you yet)</i>"]
         for w in f["watch"]:
-            lines.append(f"R{w['race_no']} #{w['horse_no']} {_e(w['horse_name'])}"
+            lines.append(f"<b>R{w['race_no']} #{w['horse_no']} {_e(w['horse_name'])}</b>"
                          f"{' 📓' if w['booked'] else ''} · {BAND.get(w['band'], 'trial')} "
-                         f"{_day(w['trial_date'])}: {_e(_cut(w.get('comment'), 80))}")
-        lines.append("<i>Tap ✎ to write the note; it is dated now, before the race.</i>")
+                         f"{_day(w['trial_date'])}"
+                         + play(trial_replay(w["trial_date"], w.get("trial_no"), w.get("venue")))
+                         + (f"\n   <i>{_e(_cut(w.get('comment'), 90))}</i>" if w.get("comment") else ""))
+        lines.append("<i>▶ plays the trial; tap ✎ to write the note (dated now, before the race).</i>")
     lines.append(page_link("trials", f["race_date"], None))
     return "\n".join(lines)
 
@@ -81,7 +119,7 @@ def eve(f: dict[str, Any]) -> str:
             bits.append(f"{r['booked']} book")
         if r.get("lone_leader"):
             bits.append(f"lone leader #{r['lone_leader']}")
-        lines.append(f"R{r['race_no']} {r.get('off_time') or ''} {r.get('distance') or ''}m "
+        lines.append(f"<b>R{r['race_no']}</b> {r.get('off_time') or ''} {r.get('distance') or ''}m "
                      f"{_e(_cls(r.get('race_class')))} · " + " · ".join(bits))
     lines.append("<i>No prices yet: the tote's first real money is after midnight.</i>")
     return "\n".join(lines)
@@ -102,7 +140,7 @@ def morning(f: dict[str, Any], *, venue: str = "", first_off: str = "") -> str:
                 "fields the eve briefing showed.")
     lines = [f"☀️ <b>Race day{(': ' + _e(venue)) if venue else ''}: changed overnight</b>"]
     for n in sorted(f["changes"]):
-        lines.append(f"R{n}: " + "; ".join(_e(c) for c in f["changes"][n]))
+        lines.append(f"<b>R{n}</b>: " + "; ".join(_e(c) for c in f["changes"][n]))
     return "\n".join(lines)
 
 
@@ -114,23 +152,25 @@ def _trial_line(r: dict[str, Any]) -> str:
                   else f" won by {r['won_by_display']}")
     elif r.get("margin_display"):
         where += f" {r['margin_display']}"
-    return (f"{_e(r['horse_name'])} · batch {r['trial_no']} {_e(r.get('venue') or '')} · "
+    return (f"<b>{_e(r['horse_name'])}</b> · batch {r['trial_no']} {_e(r.get('venue') or '')} · "
             f"{where} · {BAND.get(r.get('band'), 'trial')}"
-            + (f"\n   {_e(_cut(r.get('comment'), 100))}" if r.get("comment") else ""))
+            + play(trial_replay(r.get("trial_date"), r.get("trial_no"), r.get("venue")))
+            + (f"\n   <i>{_e(_cut(r.get('comment'), 100))}</i>" if r.get("comment") else ""))
 
 
 def trials_book(f: dict[str, Any]) -> str:
     standout = f.get("standout") or []
     lines = [f"🏁 <b>Book horses trialled {_day(f['trial_date'])}</b>" if f["rows"]
              else f"🏁 <b>Standout trials {_day(f['trial_date'])}</b>"]
-    lines += [_trial_line(r) for r in f["rows"]]
+    day = f["trial_date"]
+    lines += [_trial_line({**r, "trial_date": day}) for r in f["rows"]]
     if standout:
         # Not booked since 10 Dec 2026: a STANDOUT ran at the price over every
         # trial since 2019. Named, so a horse worth a note is not missed.
         if f["rows"]:
-            lines.append("\n<b>Standout, not in the book</b>")
-        lines += [_trial_line(r) for r in standout]
-    lines.append("<i>Tap ✎ to write the note on a trial.</i>")
+            lines.append("\n⭐ <b>Standout, not in the book</b>")
+        lines += [_trial_line({**r, "trial_date": day}) for r in standout]
+    lines.append("<i>▶ plays the trial; tap ✎ to write the note on it.</i>")
     lines.append(page_link("trials", f["trial_date"], None))
     return "\n".join(lines)
 
@@ -141,8 +181,9 @@ def comments_in(f: dict[str, Any]) -> str:
         tag = " · your banker" if r["banker"] else ""
         place = f"{r['place']}th" if r.get("place") and r["place"] > 3 else (
             {1: "won", 2: "2nd", 3: "3rd"}.get(r.get("place"), "–"))
-        lines.append(f"R{r['race_no']} #{r['horse_no']} {_e(r['horse_name'])} ({place}){tag}: "
-                     f"{_e(_cut(r['comment'], 110))}")
+        lines.append(f"<b>R{r['race_no']} #{r['horse_no']} {_e(r['horse_name'])}</b> ({place}){tag}"
+                     + play(race_replay(f["race_date"], r["race_no"]))
+                     + f"\n   <i>{_e(_cut(r['comment'], 110))}</i>")
     if f.get("more"):
         lines.append(f"<i>and {f['more']} more book horses: the Results page has them all.</i>")
     if f["added"]:
@@ -182,8 +223,8 @@ def auto_added(f: dict[str, Any]) -> str:
         tail = str(x.get("source_race") or "").split(" ")[-1]
         where = (f"trial batch {tail[1:]}" if tail.startswith("T")
                  else tail if tail.startswith("R") else "")
-        lines.append(f"{_e(x['horse_name'])}" + (f" ({where})" if where else "")
-                     + f": {_e(_cut(x.get('reasoning'), 90))}")
+        lines.append(f"<b>{_e(x['horse_name'])}</b>" + (f" ({where})" if where else "")
+                     + f"\n   <i>{_e(_cut(x.get('reasoning'), 90))}</i>")
     if f["more"]:
         lines.append(f"<i>and {f['more']} more on the Blackbook page.</i>")
     lines.append("<i>Adopt makes it yours (it no longer closes after its test); "
@@ -196,8 +237,8 @@ def sweep(f: dict[str, Any]) -> str:
              "(three starts since booked, never placed)"]
     for x in f["entries"]:
         since = x.get("renewed_date") or x["added_date"]
-        lines.append(f"{_e(x['horse_name'])} · since {_day(since)}: "
-                     f"{_e(_cut(x.get('reasoning'), 80))}")
+        lines.append(f"<b>{_e(x['horse_name'])}</b> · since {_day(since)}\n"
+                     f"   <i>{_e(_cut(x.get('reasoning'), 80))}</i>")
     if f["more"]:
         lines.append(f"<i>and {f['more']} more on the Blackbook page.</i>")
     lines.append("<i>Keep starts its count again; Retire closes it. Untouched, it stays "

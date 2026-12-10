@@ -291,15 +291,23 @@ def test_a_call_reads_on_a_phone():
                      _runner(11, screen_rank=2, win_odds=21.0)],
          "pairs": [{"horse_nos": [4, 11], "prob": 14.2}],
          "money": {"WIN": 388000.0, "QPL": 612000.0}, "band": "open",
-         "watch": [{"horse_no": 11, "horse_name": "X", "trial_date": "2026-12-05", "band": "POSITIVE"}]}
+         "watch": [{"horse_no": 11, "horse_name": "X", "trial_date": "2026-12-05", "band": "POSITIVE",
+                    "trial_no": 3, "venue": "ST"}]}
+    f["runners"][0]["last_run"] = {"race_date": "2026-11-29", "race_no": 5, "horse_no": 4}
     text = compose_race.call(f)
     assert "HORSE &lt;4&gt;" in text and "<4>" not in text
     assert "10/89 won v 10.0 since 7 Oct" in text
-    assert "GAP #4 place: pool 45% v model 52%" in text
-    assert "WATCH #11 positive trial 05/12" in text
+    assert "<b>Gap</b> #4 place: pool 45% v model 52%" in text
+    assert "#11 X · positive 05/12, no note" in text
     table = text.split("<pre>")[1].split("</pre>")[0].splitlines()
     assert max(len(line) for line in table) <= 30
-    assert "$" not in text.split("MONEY")[0]          # no money but pool sizes
+    assert "$" not in text.split("Money")[0]          # no money but pool sizes
+    # The book horse's last run and the trial each carry a replay; the detail
+    # (said, trials, money) sits in one collapsed block under the numbers.
+    assert "date=20261129&amp;no=05" in text and "▶ last run" in text
+    assert "type=brts&amp;date=20261205&amp;rc=st&amp;no=03" in text
+    assert text.count("<blockquote expandable>") == 1
+    assert text.index("📊") < text.index("<blockquote expandable>") < text.index("💬")
 
 
 def test_a_result_names_the_book_and_drops_routine_incidents():
@@ -313,8 +321,9 @@ def test_a_result_names_the_book_and_drops_routine_incidents():
          "second": {"race_no": 7, "runners": [{"horse_no": 3, "implied_pct": 24.0, "win_pct": 21.0}]},
          "context": {"interest": [4], "incidents": 2}}
     text = compose_race.result(f)
-    assert "2 #4 FOUR 6.1 · 🟩 Ran well" in text
-    assert "⚑ #4: Slow to begin." in text and "sampling" not in text
+    assert "<b>2</b> #4 FOUR 6.1 · 🟩 Ran well" in text
+    assert "#4: Slow to begin." in text and "sampling" not in text
+    assert "type=replay-full&amp;date=20261209&amp;no=06" in text.splitlines()[0]
     assert "R7 as the double pool priced it: #3 24%" in text
 
 
