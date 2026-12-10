@@ -115,23 +115,38 @@ def _standard_name(key: str | None) -> str:
     return {"G": "Group", "Griffin Race": "Griffin"}.get(key or "", f"Class {key}")
 
 
+def _day_note(row) -> str:
+    """How the day's track was read and how much of it the early pace was
+    allowed (tempo-2.0: the early part of a race carries 0.43 of the day)."""
+    day, allow = row["variant"], row["early_allow"]
+    if day is None:
+        return "; too few races to read the day's track"
+    if allow is None:                     # a tempo-1.0 row, before the rebuild
+        return f"; the day's track ran {100 * day:+.1f}% on standard"
+    if row["variant_source"] == "recent":
+        return (f"; too few races on the surface today, so its last three meetings "
+                f"read the track: {100 * day:+.1f}% on standard, {100 * allow:+.2f}% "
+                f"allowed to the early pace")
+    return (f"; the day's other races ran {100 * day:+.1f}% on standard, "
+            f"{100 * allow:+.2f}% allowed to the early pace")
+
+
 def _reading(row) -> dict[str, Any]:
     """A `race_tempo` row as the pages read it: the band, and the seconds
     that make it checkable."""
     std = _standard_name(row["standard_class"])
     dev = row["early_dev"]
     word = "faster" if dev < 0 else "slower"
-    day = row["variant"]
     note = (f"leader {row['early_time']:.2f}s to the {row['early_to']}m, "
             f"{abs(dev):.2f}s {word} than the {std} standard"
             + ("" if row["standard_exact"] else " (no HKJC figure for its own class)")
-            + (f"; the day's track ran {100 * day:+.1f}% on standard"
-               if day is not None else "; too few races to read the day's track"))
+            + _day_note(row))
     return {"band": row["band"], "measured": True,
             "early_dev": dev, "early_dev_400": row["early_dev_400"],
             "early_to": row["early_to"], "early_time": row["early_time"],
             "early_std": row["early_std"], "late_dev": row["late_dev"],
-            "variant": day, "standard": std,
+            "variant": row["variant"], "variant_source": row["variant_source"],
+            "early_allow": row["early_allow"], "standard": std,
             "standard_exact": bool(row["standard_exact"]), "note": note}
 
 

@@ -18,11 +18,30 @@ called a Happy Valley 1000m run exactly to its class standard "Fast" and a
 1200m run 0.4s slower than standard to the 800m "Fast" as well.
 
 THE DAY'S TRACK. HKJC's standards are for good going. A yielding track slows
-every section, and read against a good-going standard every race on it would
-be "Slow". So the standard is scaled by the meeting's own track speed first:
-the median, over that day's races on that surface, of how far the winning time
-was from its standard. A race is Fast when its leader went faster than THAT
-day's class standard, not faster than a dry day's.
+a race, and read against a good-going standard every race on it would be
+"Slow". So the standard is scaled by the day's track speed first: the median,
+over the day's OTHER races on that surface, of how far the winning time was
+from its standard. A race does not get to read its own day -- on a three-race
+all-weather afternoon its own winner was a third of the evidence.
+
+NOT EVERY PART OF A RACE SLOWS ALIKE (tempo-2.0). tempo-1.0 scaled every
+section by the whole day's figure. Measured on 5,748 races (Sep 2019 to Dec
+2026), each race's early time and last 400m regressed on its day's speed read
+from the other races: the early part carries 0.43 of it (se 0.05) and the last
+400m 1.53 (se 0.08). A tiring finish is where going bites. Given the whole
+figure, the early standard was over-allowed more than twice over, and on
+rain-affected ground races read fast -- Yielding at -0.25 s/400, and 53% of
+wet-day races Fast or Very Fast against 29% on dry days. With the early part
+allowed 0.43 of the day it is 37% against 30%, and Yielding reads +0.01. The courses
+were measured apart too (HV 0.53, Sha Tin turf 0.38, all-weather 0.35 early;
+1.48, 1.58, 1.47 late) and differ by no more than their noise, so one figure
+serves all three.
+
+A THIN DAY READS THE SURFACE'S LAST THREE MEETINGS. Two or three all-weather
+races on a turf card were never enough to read a day from, and 175 of 623
+all-weather races had no correction at all. Where a day has fewer than three
+other races on its surface, the median of that surface's last three meetings
+stands in, and the row says which it used (`variant_source`).
 
 Negative deviations are faster, like every time in the archive.
 """
@@ -32,28 +51,38 @@ import statistics
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-__all__ = ["DERIVE_VERSION", "BANDS", "CUTS", "standard_class", "pick_standard",
-           "leader_splits", "early_sections", "meeting_variant", "tempo",
-           "band"]
+__all__ = ["DERIVE_VERSION", "BANDS", "CUTS", "EARLY_SHARE", "LATE_SHARE",
+           "MIN_OTHER_RACES", "RECENT_MEETINGS", "standard_class", "pick_standard",
+           "leader_splits", "early_sections", "winner_ratio", "day_variants",
+           "recent_variant", "tempo", "band"]
 
-DERIVE_VERSION = "tempo-1.0"
+DERIVE_VERSION = "tempo-2.0"
 BANDS = ("Very Fast", "Fast", "Neutral", "Slow", "Very Slow")
 
 # Seconds per 400m of the early reading against the day's class standard.
-# Set at the archive's 11.5th, 31st, 69th and 88.5th percentiles (4,865 races
-# from 2020-21, sd 0.343): the proportions the old reading's +-0.5 and +-1.2
-# standard deviations gave, so a band is as rare as it was.
+# Set at the archive's 11.5th, 31st, 69th and 88.5th percentiles: the
+# proportions the old reading's +-0.5 and +-1.2 standard deviations gave, so a
+# band is as rare as it was. tempo-1.0's (-0.37, -0.15, 0.17, 0.42) came from
+# 4,865 races from 2020-21; these are the same percentiles of the tempo-2.0
+# reading over 5,229 races from 2020-21 to Dec 2026 (sd 0.336).
 #
 # WHY TO THE 800m AND NOT THE 400m. Tested on the same races, by how often
 # the winner led at the first call, fastest fifth to slowest: to the 800m
 # 21.0 / 23.9 / 26.4 / 30.0 / 38.2%, to the 400m 25.1 / 24.9 / 24.7 / 28.0 /
 # 37.0%. A pace reading should decide whether the front runners last; the
 # 800m one does at every step, the 400m one only in the slowest two fifths.
-CUTS = (-0.37, -0.15, 0.17, 0.42)
+CUTS = (-0.333, -0.125, 0.185, 0.432)
+
+# How much of the day's track speed each part of a race carries (above).
+EARLY_SHARE = 0.43
+LATE_SHARE = 1.53
 
 # A class's neighbours, nearest first, for a cell HKJC leaves blank ("-").
 _LADDER = ("G", "1", "2", "3", "4", "5")
-MIN_VARIANT_RACES = 3
+# A day is read from at least this many of its other races on the surface,
+# else from the surface's last RECENT_MEETINGS meetings.
+MIN_OTHER_RACES = 3
+RECENT_MEETINGS = 3
 
 
 def standard_class(race_class: str | None) -> str | None:
@@ -123,14 +152,30 @@ def early_sections(distance: int, n: int) -> int:
     return 2 if int(distance) == 1000 else max(1, n - 2)
 
 
-def meeting_variant(races: Sequence[Mapping[str, Any]]) -> float | None:
-    """The day's track speed on one surface: the median of winning time over
-    its standard, less one. None when too few races ran to say."""
-    ratios = [r["winner_time"] / r["standard_time"] - 1 for r in races
-              if r.get("winner_time") and r.get("standard_time")]
-    if len(ratios) < MIN_VARIANT_RACES:
+def winner_ratio(winner_time: float | None, standard_time: float | None) -> float | None:
+    """How far a race's winning time was from its standard, as a fraction."""
+    if not winner_time or not standard_time:
         return None
-    return statistics.median(ratios)
+    return winner_time / standard_time - 1
+
+
+def day_variants(ratios: Sequence[float | None]) -> list[float | None]:
+    """Each race's reading of its day's track, from the day's OTHER races on
+    the surface: the median of their `winner_ratio`. None where fewer than
+    MIN_OTHER_RACES others have one -- the caller falls back to
+    `recent_variant`."""
+    out: list[float | None] = []
+    for i in range(len(ratios)):
+        others = [r for j, r in enumerate(ratios) if j != i and r is not None]
+        out.append(statistics.median(others) if len(others) >= MIN_OTHER_RACES else None)
+    return out
+
+
+def recent_variant(meeting_medians: Sequence[float]) -> float | None:
+    """A thin day's stand-in: the median of the surface's last RECENT_MEETINGS
+    meetings' own medians, oldest first, every one strictly before the day."""
+    recent = [m for m in meeting_medians if m is not None][-RECENT_MEETINGS:]
+    return statistics.median(recent) if recent else None
 
 
 def band(dev_per_400: float | None) -> str | None:
@@ -144,10 +189,12 @@ def band(dev_per_400: float | None) -> str | None:
 
 def tempo(race: Mapping[str, Any], sections_by_runner: Sequence[Sequence[float]],
           standard: Mapping[str, Any] | None, exact: bool,
-          variant: float | None) -> dict[str, Any] | None:
+          variant: float | None, source: str | None = None) -> dict[str, Any] | None:
     """One race's `race_tempo` row, or None when it cannot be read.
 
     `standard` is `pick_standard`'s row: its `sections` a ';'-joined string.
+    `variant` is the day's track speed (`day_variants`, or `recent_variant`
+    on a thin day) and `source` says which: "day" or "recent".
     """
     if not standard:
         return None
@@ -157,9 +204,9 @@ def tempo(race: Mapping[str, Any], sections_by_runner: Sequence[Sequence[float]]
         return None
     k = early_sections(race["distance"], len(std))
     early_len = sum(_lengths(race["distance"], len(std))[:k])
-    scale = 1.0 + (variant or 0.0)
-    early_time, early_std = sum(lead[:k]), sum(std[:k]) * scale
-    late_time, late_std = lead[-1], std[-1] * scale
+    early_allow = EARLY_SHARE * (variant or 0.0)
+    early_time, early_std = sum(lead[:k]), sum(std[:k]) * (1.0 + early_allow)
+    late_time, late_std = lead[-1], std[-1] * (1.0 + LATE_SHARE * (variant or 0.0))
     dev = early_time - early_std
     per_400 = dev * 400.0 / early_len
     return {
@@ -169,6 +216,8 @@ def tempo(race: Mapping[str, Any], sections_by_runner: Sequence[Sequence[float]]
         "early_to": 400 if int(race["distance"]) == 1000 else 800,
         "early_time": round(early_time, 2), "early_std": round(early_std, 2),
         "variant": None if variant is None else round(variant, 5),
+        "variant_source": None if variant is None else source,
+        "early_allow": None if variant is None else round(early_allow, 5),
         "early_dev": round(dev, 2), "early_dev_400": round(per_400, 3),
         "late_time": round(late_time, 2), "late_std": round(late_std, 2),
         "late_dev": round(late_time - late_std, 2),

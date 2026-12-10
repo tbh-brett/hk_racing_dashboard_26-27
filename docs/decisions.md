@@ -1086,3 +1086,98 @@ set. Only `notify/ntfy.py` and `notify/transport.py` know there are two channels
 
 On a race day it also sends one silent all-clear three hours before race 1, so that
 hearing nothing means "all fine" and not "the messenger is dead".
+
+## The day's track is not one number for the whole race (tempo-2.0). **Settled**
+
+10 Dec 2026. `race_tempo` read every race against HKJC's standard for its course, trip and
+class, scaled by the day's track speed: the median, over the day's races on the surface, of
+winning time against standard. That one figure was applied to every section.
+
+**It is not one number.** On 5,748 races (Sep 2019 to Dec 2026), each race's early time (to the
+800m) and its last 400m were regressed on its day's speed read from the day's other races:
+
+| Part of the race | Share of the day it carries |
+|---|---|
+| Early, to the 800m | 0.43 (se 0.05) |
+| Last 400m | 1.53 (se 0.08) |
+
+Going bites in a tiring finish. The courses were measured apart (HV 0.53, Sha Tin turf 0.38,
+all-weather 0.35 early) and differ by no more than their noise, so one figure serves.
+
+**What the single figure did.** Allowed the whole day, the early standard was over-allowed more
+than twice over:
+- On rain-affected ground 53% of races read Fast or Very Fast, against 29% on dry days.
+  Yielding read 0.25 s/400 fast. Now it is 37% against 30%, and Yielding reads +0.01.
+- Happy Valley this season (winning times +0.49% on standard, mostly in the finish) read 36%
+  Fast or Very Fast, against 29% once corrected.
+
+**Two more changes went in with it:**
+- **A race no longer reads its own day.** Its winner was evidence about its own reading, and
+  on a three-race all-weather afternoon a third of it.
+- **A thin day reads the surface's last three meetings.** Before, a day needed three races on
+  the surface, and 175 of 623 all-weather races had no correction at all.
+
+`variant_source` and `early_allow` on the row say which was used and how much the early pace
+was given. The bands are re-cut at the same percentiles as before (11.5 / 31 / 69 / 88.5), so a
+band is as rare as it was.
+
+**The cost.** After the change, the front/back split in the slowest-run fifth (habitual
+front-runners against back-markers, win against price) is 1.46 rather than 1.55: inside the
+noise.
+
+**Deploy.** The release adds two columns. `rebuild_tempo` must run once over every date before
+the readings change. The sim tables and shape fits read `race_tempo` and pick it up on their
+next fit.
+
+The study: `Claude outputs/2026-12-10-race-pace.md`, scripts in `claude/tools/pace-lab/`.
+
+## The Form Guide reads the pace beside the form, and the reader chooses the pace
+
+10 Dec 2026. Asked for the pace and the speed ladder on the Form Guide, so the form and the pace
+are read together, framed so a reader can presume a pace and see which kind of horse it suits.
+
+**Three claims, shown side by side and never merged:**
+- **Where each runner should settle.** The shape model's prediction (`runner_shape`), its own
+  habit where the model has no score. On 1,479 live runners the shape model named the third a
+  horse settled in 59% of the time, the habit 52%, and the Speed Map ladder's first-call position
+  was off by 2.39 places against the shape model's 2.25.
+- **How likely each pace is.** From the field on paper, as the chance of Fast, Even or Slow.
+  Tested walk-forward from 2021-22 on 4,404 races: right 42% of the time against 34% by chance,
+  and each pace's average chance within 2.5 points of how often it came. A fast call of 45%+
+  came true 47% of 628 times and a slow one 49% of 672 (base rates 32% and 30%); Even is never
+  called that strongly. The page prints that record beside it.
+- **What each third of the field has done under each pace.** Measured AFTER the fact on every
+  race since 2019, at the final price, in both halves of the archive. In a slow race the front
+  third placed 1.09× its price and the back third 0.91×. In a fast one it is 0.92× against 1.03×.
+
+**The reader chooses the lens, race by race:**
+- PROJECTED (the default before a race is run) weighs the three paces by the field's odds. It
+  seldom marks anyone, because the odds are seldom far from the base rates.
+- FAST, EVEN and SLOW presume a pace.
+- AS RUN (the default once a race has a measured pace) reads it at the pace it was run at.
+
+A choice holds for its race only: presuming a slow pace in race 7 does not carry it into race 8.
+
+A third that placed 5% or more above or below its price under the lens is marked ▲ or ▼, on the
+map and in the horse's STYLE cell.
+A horse with no run on record can still be placed by the shape model, but no figures are read
+onto it: the cells were measured on horses with a running habit to rank by.
+
+**Measured and not built:**
+- Whether a run the pace went against predicts the next start beyond the price. It does not:
+  −0.0000 ± 0.0004 a race. The market already reads past pace.
+- So a past run's pace luck is not drawn as a signal.
+
+**Pieces:**
+- `derive/pace_profile` (one definition of a horse's early and finishing habit);
+- `model/pace_view` (pure);
+- `store/pace_view` and table `pace_view_record`;
+- `jobs/fit_pace_view` (04:30, after a meeting settles);
+- `query/pace_view`, `GET /api/pacemap/{date}/{race}`;
+- `web/assets/form-guide-pace.js` and `.css`.
+
+The Form Guide header's projected band now comes from the same odds. Results keeps the old
+leader count until it is retired.
+
+**Deploy:** `rebuild_tempo` (all dates), then `fit_pace_view`, before the map has figures. Until
+then it shows positions and says no record is fitted.

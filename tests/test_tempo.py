@@ -57,11 +57,26 @@ def test_a_race_run_to_its_standard_is_neutral() -> None:
 
 
 def test_a_fast_first_800_reads_fast() -> None:
-    """R5, HV 1650m C4: 50.65s to the 800m against a 51.60s standard."""
+    """R5, HV 1650m C4: 50.65s to the 800m against a 51.60s standard, on a day
+    0.32% quick. tempo-1.0 took the whole 0.32% off the early standard and read
+    -0.78s; the early part carries 0.43 of the day, so it is -0.88s."""
     row = T.tempo(_race(5, 1650), [[27.92, 22.73, 24.36, 24.52]],
-                  STD[("HV", "Turf", 1650, "4")], True, -0.0032)
-    assert row["early_dev"] == pytest.approx(-0.78, abs=0.01)
+                  STD[("HV", "Turf", 1650, "4")], True, -0.0032, "day")
+    assert row["early_dev"] == pytest.approx(-0.88, abs=0.01)
     assert row["band"] in ("Fast", "Very Fast")
+
+
+def test_the_early_part_carries_less_of_the_day_than_the_finish() -> None:
+    """On a day 1% slow the early standard moves 0.43% and the last 400m
+    1.53%: going bites in a tiring finish. tempo-1.0 moved both by 1%, and on
+    rain-affected ground 53% of races read Fast or Very Fast against 29% on
+    dry days."""
+    row = T.tempo(_race(7, 1200, "3"), [[23.75, 22.74, 23.13]],
+                  STD[("HV", "Turf", 1200, "3")], True, 0.01, "day")
+    assert row["early_std"] == pytest.approx(23.50 * 1.0043, abs=0.006)
+    assert row["late_std"] == pytest.approx(23.50 * 1.0153, abs=0.006)
+    assert row["early_allow"] == pytest.approx(0.0043)
+    assert row["variant_source"] == "day"
 
 
 def test_the_day_s_track_moves_the_standard() -> None:
@@ -73,11 +88,33 @@ def test_the_day_s_track_moves_the_standard() -> None:
     assert dry["band"] in ("Slow", "Very Slow") and wet["band"] == "Neutral"
 
 
-def test_the_meeting_variant_needs_a_meeting() -> None:
-    races = [{"winner_time": 70.0, "standard_time": 69.5}] * 2
-    assert T.meeting_variant(races) is None
-    assert T.meeting_variant(races + [{"winner_time": 69.5, "standard_time": 69.5}]) \
-        == pytest.approx(70.0 / 69.5 - 1)
+def test_a_race_reads_its_day_from_the_other_races() -> None:
+    """Its own winner is no evidence about its own day -- on a three-race
+    all-weather afternoon it was a third of it -- and a day needs three other
+    races before it is read at all."""
+    got = T.day_variants([0.01, 0.0, 0.0, 0.0])
+    assert got[0] == 0.0                       # the slow race does not slow its own day
+    assert got[1] == pytest.approx(0.0)        # median of 0.01, 0.0, 0.0
+    assert T.day_variants([0.01, 0.0, 0.0]) == [None, None, None]
+    assert T.day_variants([0.01, None, 0.0, 0.0, 0.0])[1] == pytest.approx(0.0)
+    assert T.winner_ratio(70.0, 69.5) == pytest.approx(70.0 / 69.5 - 1)
+    assert T.winner_ratio(None, 69.5) is None
+
+
+def test_a_thin_day_reads_the_surface_s_last_meetings() -> None:
+    """175 of 623 all-weather races had no day reading under tempo-1.0. A day
+    with too few other races on the surface reads its last three meetings,
+    each strictly before it, and says so."""
+    by_day = {("2026-11-01", "ST", "AWT"): [(1, 0.002), (2, 0.004)],
+              ("2026-11-08", "ST", "AWT"): [(1, 0.006), (2, 0.008), (3, 0.010)],
+              ("2026-11-15", "ST", "AWT"): [(5, 0.0), (6, 0.03)],
+              ("2026-11-15", "ST", "Turf"): [(n, 0.001) for n in (1, 2, 3, 4, 7, 8, 9, 10)]}
+    got = rebuild_tempo._variants(by_day)
+    assert got[("2026-11-01", 1)] == (None, None)            # nothing before it
+    assert got[("2026-11-08", 2)] == (pytest.approx(0.003), "recent")
+    v, source = got[("2026-11-15", 5)]                       # medians 0.003 and 0.008
+    assert source == "recent" and v == pytest.approx(0.0055)
+    assert got[("2026-11-15", 4)] == (pytest.approx(0.001), "day")
 
 
 def test_a_blank_cell_takes_the_nearest_class_and_says_so() -> None:

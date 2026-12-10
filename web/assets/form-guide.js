@@ -19,6 +19,7 @@ import { COLS, state } from './form-guide-state.js';
 import { horseRow, renderHead, sortedRunners } from './form-guide-card.js';
 import { detailBlock } from './form-guide-runs.js';
 import { hidePopover, renderAside } from './form-guide-aside.js';
+import { renderPaceMap } from './form-guide-pace.js';
 /* ── chrome ──────────────────────────────────────────────────────────────── */
 
 function renderStrip() {
@@ -77,9 +78,13 @@ function renderRaceHeader() {
   facts.append(fact('FIELD', String(race.field_size)));
 
   const p = state.pace;
-  const pace = el('div', `pace${p && !p.confident ? ' unsure' : ''}`);
+  // An unrun race reads its projection from the pace map: the field's odds of each pace. The
+  // leader count it replaces named the band no better than chance (27.7% against 25.7%).
+  const pv = !p?.measured && state.paceView?.odds ? state.paceView : null;
+  const band = pv ? { Fast: 'Fast', Even: 'Neutral', Slow: 'Slow' }[pv.call] : p?.band;
+  const pace = el('div', `pace${p && !p.confident && !pv ? ' unsure' : ''}`);
   pace.append(el('k', null, 'RACE PACE'));
-  const step = p?.band ? PACE_STEPS.indexOf(p.band) : -1;
+  const step = band ? PACE_STEPS.indexOf(band) : -1;
   const scale = el('div', 'pace-scale');
   PACE_STEPS.forEach((_, i) => {
     const cell = el('i', `p${i + 1}${i === step ? ' on' : ''}`);
@@ -88,10 +93,14 @@ function renderRaceHeader() {
   });
   pace.append(scale);
   pace.append(el('span', `pace-name${step >= 0 ? ` p${step + 1}` : ''}`,
-    p?.band ?? 'no read'));
+    pv ? `${pv.call} ${Math.round(pv.odds[pv.call] * 100)}%` : (p?.band ?? 'no read')));
   // Measured and projected are different claims and the header says which.
-  if (p?.band) pace.append(el('span', 'qual', p.measured ? 'measured' : 'projected'));
-  if (p) {
+  if (band) pace.append(el('span', 'qual', p?.measured ? 'measured' : 'projected'));
+  if (pv) {
+    pace.title = `projected from the field on paper: fast ${Math.round(pv.odds.Fast * 100)}% · `
+      + `even ${Math.round(pv.odds.Even * 100)}% · slow ${Math.round(pv.odds.Slow * 100)}% — `
+      + 'the pace map below says who each pace has suited';
+  } else if (p) {
     pace.title = !p.band
       ? 'no runner in this race has an established running style'
       : p.measured
@@ -125,6 +134,7 @@ function renderFoot() {
 export function render() {
   renderStrip();
   renderRaceHeader();
+  renderPaceMap($('pace-map'), render);
   renderHead();
 
   const host = $('runners');
@@ -301,12 +311,15 @@ async function loadRace() {
   state.fitFor = null;
   hidePopover();
   try {
-    const [guide, pace] = await Promise.all([
+    const [guide, pace, paceView] = await Promise.all([
       api.formGuide(state.date, state.race, 6),
       api.racePace(state.date, state.race).catch(() => null),
+      // The pace map is beside the form, never in its way: a failure leaves it out.
+      api.paceMap(state.date, state.race).catch(() => null),
     ]);
     state.guide = guide;
     state.pace = pace;
+    state.paceView = paceView;
   } catch (e) {
     state.guide = null;
     $('runners').replaceChildren(el('div', 'fit-sub', `failed to load: ${e.message}`));

@@ -228,6 +228,7 @@ export const api = {
     get(`/formguide/${date}/${no}?history=${history}`),
   raceQuality: (date, no) => get(`/race-quality/${date}/${no}`),
   racePace: (date, no) => get(`/pace/${date}/${no}`),
+  paceMap: (date, no) => get(`/pacemap/${date}/${no}`),
   conditionFit: (name, q = '') =>
     get(`/condition-fit/${encodeURIComponent(name)}${q}`),
   headToHead: (a, b, before) => get(

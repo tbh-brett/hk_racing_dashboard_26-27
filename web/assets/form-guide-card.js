@@ -10,6 +10,7 @@ import { COLS, FIG_BEST, FIG_WEAK, state } from './form-guide-state.js';
 import { ownNote } from './form-guide-horse.js';
 import { noteFor } from './form-guide-runs.js';
 import { hidePopover, showBlackbookNote } from './form-guide-aside.js';
+import { paceMark } from './form-guide-pace.js';
 import { focusHorse, render, toggleHorse } from './form-guide.js';
 /* ── the card ────────────────────────────────────────────────────────────── */
 
@@ -238,6 +239,9 @@ export function horseRow(runner) {
 
   const st = el('div');
   st.append(habitualStyleBadge(runningStyle(runner)));
+  // The pace map's mark for this horse under the pace being read (form-guide-pace.js).
+  const paceMk = paceMark(runner.horse_no);
+  if (paceMk) st.append(paceMk);
   row.append(st);
 
   row.append(el('div', 'dr', drawText(runner.draw)));
