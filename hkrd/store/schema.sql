@@ -1075,6 +1075,16 @@ CREATE TABLE IF NOT EXISTS day_bias_record (
   record_json TEXT NOT NULL
 );
 
+-- ---- The Form Guide's pace map (model/pace_view, jobs/fit_pace_view). ----
+-- What each early third of the field has done under each pace, against the
+-- price, and the projection of a field's pace with its walk-forward record.
+-- One row per fit; the page reads the newest.
+CREATE TABLE IF NOT EXISTS pace_view_record (
+  fitted_at   TEXT PRIMARY KEY,
+  through     TEXT NOT NULL,
+  record_json TEXT NOT NULL
+);
+
 -- ---- The ticket desk (query/suggest, jobs/decide_ticket, jobs/record_tickets). ----
 -- A QIN + QPL banker ticket built around a horse the OWNER has evidence on, or
 -- nominated: the owner picks the banker, the engine picks the partners. Measured

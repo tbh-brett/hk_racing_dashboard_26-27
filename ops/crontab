@@ -107,6 +107,13 @@
 # the simulation's 04:22 and 04:37 ticks.
 25 4 * * *   nice -n 19 python -m hkrd.jobs.fit_day_bias --db /data/hkrd.db
 
+# The Form Guide's pace map (jobs/fit_pace_view): what each third of the field
+# has done under each pace, and the projection of a field's pace with its
+# walk-forward record. About twenty seconds of pandas when a meeting has
+# settled since the newest row, one query when none has. 04:30, after
+# fit_day_bias and before the simulation's 04:37 tick.
+30 4 * * *   nice -n 19 python -m hkrd.jobs.fit_pace_view --db /data/hkrd.db
+
 # Barrier trials. A separate line because they are a different source on a
 # different schedule, and folding them into `nightly` would mean a failed
 # race-day scrape takes the trials down with it.

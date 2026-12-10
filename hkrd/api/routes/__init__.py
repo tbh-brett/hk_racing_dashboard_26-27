@@ -6,9 +6,9 @@ than by HTTP verb, so everything one page needs is in one file and adding a
 page adds a file instead of a section.
 """
 from hkrd.api.routes import (background, bets, blackbook, briefing, jobs,
-                             lookup, model_gbm, results, review, screen, shape,
+                             lookup, model_gbm, pace, results, review, screen, shape,
                              telegram, tickets, tips, trials)
 
 __all__ = ["background", "bets", "blackbook", "briefing", "jobs", "lookup",
-           "model_gbm", "results", "review", "screen", "shape", "telegram", "tickets",
+           "model_gbm", "pace", "results", "review", "screen", "shape", "telegram", "tickets",
            "tips", "trials"]

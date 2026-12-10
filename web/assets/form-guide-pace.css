@@ -1,0 +1,73 @@
+/* form-guide-pace.css — the Form Guide's pace map (form-guide-pace.js).
+ *
+ * Pace keeps its blue-to-red scale (tokens --pace-1..5, design note 03 §7) and the style badges
+ * keep theirs: the map's columns are thirds of the FIELD, not styles, so they wear neither. The
+ * only strong colour is the mark -- a third that has placed 5% or more above or below its price
+ * under the pace being read.
+ */
+.pace-map {
+  background: var(--surface); border-bottom: 1px solid var(--line-2);
+  font-family: var(--font-mono); font-size: var(--fs-sm);
+}
+.pace-map.none { display: none; }
+
+.pm-bar { display: flex; align-items: center; gap: 6px 14px; padding: 6px 14px; flex-wrap: wrap; }
+.pm-title { font-weight: 600; color: var(--text-2); letter-spacing: .04em; }
+.pm-bar k { color: var(--text-muted); font-style: normal; margin-right: 6px; }
+.pm-dim { color: var(--text-faint); }
+
+.pm-odds { display: flex; align-items: baseline; gap: 10px; cursor: help; }
+.pm-chance { color: var(--text-muted); }
+.pm-chance b { font-weight: 500; }
+.pm-chance.fast b { color: var(--pace-4); }
+.pm-chance.even b { color: var(--pace-3); }
+.pm-chance.slow b { color: var(--pace-2); }
+.pm-chance.call { color: var(--text); }
+.pm-chance.call b { font-weight: 600; }
+.pm-rec { color: var(--text-faint); font-size: var(--fs-xs); }
+
+.pm-run { padding: 1px 6px; border: 1px solid var(--line-3); color: var(--text-2); }
+.pm-run.fast { color: var(--pace-5); border-color: var(--pace-4); }
+.pm-run.slow { color: var(--pace-1); border-color: var(--pace-2); }
+
+.pm-lens { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.pm-btn {
+  font: inherit; font-size: var(--fs-xs); cursor: pointer; padding: 2px 8px;
+  background: var(--surface-2); color: var(--text-muted); border: 1px solid var(--line-2);
+}
+.pm-btn:hover { color: var(--text-2); }
+.pm-btn[aria-pressed="true"] { color: var(--text); border-color: var(--text-dim); background: var(--line-2); }
+.pm-btn.fast[aria-pressed="true"] { color: var(--pace-5); border-color: var(--pace-4); }
+.pm-btn.slow[aria-pressed="true"] { color: var(--pace-1); border-color: var(--pace-2); }
+.pm-toggle {
+  font: inherit; font-size: var(--fs-xs); cursor: pointer; padding: 2px 6px;
+  background: none; color: var(--text-dim); border: none;
+}
+
+.pm-cols { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); }
+.pm-col { padding: 5px 14px 7px; min-width: 0; }
+.pm-col + .pm-col { border-left: 1px solid var(--line); }
+.pm-col-hd { color: var(--text-faint); font-size: var(--fs-xs); margin-bottom: 4px; letter-spacing: .03em; }
+.pm-chips { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+
+.pm-chip {
+  display: inline-flex; align-items: baseline; gap: 5px; padding: 1px 6px; cursor: help;
+  background: var(--surface-2); border: 1px solid var(--line-2); max-width: 100%;
+}
+.pm-chip b { color: var(--text); font-weight: 600; }
+.pm-chip .nm { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 19ch; }
+.pm-chip .ld { color: var(--text-dim); font-size: var(--fs-xs); }
+.pm-chip.habit { border-style: dashed; }
+.pm-chip.up { border-color: var(--win); }
+.pm-chip.down { border-color: var(--loss); }
+.pm-chip .mk { font-size: var(--fs-xs); }
+.pm-chip.up .mk { color: var(--win); }
+.pm-chip.down .mk { color: var(--loss); }
+
+.pm-read { padding: 5px 14px 6px; color: var(--text-muted); border-top: 1px solid var(--line); }
+.pm-unplaced { padding: 0 14px 6px; color: var(--text-faint); font-size: var(--fs-xs); }
+
+/* The mark beside the STYLE badge in a horse row: the same ▲/▼ as the map's chip. */
+.pace-mark { font-size: var(--fs-xs); margin-left: 4px; cursor: help; }
+.pace-mark.up { color: var(--win); }
+.pace-mark.down { color: var(--loss); }

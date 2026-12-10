@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="../assets/tokens.css">
 <link rel="stylesheet" href="../assets/pages.css">
 <link rel="stylesheet" href="../assets/formguide.css">
+<link rel="stylesheet" href="../assets/form-guide-pace.css">
 <link rel="stylesheet" href="../assets/form-guide-notes.css">
 <link rel="stylesheet" href="../assets/recent-form.css">
 <link rel="stylesheet" href="../assets/replay.css">
@@ -23,6 +24,7 @@
 <link rel="modulepreload" href="../assets/form-guide-aside.js">
 <link rel="modulepreload" href="../assets/form-guide-card.js">
 <link rel="modulepreload" href="../assets/form-guide-horse.js">
+<link rel="modulepreload" href="../assets/form-guide-pace.js">
 <link rel="modulepreload" href="../assets/form-guide-runs.js">
 <link rel="modulepreload" href="../assets/form-guide-state.js">
 <link rel="modulepreload" href="../assets/form-guide.js">
@@ -59,6 +61,11 @@
 <!-- The race header bar. Everything that is a property of the race and not of
      any runner lives here, so the grid below is only about horses. -->
 <div class="race-hdr" id="race-hdr"></div>
+
+<!-- Where each runner should settle, the chance of each pace from the field on paper, and what
+     each third of the field has done under each pace (form-guide-pace.js). A property of the
+     race, so it sits with the header, above the horses it marks. -->
+<div class="pace-map none" id="pace-map"></div>
 
 <div class="fg-body">
   <div class="fg-main">

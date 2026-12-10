@@ -1130,3 +1130,54 @@ the readings change. The sim tables and shape fits read `race_tempo` and pick it
 next fit.
 
 The study: `Claude outputs/2026-12-10-race-pace.md`, scripts in `claude/tools/pace-lab/`.
+
+## The Form Guide reads the pace beside the form, and the reader chooses the pace
+
+10 Dec 2026. Asked for the pace and the speed ladder on the Form Guide, so the form and the pace
+are read together, framed so a reader can presume a pace and see which kind of horse it suits.
+
+**Three claims, shown side by side and never merged:**
+- **Where each runner should settle.** The shape model's prediction (`runner_shape`), its own
+  habit where the model has no score. On 1,479 live runners the shape model named the third a
+  horse settled in 59% of the time, the habit 52%, and the Speed Map ladder's first-call position
+  was off by 2.39 places against the shape model's 2.25.
+- **How likely each pace is.** From the field on paper, as the chance of Fast, Even or Slow.
+  Tested walk-forward from 2021-22 on 4,404 races: right 42% of the time against 34% by chance,
+  and each pace's average chance within 2.5 points of how often it came. A fast call of 45%+
+  came true 47% of 628 times and a slow one 49% of 672 (base rates 32% and 30%); Even is never
+  called that strongly. The page prints that record beside it.
+- **What each third of the field has done under each pace.** Measured AFTER the fact on every
+  race since 2019, at the final price, in both halves of the archive. In a slow race the front
+  third placed 1.09× its price and the back third 0.91×. In a fast one it is 0.92× against 1.03×.
+
+**The reader chooses the lens, race by race:**
+- PROJECTED (the default before a race is run) weighs the three paces by the field's odds. It
+  seldom marks anyone, because the odds are seldom far from the base rates.
+- FAST, EVEN and SLOW presume a pace.
+- AS RUN (the default once a race has a measured pace) reads it at the pace it was run at.
+
+A choice holds for its race only: presuming a slow pace in race 7 does not carry it into race 8.
+
+A third that placed 5% or more above or below its price under the lens is marked ▲ or ▼, on the
+map and in the horse's STYLE cell.
+A horse with no run on record can still be placed by the shape model, but no figures are read
+onto it: the cells were measured on horses with a running habit to rank by.
+
+**Measured and not built:**
+- Whether a run the pace went against predicts the next start beyond the price. It does not:
+  −0.0000 ± 0.0004 a race. The market already reads past pace.
+- So a past run's pace luck is not drawn as a signal.
+
+**Pieces:**
+- `derive/pace_profile` (one definition of a horse's early and finishing habit);
+- `model/pace_view` (pure);
+- `store/pace_view` and table `pace_view_record`;
+- `jobs/fit_pace_view` (04:30, after a meeting settles);
+- `query/pace_view`, `GET /api/pacemap/{date}/{race}`;
+- `web/assets/form-guide-pace.js` and `.css`.
+
+The Form Guide header's projected band now comes from the same odds. Results keeps the old
+leader count until it is retired.
+
+**Deploy:** `rebuild_tempo` (all dates), then `fit_pace_view`, before the map has figures. Until
+then it shows positions and says no record is fitted.
