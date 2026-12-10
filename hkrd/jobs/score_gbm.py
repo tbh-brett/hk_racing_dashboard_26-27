@@ -62,7 +62,9 @@ class ScoreReport:
 
 
 def _key(facts: list[dict], version: str) -> str:
-    blob = json.dumps([version, features.DERIVE_VERSION, facts], sort_keys=True, default=str)
+    # the place rule is in it too: a change to it scores every card again
+    blob = json.dumps([version, features.DERIVE_VERSION, gbm.PLACE_BLEND, facts], sort_keys=True,
+                      default=str)
     return hashlib.sha1(blob.encode("utf-8")).hexdigest()
 
 

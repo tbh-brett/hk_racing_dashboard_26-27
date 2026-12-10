@@ -352,3 +352,21 @@ every card still to run. A fit without a place model (every one before gbm-1.2, 
 back by hand) scores places by Harville-Henery as before. Only the live fit keeps its place model:
 1.3 MB each, and only it scores cards. When a horse comes out after the score, the place chances
 are scaled again over the runners left (`query/gbm.scores`) rather than rebuilt from the win.
+
+**The mix (10 Dec 2026, the same day).** The first card scored by the place model (13 Dec) moved
+KA YING LIGHTNING (3 from 3, all on the straight, first time at 1200m) from 81.0% to 59.7% to place
+on a 43.8% win chance. Checked against the six walk-forward seasons: horses the model gives 35-45% to
+win placed 66.1% (416), where Harville said 75.7% and the place model 65.9%, and 35-55% winners the
+place model put 20+ points below Harville placed 55.6% (45) where it said 54.1% and Harville 77.8%.
+So the drop is the method, not this week's results, and it has been right for horses like this. But
+the place model under-calls favourites above 45% to win (they placed 86.1%, it said 73.6%; Harville
+84.8%) and goes a little too far where it disagrees most. Two fixes tested against rules fixed
+beforehand, same measure and seasons:
+- the field fitted by one shift in log-odds rather than one multiplier: -0.002 +/- 0.001 a race,
+  0 of 4 seasons, no better on favourites. Not adopted: the under-call is the model's, not the scaling.
+- a mix of the place model and Harville, the weight fitted on earlier seasons only (0.79, 0.83, 0.84,
+  0.79, 0.78 by season): +0.004 +/- 0.001 a race over the place model alone (t 2.7), 3 of 4 seasons,
+  +0.004 on 2026-27. Adopted at 0.8 (`gbm.PLACE_BLEND`), a scoring rule, not part of the fit; it is in
+  the scoring fingerprint, so a change to it re-scores every card. KA YING LIGHTNING reads 64.0%.
+Favourites above 45% to win stay about ten points under-called by the mix (75.8% against 86.1%,
+150 runners in five seasons): read the place % of a very short favourite with that in mind.

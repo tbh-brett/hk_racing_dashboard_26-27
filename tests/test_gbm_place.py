@@ -101,7 +101,9 @@ def test_a_fit_with_a_place_model_scores_place_with_it(tmp_path, monkeypatch) ->
     assert score_gbm.score(date, db).scored        # a new live model is a new fingerprint
     got = _scores(db, date)
     assert abs(got["p_place"].sum() - 3) < 1e-6 and (got["p_place"] >= got["p_win"] - 1e-12).all()
-    assert np.allclose(got["p_place"], scale_place(said, got["p_win"].to_numpy(), places=3))
+    win = got["p_win"].to_numpy()
+    mixed = gbm.PLACE_BLEND * scale_place(said, win, places=3) + (1 - gbm.PLACE_BLEND) * place_from_win(win, places=3)
+    assert np.allclose(got["p_place"], scale_place(mixed, win, places=3))
     # the win chances are the win model's alone
     assert np.allclose(got["p_win"], harville["p_win"])
     conn = get_conn(db)
@@ -129,3 +131,14 @@ def test_only_the_live_fit_keeps_a_place_model(tmp_path) -> None:
     conn.close()
     assert gone["model_text"] == "" and gone["place_model_text"] is None
     assert was_live["model_text"] and was_live["place_model_text"] is None
+
+
+def test_the_shown_place_chance_lies_between_the_place_model_and_harville() -> None:
+    win = np.array([.44, .23, .06, .05, .04, .04, .03, .03, .02, .02, .02, .01, .005, .005])
+    raw = np.array([.68, .58, .30, .28, .24, .17, .22, .18, .21, .17, .19, .08, .05, .06])
+    shown = gbm.place_chances(win, np.zeros(14, int), raw)
+    model, harville = scale_place(raw, win, places=3), place_from_win(win, places=3)
+    assert abs(shown.sum() - 3) < 1e-9
+    lo, hi = np.minimum(model, harville), np.maximum(model, harville)
+    assert ((shown >= lo - 0.02) & (shown <= hi + 0.02)).all()
+    assert 0.6 < shown[0] < 0.7              # a 44% favourite: the formula's 81%, the place model's 60%

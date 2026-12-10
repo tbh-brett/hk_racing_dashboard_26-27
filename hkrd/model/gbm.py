@@ -31,7 +31,7 @@ import pandas as pd
 from hkrd.derive.features import CATEGORICAL, FEATURES, GROUPS
 from hkrd.derive.probability import place_from_win, scale_place
 
-__all__ = ["KIND", "RECIPE", "INPUTS", "PARAMS", "PLACE_PARAMS", "FIRST_TRAIN", "Races", "prep", "fit",
+__all__ = ["KIND", "RECIPE", "INPUTS", "PARAMS", "PLACE_PARAMS", "PLACE_BLEND", "FIRST_TRAIN", "Races", "prep", "fit",
            "choose_rounds", "fit_place", "choose_place_rounds", "predict_place", "predict",
            "contributions", "assume_body_weight", "place_chances",
            "evaluate",
@@ -53,6 +53,14 @@ PARAMS: dict[str, Any] = dict(learning_rate=0.03, num_leaves=15, min_data_in_lea
 # walk-forward, 10 Dec 2026 (docs/gbm.md): place log loss +0.047 +/- 0.008 a
 # race against Harville-Henery from the win chances, better in 4 of 4 seasons.
 PLACE_PARAMS: dict[str, Any] = {**PARAMS, "objective": "binary"}
+# What Race Day shows is a mix: this much of the place model, the rest
+# Harville-Henery from the win chances. Alone, the place model goes a little
+# too far where it disagrees most and under-calls strong favourites (a 45-55%
+# winner placed 86%, it said 74%); the mix fitted on earlier seasons only, as
+# the walk-forward fits every number, landed at 0.78-0.84 by season and beat
+# the place model alone by +0.004 +/- 0.001 a race, in 3 of 4 seasons
+# (docs/gbm.md, 10 Dec 2026). A scoring rule, not part of the fit.
+PLACE_BLEND = 0.8
 FIRST_TRAIN = 2020             # 2019-20 is history only: every horse in it looks first-up
 MAX_ROUNDS, PATIENCE, SLACK, MIN_ROUNDS = 3000, 150, 1.1, 50
 
@@ -202,13 +210,20 @@ def place_chances(p: np.ndarray, race_id: np.ndarray,
                   q: np.ndarray | None = None) -> np.ndarray:
     """Each runner's chance to place, three places paid in a field of seven or
     more and two in a smaller one: the place model's chances `q` made to fit
-    the field (`probability.scale_place`, never below the win chance), or,
-    for a fit with no place model, Harville-Henery from the win chances."""
+    the field (`probability.scale_place`, never below the win chance) and
+    mixed with Harville-Henery (`PLACE_BLEND`), or, for a fit with no place
+    model, Harville-Henery from the win chances alone."""
     races = Races(race_id)
-    return np.concatenate([
-        place_from_win(p[s:s + c], places=3 if c >= 7 else 2) if q is None
-        else scale_place(q[s:s + c], p[s:s + c], places=3 if c >= 7 else 2)
-        for s, c in zip(races.starts, races.counts)])
+    out = []
+    for s, c in zip(races.starts, races.counts):
+        k, w = 3 if c >= 7 else 2, p[s:s + c]
+        harville = place_from_win(w, places=k)
+        if q is None:
+            out.append(harville)
+            continue
+        model = scale_place(q[s:s + c], w, places=k)
+        out.append(scale_place(PLACE_BLEND * model + (1 - PLACE_BLEND) * harville, w, places=k))
+    return np.concatenate(out)
 
 
 def evaluate(frame: pd.DataFrame, col: str, base: str = "p_mkt") -> dict[str, float]:
