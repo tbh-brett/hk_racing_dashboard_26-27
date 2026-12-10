@@ -39,10 +39,11 @@ __all__ = ["KIND", "RECIPE", "INPUTS", "PARAMS", "SEEDS", "Ensemble", "PLACE_PAR
            "recipe", "from_text"]
 
 KIND = "fundamental"
-RECIPE = "gbm-1.3"             # bump when anything below changes what a fit produces
+RECIPE = "gbm-1.4"             # bump when anything below changes what a fit produces
 #                                1.1: the trial inputs (derive/trial_inputs), Nov 2026
 #                                1.2: a place model beside the win model, Dec 2026
 #                                1.3: the win model is two seeds averaged, Dec 2026
+#                                1.4: the runner's early speed (features.EARLY_SPEED), Dec 2026
 INPUTS = FEATURES + CATEGORICAL
 # The lab's settings, fixed: tuning them against recent meetings is fitting the
 # test (§10). num_threads is part of the recipe -- LightGBM sums histograms per
