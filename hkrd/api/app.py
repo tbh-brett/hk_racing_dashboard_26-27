@@ -52,7 +52,7 @@ auth.install(app)
 for _module in (routes.lookup, routes.blackbook, routes.bets, routes.results,
                 routes.trials, routes.jobs, routes.tips, routes.screen,
                 routes.briefing, routes.background, routes.model_gbm, routes.shape,
-                routes.tickets, routes.review, routes.telegram):
+                routes.tickets, routes.review, routes.telegram, routes.pace):
     app.include_router(_module.router)
 
 

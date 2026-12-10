@@ -152,6 +152,19 @@ def _migrate(conn: sqlite3.Connection) -> None:
         _migrate_notify_prompts(conn)
         _migrate_runner_gbm_name(conn)
         _migrate_gbm_place_model(conn)
+        _migrate_race_tempo_day(conn)
+
+
+def _migrate_race_tempo_day(conn: sqlite3.Connection) -> None:
+    """`race_tempo.variant_source` and `.early_allow` (tempo-2.0): which day
+    reading a race was scaled by, and how much of it its early pace was given.
+    Derived columns: NULL until `rebuild_tempo` runs, which it must after the
+    deploy that adds them."""
+    have = _columns(conn, "race_tempo")
+    if have and "variant_source" not in have:
+        conn.execute("ALTER TABLE race_tempo ADD COLUMN variant_source TEXT")
+    if have and "early_allow" not in have:
+        conn.execute("ALTER TABLE race_tempo ADD COLUMN early_allow REAL")
 
 
 def _migrate_et_time_figure(conn: sqlite3.Connection) -> None:

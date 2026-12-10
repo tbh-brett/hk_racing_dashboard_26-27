@@ -370,3 +370,87 @@ beforehand, same measure and seasons:
   the scoring fingerprint, so a change to it re-scores every card. KA YING LIGHTNING reads 64.0%.
 Favourites above 45% to win stay about ten points under-called by the mix (75.8% against 86.1%,
 150 runners in five seasons): read the place % of a very short favourite with that in mind.
+
+## Two seeds averaged: gbm-1.3 (10 Dec 2026)
+
+The win model is now the same recipe fitted with seeds 7 and 8, its raw scores averaged before the
+race softmax (`gbm.Ensemble`, `gbm.SEEDS`), as the race-shape models already were. Walk-forward on
+Fly's 10 Dec copy, against a rule fixed beforehand (better than seed 7 alone with t > 1.28, in 3 of
+5 seasons, not worse on 2026-27 by more than one SE): +0.0040 +/- 0.0010 a race (t 3.9), 5 of 5
+seasons; 2026-27 -0.0035 +/- 0.0037. Adopted. Read it honestly: seed 8 alone was +0.0037 better than
+seed 7 over the same five seasons, so against a typical single seed the average is worth about
++0.002 a race; the rest of what it shows against seed 7 is seed 7's luck. Its other worth is that a
+nightly retrain no longer carries one seed's luck onto the card. The record rebuilt with it: pooled
+R2 0.1326 -> 0.1341 (price 0.1915). On the 13 Dec card it moves a win chance 0.3 points a runner,
+at most 3.1 (KA YING LIGHTNING 43.8% -> 40.7%), and one top pick in ten races.
+
+Early stopping still runs one booster (seed 7) to choose the trees; both seeds are then grown to that
+count. A stored fit is a JSON list of the two models' texts (1.3 MB, twice a single one); every fit
+before gbm-1.3 is one model's text and still loads (`gbm.from_text`). `fit` with another recipe's
+`params` (the gate's benchmark before the page has shown eight meetings) fits that recipe's one seed.
+The place model stays one seed: averaging it was not tested. The fit takes about 77 s on this PC
+with the record rebuilt; after the deploy a by-hand `fit_gbm` (or the next settled meeting) makes it
+live, and `score_gbm` re-scores every card within ten minutes.
+
+Also measured that day, nothing built: Happy Valley's live weakness is the model's usual shape (five
+seasons: its top pick placed 52.7% there against the favourite's 60.4%; Sha Tin turf 57.4% against
+63.7%), and the 1200m trip's live R2 (0.071) is a bad run, not a pattern (five seasons 0.145).
+
+## The runner's early speed: gbm-1.4 (10 Dec 2026)
+
+The race-pace study of 10 Dec (`Claude outputs/2026-12-10-race-pace.md`, `claude/tools/pace-lab/`)
+found a race's projected pace weak and mostly in the price, and one thing the model was short of: a
+longer memory of how quickly each runner begins, set against today's field. Five inputs from the
+horse's own earlier runs (`features.EARLY_SPEED`, feature version feat-1.2), after the trial inputs
+so every earlier column keeps its place, in the pace & sectionals group:
+
+| Input | What it is |
+|---|---|
+| `esz5` | its early sectional against its race's median (`runner_pace.early_dev`, s/400m, negative = quicker away), the mean of its last five runs that have one |
+| `esz_rank_frac` | esz5's rank in today's field (1 = quickest away), over the field's starters |
+| `esz_gap_to_best` | esz5 less the quickest esz5 in today's field (0 for that horse) |
+| `front_rate` | the share of its last ten runs with a first call of 1st or 2nd |
+| `lead_rate` | the share of its last ten runs leading at the first call |
+
+A run without the figure is passed over, not counted. The field's make-up (how many habitually go
+forward, its three quickest) was measured beside them in the study and added nothing on top, so it
+is not here. The build is vectorised and equals the study's run-by-run loop on all 73,626 runs of
+the 7 Dec copy for four of the five; the rank differs on 136 runs in 14 races where the study
+counted a runner that never started (no price, no result: E PASSION, 8 Feb race 3), and the build
+counts starters. Every earlier input is unchanged on the 10 Dec copy, column for column.
+
+**Measured with this code**, walk-forward on Fly's 10 Dec copy (results to 9 Dec) against gbm-1.3,
+each recipe fitted with three seed pairs, its own (7, 8) and (11, 12), (23, 24), the six models'
+chances averaged in each race: two pairs of the same recipe differed by up to 0.003 a race, as much
+as the effect. The rule, fixed beforehand: better on 2021-22 to 2025-26 pooled with t > 1.28, in 3
+of 5 seasons, not worse on 2026-27 by more than one SE, and the place % shown not worse beyond
+chance.
+
+| Gain a race, gbm-1.4 v gbm-1.3 | 2021-22 | 2022-23 | 2023-24 | 2024-25 | 2025-26 | Pooled, 4,148 races | 2026-27 to 9 Dec, 265 |
+|---|---|---|---|---|---|---|---|
+| **win, six seeds averaged** | +0.0029 | +0.0034 | +0.0041 | +0.0001 | +0.0005 | **+0.0022 +/- 0.0009 (t 2.3)** | -0.0003 +/- 0.0036 |
+| win, the recipe's own pair (7, 8) | +0.0010 | +0.0049 | +0.0051 | +0.0046 | +0.0033 | +0.0038 +/- 0.0014 (t 2.7) | -0.0080 +/- 0.0074 |
+| place % shown, seeds averaged | -0.0038 | +0.0071 | -0.0018 | +0.0038 | +0.0003 | +0.0011 +/- 0.0013 (t 0.8) | -0.0042 +/- 0.0053 |
+
+Adopted. Read it honestly: about +0.002 a race, two thirds of the study's +0.0035 (gbm-1.2, three
+single seeds, 2022-23 to 2026-27); the other two pairs alone gave +0.0025 and +0.0005, and 2026-27
+so far is flat. The record rebuilt with it: pooled R2 0.1341 -> 0.1356 (price 0.1915), and the
+model is 0.139 a race behind the closing price where gbm-1.3 was 0.143 -- a better model, not an
+edge. Its top pick won no more often (26.3%, gbm-1.3 26.0-26.6% by seeds). The place model reads
+the same 101 inputs and stays one seed; its place % is no worse.
+
+The gate on the copy, by `jobs/fit_gbm` itself: PROMOTED, -0.0004 a race against what the page
+showed for the eight meetings 14 Nov to 9 Dec (79 races, t -0.03), calibration clean; 87 s with
+the record rebuilt. Early stopping chose 610 trees where gbm-1.3 chose 348 -- seed 7 on a flat
+curve; seeds 11 and 23 chose 399 and 410 on the same fold -- so a stored win model is 2.2 MB, not
+1.3. On the 13 Dec card it moves a win chance 0.75 points a runner against gbm-1.3 (0.9 against
+the gbm-1.2 the page shows), a place 1.0, and the top pick in 3 of 10 races. The largest is race 4,
+six debutants in eleven: GIAVELLOTTO, two starts and never in the first two at the first call,
+29.2% -> 23.4%, the six debutants one to three points up each.
+
+THE SWITCH-OVER. `DERIVE_VERSION` feat-1.2 is in the scoring fingerprint, so after the deploy every
+card is re-scored once by the live model on its own inputs, its numbers unchanged (a model reads
+only the columns it was fitted on). The first fit after it, by hand or after the next settled
+meeting, rebuilds the record and faces the gate against what the page showed. Until a gbm-1.4 fit
+is live the MODEL view names only the time inputs the live model reads (`features.time_inputs`);
+esz5, its rank and its gap join the list with it.

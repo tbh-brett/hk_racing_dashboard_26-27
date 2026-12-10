@@ -899,6 +899,8 @@ CREATE TABLE IF NOT EXISTS race_tempo (
   early_time      REAL,
   early_std       REAL,               -- the standard, scaled by the day
   variant         REAL,               -- the day's track speed, NULL = unknown
+  variant_source  TEXT,               -- 'day' (its other races) | 'recent' (the surface's last meetings)
+  early_allow     REAL,               -- the share of the day added to the early standard (tempo-2.0)
   early_dev       REAL,               -- seconds; negative = faster
   early_dev_400   REAL,               -- per 400m of the early reading
   late_time       REAL,
@@ -1068,6 +1070,16 @@ CREATE TABLE IF NOT EXISTS day_lanes (
 -- ones beyond the price (jobs/fit_day_bias): the record the day's read is
 -- shown beside. One row per fit.
 CREATE TABLE IF NOT EXISTS day_bias_record (
+  fitted_at   TEXT PRIMARY KEY,
+  through     TEXT NOT NULL,
+  record_json TEXT NOT NULL
+);
+
+-- ---- The Form Guide's pace map (model/pace_view, jobs/fit_pace_view). ----
+-- What each early third of the field has done under each pace, against the
+-- price, and the projection of a field's pace with its walk-forward record.
+-- One row per fit; the page reads the newest.
+CREATE TABLE IF NOT EXISTS pace_view_record (
   fitted_at   TEXT PRIMARY KEY,
   through     TEXT NOT NULL,
   record_json TEXT NOT NULL

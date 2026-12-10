@@ -40,6 +40,9 @@ export const COLS = [
 
 export const state = {
   date: null, race: 1, races: [], guide: null, pace: null,
+  // The pace map (form-guide-pace.js). The pace it is read under is chosen race by
+  // race and kept there, not here.
+  paceView: null,
   open: new Set(), openRuns: new Set(), focus: null,
   sort: null, sortDir: 1, fit: null, fitFor: null,
   notes: {}, h2h: {}, quality: {}, trials: {}, popover: null,
