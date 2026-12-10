@@ -899,6 +899,8 @@ CREATE TABLE IF NOT EXISTS race_tempo (
   early_time      REAL,
   early_std       REAL,               -- the standard, scaled by the day
   variant         REAL,               -- the day's track speed, NULL = unknown
+  variant_source  TEXT,               -- 'day' (its other races) | 'recent' (the surface's last meetings)
+  early_allow     REAL,               -- the share of the day added to the early standard (tempo-2.0)
   early_dev       REAL,               -- seconds; negative = faster
   early_dev_400   REAL,               -- per 400m of the early reading
   late_time       REAL,

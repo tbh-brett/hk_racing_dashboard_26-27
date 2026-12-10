@@ -1086,3 +1086,47 @@ set. Only `notify/ntfy.py` and `notify/transport.py` know there are two channels
 
 On a race day it also sends one silent all-clear three hours before race 1, so that
 hearing nothing means "all fine" and not "the messenger is dead".
+
+## The day's track is not one number for the whole race (tempo-2.0). **Settled**
+
+10 Dec 2026. `race_tempo` read every race against HKJC's standard for its course, trip and
+class, scaled by the day's track speed: the median, over the day's races on the surface, of
+winning time against standard. That one figure was applied to every section.
+
+**It is not one number.** On 5,748 races (Sep 2019 to Dec 2026), each race's early time (to the
+800m) and its last 400m were regressed on its day's speed read from the day's other races:
+
+| Part of the race | Share of the day it carries |
+|---|---|
+| Early, to the 800m | 0.43 (se 0.05) |
+| Last 400m | 1.53 (se 0.08) |
+
+Going bites in a tiring finish. The courses were measured apart (HV 0.53, Sha Tin turf 0.38,
+all-weather 0.35 early) and differ by no more than their noise, so one figure serves.
+
+**What the single figure did.** Allowed the whole day, the early standard was over-allowed more
+than twice over:
+- On rain-affected ground 53% of races read Fast or Very Fast, against 29% on dry days.
+  Yielding read 0.25 s/400 fast. Now it is 37% against 30%, and Yielding reads +0.01.
+- Happy Valley this season (winning times +0.49% on standard, mostly in the finish) read 36%
+  Fast or Very Fast, against 29% once corrected.
+
+**Two more changes went in with it:**
+- **A race no longer reads its own day.** Its winner was evidence about its own reading, and
+  on a three-race all-weather afternoon a third of it.
+- **A thin day reads the surface's last three meetings.** Before, a day needed three races on
+  the surface, and 175 of 623 all-weather races had no correction at all.
+
+`variant_source` and `early_allow` on the row say which was used and how much the early pace
+was given. The bands are re-cut at the same percentiles as before (11.5 / 31 / 69 / 88.5), so a
+band is as rare as it was.
+
+**The cost.** After the change, the front/back split in the slowest-run fifth (habitual
+front-runners against back-markers, win against price) is 1.46 rather than 1.55: inside the
+noise.
+
+**Deploy.** The release adds two columns. `rebuild_tempo` must run once over every date before
+the readings change. The sim tables and shape fits read `race_tempo` and pick it up on their
+next fit.
+
+The study: `Claude outputs/2026-12-10-race-pace.md`, scripts in `claude/tools/pace-lab/`.
