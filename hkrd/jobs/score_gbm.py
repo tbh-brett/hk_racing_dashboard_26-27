@@ -105,7 +105,10 @@ def _score(conn: Connection, date: str, report: ScoreReport) -> None:
 
     booster = gbm.from_text(live["model_text"])
     p = gbm.predict(booster, card)
-    place = gbm.place_chances(p, card["race_id"].to_numpy())
+    # a fit from gbm-1.2 on carries its place model; an earlier one, Harville-Henery
+    placer = live.get("place_model_text")
+    q = gbm.predict_place(gbm.from_text(placer), card) if placer else None
+    place = gbm.place_chances(p, card["race_id"].to_numpy(), q)
     contrib = gbm.contributions(booster, card).round(4)
     now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
     rows = []

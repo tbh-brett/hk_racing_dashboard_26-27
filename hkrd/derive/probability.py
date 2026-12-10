@@ -22,7 +22,7 @@ from itertools import permutations
 
 import numpy as np
 
-__all__ = ["devig", "devig_to", "place_probability", "place_from_win",
+__all__ = ["devig", "devig_to", "place_probability", "place_from_win", "scale_place",
            "pair_probability",
            "exacta_probability", "market_place_probability",
            "market_pair_probability", "pair_hits", "actual_over_expected",
@@ -111,6 +111,37 @@ def place_probability(
         return np.ones_like(p)
     out = _position_probabilities(p, lam, places)
     return np.clip(out, 0.0, 1.0)
+
+
+def scale_place(place_p: Sequence[float], win_p: Sequence[float], *,
+                places: int = 3) -> np.ndarray:
+    """Place chances made to add to the places paid, none above 1 and none
+    below the runner's own win chance (a horse cannot be likelier to win than
+    to place). Scaled in proportion, the capped and floored held and the rest
+    scaled again, so a set already adding to `places` comes back as it went.
+
+    For chances from a model trained on placing itself (`model/gbm.predict_place`),
+    which knows nothing of the field size or the places paid; and for a field
+    a horse has left since its place chances were made."""
+    q = np.clip(np.asarray(place_p, dtype=float), 1e-6, None)
+    lo = np.asarray(win_p, dtype=float)
+    if q.shape != lo.shape:
+        raise ProbabilityError("place and win chances differ in length")
+    if places >= q.size:
+        return np.ones_like(q)
+    at_lo, at_hi = np.zeros(q.size, bool), np.zeros(q.size, bool)
+    for _ in range(4 * q.size + 4):
+        q[at_lo], q[at_hi] = lo[at_lo], 1.0
+        free = ~(at_lo | at_hi)
+        if not free.any():
+            break
+        q[free] *= (places - q[~free].sum()) / q[free].sum()
+        hi, low = free & (q > 1.0), free & (q < lo)
+        if not hi.any() and not low.any():
+            break
+        at_hi |= hi
+        at_lo |= low
+    return np.clip(q, 0.0, 1.0)
 
 
 def place_from_win(win_p: Sequence[float], *, places: int = 3,

@@ -315,3 +315,40 @@ eight above, and three horses withdrawn by the vet that never reach the record. 
 first read moves by 0 or 1 when the archive is repaired in between (WINDLORD 19 Oct,
 ALMIGHTY LIGHTNING 4 Oct) and stays. Two debutants cannot be told apart this way; CURLING
 SWEET's is set by hand after the deploy.
+
+## A place model beside the win model: gbm-1.2 (10 Dec 2026)
+
+Race Day's place % was Harville-Henery (lambda 0.81, fitted on market prices) from the model's win
+chances. Tested walk-forward on Fly's 7 Dec copy, each season by models that never saw it, against
+a rule fixed beforehand (better on four seasons pooled with t > 1.28, in 3 of 4, and not worse on
+2026-27 by more than one SE):
+
+| Place chances from | Place log loss gain a race, 2022-23 to 2025-26 (3,321 races) | Seasons better | 2026-27 to 6 Dec |
+|---|---|---|---|
+| Harville, no correction | -0.013 +/- 0.003 | 0 of 4 | -0.022 |
+| Henery refitted on the model's own chances (0.68 to 0.80 by season) | -0.004 +/- 0.001 | 1 of 4 | +0.000 |
+| the same with a lambda for second and another for third | -0.004 +/- 0.001 | 1 of 4 | +0.000 |
+| **a model trained on placing itself** | **+0.047 +/- 0.008 (t 6.3)** | **4 of 4** | **+0.048 +/- 0.029** |
+
+0.81 is already right for the model's chances; what Harville cannot see is the horse that places
+more or less often than its chance of winning says. Where the two differ by 10 points or more (6% of
+runners), the place model was closer both ways: rated higher, they placed 35.9% (Harville 27.5%,
+place model 40.1%); rated lower, 44.2% (53.2%, 39.8%). Its top place pick placed 56.5% against
+55.4%. It is slightly cautious at the top (the 60-80% band placed 68.6% where it said 66.3%) where
+Harville was too bold (62.7% where it said 67.3%), and closer on longshots.
+
+THE MODEL (`model/gbm.fit_place`, `predict_place`): the win model's 96 inputs and settings with
+LightGBM's binary objective on `features.placed` (three places, two in a field of six or fewer),
+its trees chosen by early stopping on the latest complete season x1.1 like the win model's (734 on
+the 7 Dec copy). `fit_gbm` fits it beside the win model every night and stores it in
+`gbm_models.place_model_text`; the fit took 53 s with the record rebuilt. Its chances are made to fit
+the field by `probability.scale_place`: scaled to add to the places paid, none above 1 and none
+below the runner's own win chance (4 of 43,000 walk-forward runners needed the floor). The win
+model, its chances, the gate and the record are unchanged; the gate still judges the win model.
+
+THE SWITCH-OVER. `RECIPE` is gbm-1.2, so the first nightly fit after the deploy rebuilds the record
+and, its win model being the same, passes the gate; `score_gbm` (every ten minutes) then re-scores
+every card still to run. A fit without a place model (every one before gbm-1.2, or one promoted
+back by hand) scores places by Harville-Henery as before. Only the live fit keeps its place model:
+1.3 MB each, and only it scores cards. When a horse comes out after the score, the place chances
+are scaled again over the runners left (`query/gbm.scores`) rather than rebuilt from the win.

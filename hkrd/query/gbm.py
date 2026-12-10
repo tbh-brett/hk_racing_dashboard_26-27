@@ -31,7 +31,7 @@ import numpy as np
 import pandas as pd
 
 from hkrd.derive.features import GROUPS, TIME, reads_trials
-from hkrd.derive.probability import place_from_win
+from hkrd.derive.probability import scale_place
 from hkrd.model.gbm_flags import FLAGS, flags
 from hkrd.model.gbm_unseen import UNSEEN
 from hkrd.query import pools
@@ -171,8 +171,10 @@ def scores(date: str, race_no: int | None = None, *,
         total = sum(r["p_win"] for r in field)
         place = [r["p_place"] for r in field]
         if abs(total - 1.0) > 1e-9:                   # someone came out after the score
-            place = place_from_win(np.array([r["p_win"] / total for r in field]),
-                                   places=3 if len(field) >= 7 else 2)
+            # the place chances made for this field, shared out again over the
+            # runners left in it, none below its new win chance
+            place = scale_place(np.array(place), np.array([r["p_win"] / total for r in field]),
+                                places=3 if len(field) >= 7 else 2)
         for r, q in zip(field, place):
             r["p"], r["p_place_now"] = r["p_win"] / total, float(q)
     # A fact missing from a row leaves its flags unraised; it never voids the race.

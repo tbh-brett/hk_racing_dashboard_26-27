@@ -29,16 +29,18 @@ import numpy as np
 import pandas as pd
 
 from hkrd.derive.features import CATEGORICAL, FEATURES, GROUPS
-from hkrd.derive.probability import place_from_win
+from hkrd.derive.probability import place_from_win, scale_place
 
-__all__ = ["KIND", "RECIPE", "INPUTS", "PARAMS", "FIRST_TRAIN", "Races", "prep", "fit",
-           "choose_rounds", "predict", "contributions", "assume_body_weight", "place_chances",
+__all__ = ["KIND", "RECIPE", "INPUTS", "PARAMS", "PLACE_PARAMS", "FIRST_TRAIN", "Races", "prep", "fit",
+           "choose_rounds", "fit_place", "choose_place_rounds", "predict_place", "predict",
+           "contributions", "assume_body_weight", "place_chances",
            "evaluate",
            "recipe", "from_text"]
 
 KIND = "fundamental"
-RECIPE = "gbm-1.1"             # bump when anything below changes what a fit produces
+RECIPE = "gbm-1.2"             # bump when anything below changes what a fit produces
 #                                1.1: the trial inputs (derive/trial_inputs), Nov 2026
+#                                1.2: a place model beside the win model, Dec 2026
 INPUTS = FEATURES + CATEGORICAL
 # The lab's settings, fixed: tuning them against recent meetings is fitting the
 # test (§10). num_threads is part of the recipe -- LightGBM sums histograms per
@@ -46,6 +48,11 @@ INPUTS = FEATURES + CATEGORICAL
 PARAMS: dict[str, Any] = dict(learning_rate=0.03, num_leaves=15, min_data_in_leaf=200,
                               feature_fraction=0.7, bagging_fraction=0.8, bagging_freq=1,
                               lambda_l2=10.0, verbose=-1, seed=7, num_threads=2)
+# The place model: the win model's inputs and settings, trained on placing
+# itself (`features.placed`) with LightGBM's own binary objective. Measured
+# walk-forward, 10 Dec 2026 (docs/gbm.md): place log loss +0.047 +/- 0.008 a
+# race against Harville-Henery from the win chances, better in 4 of 4 seasons.
+PLACE_PARAMS: dict[str, Any] = {**PARAMS, "objective": "binary"}
 FIRST_TRAIN = 2020             # 2019-20 is history only: every horse in it looks first-up
 MAX_ROUNDS, PATIENCE, SLACK, MIN_ROUNDS = 3000, 150, 1.1, 50
 
@@ -128,6 +135,33 @@ def choose_rounds(frame: pd.DataFrame, train_rows, valid_rows) -> int:
     return max(MIN_ROUNDS, int(best * SLACK))
 
 
+def fit_place(frame: pd.DataFrame, rows=None, *, rounds: int | None = None,
+              valid_rows=None) -> lgb.Booster:
+    """The place model on `rows`: early stopping on `valid_rows`, or exactly
+    `rounds` trees."""
+    part = frame.loc[rows, "placed"] if rows is not None else frame["placed"]
+    train = lgb.Dataset(prep(frame, rows), label=part.to_numpy(dtype=float))
+    kw: dict[str, Any] = {}
+    if valid_rows is not None:
+        valid = lgb.Dataset(prep(frame, valid_rows), reference=train,
+                            label=frame.loc[valid_rows, "placed"].to_numpy(dtype=float))
+        kw = dict(valid_sets=[valid], callbacks=[lgb.early_stopping(PATIENCE, verbose=False)])
+    return lgb.train(PLACE_PARAMS, train, num_boost_round=rounds or MAX_ROUNDS, **kw)
+
+
+def choose_place_rounds(frame: pd.DataFrame, train_rows, valid_rows) -> int:
+    """The win model's rule for the place model: early stopping on the most
+    recent season held out, plus a tenth."""
+    best = fit_place(frame, train_rows, valid_rows=valid_rows).best_iteration
+    return max(MIN_ROUNDS, int(best * SLACK))
+
+
+def predict_place(booster: lgb.Booster, frame: pd.DataFrame, rows=None) -> np.ndarray:
+    """Each runner's raw chance to place, before it is made to fit its field
+    (`place_chances` does that)."""
+    return booster.predict(prep(frame, rows, booster.feature_name()))
+
+
 def predict(booster: lgb.Booster, frame: pd.DataFrame, rows=None) -> np.ndarray:
     """Win chances, each race's summing to 1 over the rows given."""
     ids = (frame.loc[rows, "race_id"] if rows is not None else frame["race_id"]).to_numpy()
@@ -164,12 +198,17 @@ def assume_body_weight(frame: pd.DataFrame) -> int:
     return int(gap.sum())
 
 
-def place_chances(p: np.ndarray, race_id: np.ndarray) -> np.ndarray:
-    """Harville-Henery from the win chances: three places paid in a field of
-    seven or more, two in a smaller one."""
+def place_chances(p: np.ndarray, race_id: np.ndarray,
+                  q: np.ndarray | None = None) -> np.ndarray:
+    """Each runner's chance to place, three places paid in a field of seven or
+    more and two in a smaller one: the place model's chances `q` made to fit
+    the field (`probability.scale_place`, never below the win chance), or,
+    for a fit with no place model, Harville-Henery from the win chances."""
     races = Races(race_id)
-    return np.concatenate([place_from_win(p[s:s + c], places=3 if c >= 7 else 2)
-                           for s, c in zip(races.starts, races.counts)])
+    return np.concatenate([
+        place_from_win(p[s:s + c], places=3 if c >= 7 else 2) if q is None
+        else scale_place(q[s:s + c], p[s:s + c], places=3 if c >= 7 else 2)
+        for s, c in zip(races.starts, races.counts)])
 
 
 def evaluate(frame: pd.DataFrame, col: str, base: str = "p_mkt") -> dict[str, float]:
@@ -188,10 +227,11 @@ def evaluate(frame: pd.DataFrame, col: str, base: str = "p_mkt") -> dict[str, fl
                 top_pick=float(top.mean()), top_pick_base=float(fav.mean()))
 
 
-def recipe(rounds: int) -> dict[str, Any]:
+def recipe(rounds: int, place_rounds: int | None = None) -> dict[str, Any]:
     """Everything that decides what a fit produces, for `params_json`: two
     builds of the library are never compared as if they were one (§14.10)."""
     return {"recipe": RECIPE, "params": PARAMS, "rounds": rounds,
+            "place_params": PLACE_PARAMS, "place_rounds": place_rounds,
             "lightgbm": lgb.__version__, "first_train": FIRST_TRAIN}
 
 

@@ -106,7 +106,7 @@ TIME = ["l1_fmrp", "l2_fmrp", "l3_fmrp", "ew_fmrp", "best5_fmrp", "rel_ew_fmrp",
 FACTS = ["l1_place", "l1_vs", "l2_vs", "l3_vs"]
 
 _KEEP = ["race_date", "race_no", "horse_no", "horse_name", "race_id", "season", "is_card",
-         "y", "won", "top3", "p_mkt"]
+         "y", "won", "top3", "placed", "p_mkt"]
 # Blanked on a card: nothing about a race that has not been run is an outcome.
 _RESULT = ["place", "place_code", "finish_time", "lengths_behind", "win_odds", "running_positions",
            "early_dev", "late_dev", "n_trouble", "n_wide", "n_vet", "eased", "weakened", "keen"]
@@ -232,6 +232,8 @@ def build(runs: pd.DataFrame, card_dates: Iterable[str] = (), *,
     nwin = _per(r["won"], key).transform("sum")
     r["y"] = np.where(nwin > 0, r["won"] / nwin.replace(0, 1), 0.0)
     r["top3"] = (r["place"] <= 3).astype(float).where(~r["is_card"])
+    # what a place bet pays on: three places, two in a field of six or fewer
+    r["placed"] = (r["place"] <= np.where(r["field"] >= 7, 3, 2)).astype(float).where(~r["is_card"])
 
     # ---- what each run was (only ever read one run later)
     fin = _per(r["place"], key).transform("max")

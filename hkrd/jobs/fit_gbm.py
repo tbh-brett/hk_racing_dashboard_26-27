@@ -62,6 +62,7 @@ class FitReport:
     runs: int = 0
     races: int = 0
     rounds: int = 0
+    place_rounds: int = 0
     record: str = ""            # "built" | "carried from <version>"
     promoted: bool = False
     reason: str = ""
@@ -77,7 +78,7 @@ class FitReport:
             return f"fit_gbm: {self.skipped}"
         mem = f", peak {self.peak_mb:.0f} MB" if self.peak_mb else ""
         return (f"fit_gbm {self.version}: {self.runs:,} runs in {self.races:,} races, "
-                f"{self.rounds} trees, record {self.record}; "
+                f"{self.rounds} trees (place model {self.place_rounds}), record {self.record}; "
                 f"{'PROMOTED' if self.promoted else 'not promoted'} -- {self.reason} "
                 f"({self.seconds:.0f}s{mem})")
 
@@ -240,11 +241,15 @@ def run(db: Path | None = None, *, through: str | None = None, rebuild_record: b
         rounds = gbm.choose_rounds(frame, inner, season == now - 1)
         train = season >= gbm.FIRST_TRAIN
         booster = gbm.fit(frame, train, rounds=rounds)
+        # the place model, chosen and fitted the same way (gbm-1.2)
+        place_rounds = gbm.choose_place_rounds(frame, inner, season == now - 1)
+        place_booster = gbm.fit_place(frame, train, rounds=place_rounds)
+        report.place_rounds = place_rounds
         report.runs = int(train.sum())
         report.races = int(frame.loc[train, "race_id"].nunique())
         report.rounds, report.trained_through = rounds, last
         report.version = f"{gbm.RECIPE}+{last}"
-        recipe = gbm.recipe(rounds)
+        recipe = gbm.recipe(rounds, place_rounds)
 
         live = store.live_model(conn)
         prior = live or store.model_row(conn)
@@ -266,6 +271,7 @@ def run(db: Path | None = None, *, through: str | None = None, rebuild_record: b
                 "version": report.version, "kind": gbm.KIND, "trained_through": last,
                 "features_version": features.DERIVE_VERSION, "params": recipe,
                 "rounds": rounds, "model_text": booster.model_to_string(),
+                "place_model_text": place_booster.model_to_string(),
                 "record": {"walk_forward": wf, "gate": verdict, "meetings": meetings},
                 "created_at": at})
             if report.promoted:

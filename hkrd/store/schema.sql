@@ -925,6 +925,7 @@ CREATE TABLE IF NOT EXISTS gbm_models (
   params_json      TEXT    NOT NULL,      -- model/gbm.recipe(): params, rounds, lightgbm
   rounds           INTEGER NOT NULL,
   model_text       TEXT    NOT NULL,      -- '' once superseded without being live
+  place_model_text TEXT,                  -- the place model beside it (gbm-1.2); NULL before
   record_json      TEXT    NOT NULL,
   promoted         INTEGER NOT NULL DEFAULT 0,
   promoted_at      TEXT,

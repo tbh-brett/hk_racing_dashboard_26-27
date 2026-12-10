@@ -144,7 +144,8 @@ def settled_dates(conn: Connection, *, through: str = "9999-12-31",
 
 
 _MODEL_COLS = ("version", "kind", "trained_through", "features_version", "params_json",
-               "rounds", "model_text", "record_json", "promoted", "promoted_at", "created_at")
+               "rounds", "model_text", "record_json", "promoted", "promoted_at", "created_at",
+               "place_model_text")
 
 
 def save_model(conn: Connection, row: dict[str, Any]) -> None:
@@ -153,7 +154,7 @@ def save_model(conn: Connection, row: dict[str, Any]) -> None:
     vals = (row["version"], row["kind"], coerce.to_date(row["trained_through"]),
             row["features_version"], json.dumps(row["params"], sort_keys=True),
             int(row["rounds"]), row["model_text"], json.dumps(row["record"]),
-            0, None, row["created_at"])
+            0, None, row["created_at"], row.get("place_model_text"))
     cols = ", ".join(_MODEL_COLS)
     keep = ("promoted", "promoted_at", "version")
     conn.execute(
@@ -165,11 +166,15 @@ def save_model(conn: Connection, row: dict[str, Any]) -> None:
 def promote(conn: Connection, version: str, *, at: str) -> None:
     """Make `version` the live model; the one before keeps its promoted_at.
     A superseded fit that was never live gives up its model text, which is
-    kept only while it could still be promoted."""
+    kept only while it could still be promoted; every fit but the live one
+    gives up its place model."""
     conn.execute("UPDATE gbm_models SET promoted = 0 WHERE promoted = 1 AND version <> ?",
                  (version,))
     conn.execute("UPDATE gbm_models SET promoted = 1, promoted_at = ? WHERE version = ?",
                  (at, version))
+    # only the live fit scores cards, so only it keeps a place model (1.3 MB a fit);
+    # a fit promoted back by hand scores places by Harville-Henery again
+    conn.execute("UPDATE gbm_models SET place_model_text = NULL WHERE version <> ?", (version,))
     conn.execute("UPDATE gbm_models SET model_text = '' "
                  "WHERE promoted_at IS NULL AND created_at < "
                  "(SELECT created_at FROM gbm_models WHERE version = ?)", (version,))

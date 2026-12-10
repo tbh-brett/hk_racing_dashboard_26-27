@@ -151,6 +151,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
         _migrate_et_time_figure(conn)
         _migrate_notify_prompts(conn)
         _migrate_runner_gbm_name(conn)
+        _migrate_gbm_place_model(conn)
 
 
 def _migrate_et_time_figure(conn: sqlite3.Connection) -> None:
@@ -164,6 +165,15 @@ def _migrate_et_time_figure(conn: sqlite3.Connection) -> None:
     cols = _columns(conn, "runner_et")
     if cols and "time_figure" not in cols:
         conn.execute("ALTER TABLE runner_et ADD COLUMN time_figure REAL")
+
+
+def _migrate_gbm_place_model(conn: sqlite3.Connection) -> None:
+    """`gbm_models.place_model_text`: the place model fitted beside the win
+    model since gbm-1.2. NULL on every earlier fit, which goes on scoring its
+    place chances by Harville-Henery from its win chances."""
+    cols = _columns(conn, "gbm_models")
+    if cols and "place_model_text" not in cols:
+        conn.execute("ALTER TABLE gbm_models ADD COLUMN place_model_text TEXT")
 
 
 # A first read this many starts away from the read at the off was another
