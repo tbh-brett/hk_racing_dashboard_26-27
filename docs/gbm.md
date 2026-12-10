@@ -370,3 +370,28 @@ beforehand, same measure and seasons:
   the scoring fingerprint, so a change to it re-scores every card. KA YING LIGHTNING reads 64.0%.
 Favourites above 45% to win stay about ten points under-called by the mix (75.8% against 86.1%,
 150 runners in five seasons): read the place % of a very short favourite with that in mind.
+
+## Two seeds averaged: gbm-1.3 (10 Dec 2026)
+
+The win model is now the same recipe fitted with seeds 7 and 8, its raw scores averaged before the
+race softmax (`gbm.Ensemble`, `gbm.SEEDS`), as the race-shape models already were. Walk-forward on
+Fly's 10 Dec copy, against a rule fixed beforehand (better than seed 7 alone with t > 1.28, in 3 of
+5 seasons, not worse on 2026-27 by more than one SE): +0.0040 +/- 0.0010 a race (t 3.9), 5 of 5
+seasons; 2026-27 -0.0035 +/- 0.0037. Adopted. Read it honestly: seed 8 alone was +0.0037 better than
+seed 7 over the same five seasons, so against a typical single seed the average is worth about
++0.002 a race; the rest of what it shows against seed 7 is seed 7's luck. Its other worth is that a
+nightly retrain no longer carries one seed's luck onto the card. The record rebuilt with it: pooled
+R2 0.1326 -> 0.1341 (price 0.1915). On the 13 Dec card it moves a win chance 0.3 points a runner,
+at most 3.1 (KA YING LIGHTNING 43.8% -> 40.7%), and one top pick in ten races.
+
+Early stopping still runs one booster (seed 7) to choose the trees; both seeds are then grown to that
+count. A stored fit is a JSON list of the two models' texts (1.3 MB, twice a single one); every fit
+before gbm-1.3 is one model's text and still loads (`gbm.from_text`). `fit` with another recipe's
+`params` (the gate's benchmark before the page has shown eight meetings) fits that recipe's one seed.
+The place model stays one seed: averaging it was not tested. The fit takes about 77 s on this PC
+with the record rebuilt; after the deploy a by-hand `fit_gbm` (or the next settled meeting) makes it
+live, and `score_gbm` re-scores every card within ten minutes.
+
+Also measured that day, nothing built: Happy Valley's live weakness is the model's usual shape (five
+seasons: its top pick placed 52.7% there against the favourite's 60.4%; Sha Tin turf 57.4% against
+63.7%), and the 1200m trip's live R2 (0.071) is a bad run, not a pattern (five seasons 0.145).

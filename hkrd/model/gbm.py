@@ -22,6 +22,7 @@ Two LightGBM facts that bit the lab and will bite again (§5):
 """
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import lightgbm as lgb
@@ -31,16 +32,17 @@ import pandas as pd
 from hkrd.derive.features import CATEGORICAL, FEATURES, GROUPS
 from hkrd.derive.probability import place_from_win, scale_place
 
-__all__ = ["KIND", "RECIPE", "INPUTS", "PARAMS", "PLACE_PARAMS", "PLACE_BLEND", "FIRST_TRAIN", "Races", "prep", "fit",
+__all__ = ["KIND", "RECIPE", "INPUTS", "PARAMS", "SEEDS", "Ensemble", "PLACE_PARAMS", "PLACE_BLEND", "FIRST_TRAIN", "Races", "prep", "fit",
            "choose_rounds", "fit_place", "choose_place_rounds", "predict_place", "predict",
            "contributions", "assume_body_weight", "place_chances",
            "evaluate",
            "recipe", "from_text"]
 
 KIND = "fundamental"
-RECIPE = "gbm-1.2"             # bump when anything below changes what a fit produces
+RECIPE = "gbm-1.3"             # bump when anything below changes what a fit produces
 #                                1.1: the trial inputs (derive/trial_inputs), Nov 2026
 #                                1.2: a place model beside the win model, Dec 2026
+#                                1.3: the win model is two seeds averaged, Dec 2026
 INPUTS = FEATURES + CATEGORICAL
 # The lab's settings, fixed: tuning them against recent meetings is fitting the
 # test (§10). num_threads is part of the recipe -- LightGBM sums histograms per
@@ -61,6 +63,13 @@ PLACE_PARAMS: dict[str, Any] = {**PARAMS, "objective": "binary"}
 # the place model alone by +0.004 +/- 0.001 a race, in 3 of 4 seasons
 # (docs/gbm.md, 10 Dec 2026). A scoring rule, not part of the fit.
 PLACE_BLEND = 0.8
+# The win model is the same recipe fitted with each of these seeds, its raw
+# scores averaged (as the race-shape models do, model/shape.SEEDS). Measured
+# walk-forward, 10 Dec 2026: +0.004 +/- 0.001 a race against seed 7 alone, in
+# 5 of 5 seasons; against a typical single seed about +0.002, the rest being
+# seed 7's own luck. Its other worth is steadiness: part of what a nightly
+# retrain moves a card by is the seed's luck, and the average halves it.
+SEEDS = (7, 8)
 FIRST_TRAIN = 2020             # 2019-20 is history only: every horse in it looks first-up
 MAX_ROUNDS, PATIENCE, SLACK, MIN_ROUNDS = 3000, 150, 1.1, 50
 
@@ -121,19 +130,44 @@ def _data(frame: pd.DataFrame, rows, reference: lgb.Dataset | None = None
     return lgb.Dataset(prep(frame, rows), label=y, reference=reference), races, y
 
 
+class Ensemble:
+    """The same recipe fitted with several seeds: one model to every caller,
+    its scores (and SHAP contributions, which add) the mean of its members'."""
+
+    def __init__(self, boosters: list[lgb.Booster]) -> None:
+        self.boosters = list(boosters)
+
+    def feature_name(self) -> list[str]:
+        return self.boosters[0].feature_name()
+
+    def predict(self, X: pd.DataFrame, **kw: Any) -> np.ndarray:
+        return np.mean([b.predict(X, **kw) for b in self.boosters], axis=0)
+
+    def num_trees(self) -> int:
+        return sum(b.num_trees() for b in self.boosters)
+
+    def model_to_string(self) -> str:
+        if len(self.boosters) == 1:
+            return self.boosters[0].model_to_string()
+        return json.dumps({"seeds": [b.model_to_string() for b in self.boosters]})
+
+
 def fit(frame: pd.DataFrame, rows=None, *, rounds: int | None = None,
-        valid_rows=None, params: dict[str, Any] | None = None) -> lgb.Booster:
+        valid_rows=None, params: dict[str, Any] | None = None) -> lgb.Booster | Ensemble:
     """Train on `rows` of `frame` (sorted by race). With `valid_rows`, stop
-    early on them (the booster's `best_iteration` is the answer); otherwise
-    grow exactly `rounds` trees. `params` replaces PARAMS (another recipe's)."""
+    early on them: one booster, whose `best_iteration` is the answer.
+    Otherwise grow exactly `rounds` trees with every seed in SEEDS, averaged;
+    `params` (another recipe's) replaces PARAMS and fits its own one seed."""
     train, races, y = _data(frame, rows)
-    params = {**(params or PARAMS), "objective": _objective(races, y)}
-    kw: dict[str, Any] = {}
+    base = {**(params or PARAMS), "objective": _objective(races, y)}
     if valid_rows is not None:
         valid, vraces, vy = _data(frame, valid_rows, reference=train)
-        kw = dict(valid_sets=[valid], feval=_metric(vraces, vy),
-                  callbacks=[lgb.early_stopping(PATIENCE, verbose=False)])
-    return lgb.train(params, train, num_boost_round=rounds or MAX_ROUNDS, **kw)
+        return lgb.train(base, train, num_boost_round=rounds or MAX_ROUNDS, valid_sets=[valid],
+                         feval=_metric(vraces, vy),
+                         callbacks=[lgb.early_stopping(PATIENCE, verbose=False)])
+    seeds = SEEDS if params is None else (base.get("seed", PARAMS["seed"]),)
+    return Ensemble([lgb.train({**base, "seed": s}, train, num_boost_round=rounds or MAX_ROUNDS)
+                     for s in seeds])
 
 
 def choose_rounds(frame: pd.DataFrame, train_rows, valid_rows) -> int:
@@ -170,14 +204,14 @@ def predict_place(booster: lgb.Booster, frame: pd.DataFrame, rows=None) -> np.nd
     return booster.predict(prep(frame, rows, booster.feature_name()))
 
 
-def predict(booster: lgb.Booster, frame: pd.DataFrame, rows=None) -> np.ndarray:
+def predict(booster: lgb.Booster | Ensemble, frame: pd.DataFrame, rows=None) -> np.ndarray:
     """Win chances, each race's summing to 1 over the rows given."""
     ids = (frame.loc[rows, "race_id"] if rows is not None else frame["race_id"]).to_numpy()
     s = booster.predict(prep(frame, rows, booster.feature_name()), raw_score=True)
     return Races(ids).softmax(s)
 
 
-def contributions(booster: lgb.Booster, frame: pd.DataFrame) -> pd.DataFrame:
+def contributions(booster: lgb.Booster | Ensemble, frame: pd.DataFrame) -> pd.DataFrame:
     """Per runner and factor group: its log-contribution against this field's
     mean, so exp(value) reads as "x vs this field" (§5). SHAP accounting: the
     groups add back to the score exactly; they are not causes."""
@@ -245,10 +279,14 @@ def evaluate(frame: pd.DataFrame, col: str, base: str = "p_mkt") -> dict[str, fl
 def recipe(rounds: int, place_rounds: int | None = None) -> dict[str, Any]:
     """Everything that decides what a fit produces, for `params_json`: two
     builds of the library are never compared as if they were one (§14.10)."""
-    return {"recipe": RECIPE, "params": PARAMS, "rounds": rounds,
+    return {"recipe": RECIPE, "params": PARAMS, "seeds": list(SEEDS), "rounds": rounds,
             "place_params": PLACE_PARAMS, "place_rounds": place_rounds,
             "lightgbm": lgb.__version__, "first_train": FIRST_TRAIN}
 
 
-def from_text(model_text: str) -> lgb.Booster:
+def from_text(model_text: str) -> lgb.Booster | Ensemble:
+    """A stored model: one LightGBM model's text (every fit before gbm-1.3, and
+    the place model), or a JSON list of them, one a seed."""
+    if model_text.lstrip().startswith("{"):
+        return Ensemble([lgb.Booster(model_str=s) for s in json.loads(model_text)["seeds"]])
     return lgb.Booster(model_str=model_text)
