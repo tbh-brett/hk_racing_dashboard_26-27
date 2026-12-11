@@ -1347,3 +1347,51 @@ the comment's elsewhere.
 
 **Deploy:** the first nightly run reads the whole season, about 260 stills a second apart, so
 run it once by hand after the deploy rather than wait.
+
+## The race shape's lanes are learned from HKJC's aerial stills, five of them
+
+11 Dec 2026. Brett asked for the lane model to learn from the aerial lanes, and for more lanes on
+the map.
+
+**Why.** The shape model's expected lane learns from the Comments on Running, which state a lane
+when it was notable. It bunches near one off: at 400 m out, where half the field is three wide
+or wider on the stills, it is 1.29 lanes off a runner.
+
+**What.** `model/aerial_lane` has two small LightGBM models, one for the settled mark (the
+800 m-out panel) and one for the home turn (400 m out). They learn from the stills' lane for
+every runner. They read what every card already has before the off: the shape model's scores,
+the draw as a share of the field, field size, venue and trip. The horse's own lane habits added
+nothing (0.772 lanes off without, 0.774 with).
+
+**Walk-forward by meeting** (`claude/tools/aerial-lab/lane_walkforward.py`, 2026/27, each meeting
+from the eighth predicted from the meetings before it):
+
+| Frame | Lanes off: comment-trained | Lanes off: aerial-trained | Right row: comment | Right row: aerial |
+|---|---|---|---|---|
+| Settled | 0.848 | 0.772 | 49.2% | 51.7% |
+| Home turn | 1.294 | 0.939 | 49.8% | 59.7% |
+
+A straight-line correction of the old lane did almost as well at the turn (0.964) and nothing
+where the field settles (0.832).
+
+**In production:**
+- `jobs/scrape_aerial` fits both on every lane read so far, after any night that read a still
+  (or with `--fit`), from the scores each runner had before its off.
+- It needs eight meetings and 600 runners. Each fit stores its own walk-forward record
+  (`aerial_lane_model`).
+- `jobs/score_lanes`, called by `score_shape` every ten minutes, stores both lanes for every
+  unrun scored runner in `runner_lane`, keyed on the fit and the scores it read. A refit or a
+  re-score reaches the card at the next tick. No page loads LightGBM (gbm-SPEC section 6):
+  `query/pace_view` reads the stored lanes, and the comment-trained lane and the round/through
+  rule stand in where none is stored.
+- The Sha Tin straight keeps the old lanes: there is no rail to count from.
+- On a copy of the 10 Dec pull (live scores since 25 Oct, six meetings tested):
+
+| Frame | Aerial-trained | Comment-trained |
+|---|---|---|
+| Settled | 0.78 lanes off, 52.7% right row | 0.86, 48.8% |
+| Home turn | 0.86 lanes off, 59.1% right row | 1.20, 41.9% |
+
+**Five lanes.** The map draws rail, one off, 3 wide, 4 wide and 5+ wide, 16 px a row: 134 px for
+both frames side by side at 1,900 px. Rows are the rounded learned lane, and AS RUN draws the
+stills' own lanes on the same five.

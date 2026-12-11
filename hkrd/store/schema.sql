@@ -1120,6 +1120,34 @@ CREATE TABLE IF NOT EXISTS aerial_position (
   PRIMARY KEY (race_date, race_no, horse_no, panel)
 );
 
+-- The two lane models learned from the stills (model/aerial_lane, fitted by jobs/scrape_aerial):
+-- where a runner should be across the track once settled (the 800 m-out panel) and at the home
+-- turn (400 m out), from the shape scores it had before the off. One row per frame per fit, with
+-- its walk-forward record; the pace map reads the newest.
+CREATE TABLE IF NOT EXISTS aerial_lane_model (
+  fitted_at   TEXT NOT NULL,
+  frame       TEXT NOT NULL CHECK (frame IN ('settle', 'turn')),
+  version     TEXT NOT NULL,
+  through     TEXT NOT NULL,
+  model_text  TEXT NOT NULL,
+  record_json TEXT,
+  PRIMARY KEY (fitted_at, frame)
+);
+
+-- DERIVED (jobs/score_lanes): each unrun runner's lane once settled and at the home turn from
+-- the newest lane models. Scored by a job so no page loads LightGBM; inputs_key says what from.
+CREATE TABLE IF NOT EXISTS runner_lane (
+  race_date   TEXT    NOT NULL,
+  race_no     INTEGER NOT NULL,
+  horse_no    INTEGER NOT NULL,
+  lane_settle REAL,
+  lane_turn   REAL,
+  fitted_at   TEXT    NOT NULL,
+  inputs_key  TEXT    NOT NULL,
+  scored_at   TEXT    NOT NULL,
+  PRIMARY KEY (race_date, race_no, horse_no)
+);
+
 -- ---- The Form Guide's pace map (model/pace_view, jobs/fit_pace_view). ----
 -- What each early third of the field has done under each pace, against the
 -- price, and the projection of a field's pace with its walk-forward record.

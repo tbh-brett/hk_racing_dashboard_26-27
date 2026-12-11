@@ -40,15 +40,15 @@ const NS = 'http://www.w3.org/2000/svg';
 const LEFT = 50;             // room for the row names, px
 const RIGHT = 12;
 const TOP = 13;              // room for the lengths along the top
-const ROW_H = 19;
+const ROW_H = 16;
 const CHIP = 20;
 const GAP = 2;
 const MIN_W = 160;           // a cell narrower than this (detached, hidden) is not drawn
 const OPEN_L = 1.5;          // lengths: the rail beside the leading horse is open if nobody is this close on it
-const ROWS = [[1, 'rail'], [2, 'one off'], [3, 'wide']];
+const ROWS = [[1, 'rail'], [2, 'one off'], [3, '3 wide'], [4, '4 wide'], [5, '5+ wide']];
 const PACES = ['Fast', 'Even', 'Slow'];
 const FRAME_NAME = { settle: 'SETTLED', turn: 'HOME TURN' };
-const ROW_WORD = { 1: 'on the rail', 2: 'one off', 3: 'three wide or wider' };
+const ROW_WORD = { 1: 'on the rail', 2: 'one off', 3: 'three wide', 4: 'four wide', 5: 'five wide or wider' };
 
 const node = (tag, attrs = {}, text = null) => {
   const n = document.createElementNS(NS, tag);
@@ -87,11 +87,13 @@ function spread(items) {
 function laneLine(runner, frame, run) {
   const sh = runner.shape;
   const r = frame === 'turn' ? sh.turn_row : sh.row;
-  const way = frame === 'turn' && sh.way
+  const learned = sh.lanes?.[frame];
+  const way = frame === 'turn' && sh.way && learned == null
     ? ` · the simulation sends it round ${Math.round((sh.way.round ?? 0) * 100)}%, through ${Math.round((sh.way.through ?? 0) * 100)}%`
     : '';
   const exp = (r == null ? 'no lane expected (no shape score)'
-    : `expected ${ROW_WORD[r]}${frame === 'settle' ? ` (lane ${sh.exp_lane.toFixed(1)})` : ''}`) + way;
+    : `expected ${ROW_WORD[r]}${learned != null ? ` (lane ${learned.toFixed(1)}, learned from HKJC's aerial view)`
+      : frame === 'settle' ? ` (lane ${sh.exp_lane.toFixed(1)})` : ''}`) + way;
   if (!run) return exp;
   const a = sh.run?.[frame];
   if (!a) return `${exp} · no call recorded`;
@@ -190,10 +192,10 @@ export function renderShape(view, opts) {
   const races = view.shape.races;
   const key = opts.lens === 'run'
     ? 'AS RUN · the race at its own gaps (sectional times) at both marks; lanes from HKJC\'s aerial view where it covers the mark, else its comments; a faint ring is where each horse was expected · dashed: lane not known yet'
-    : `Leader on the right · lanes as the shape model expects them, rounded to rail, one off or wide · spaced by `
+    : `Leader on the right · ${view.shape.lane_model ? 'lanes learned from HKJC\'s aerial view of every runner' : 'lanes as the shape model expects them'} · spaced by `
       + `${opts.scenario ? `${opts.scenario.toLowerCase()}-run` : 'all'} races of the course and trip `
       + `(${(opts.scenario ? races[opts.scenario] : races.Fast + races.Even + races.Slow).toLocaleString()}) · `
-      + 'at the turn the order usually holds; the back half go round or through as the simulation sends them';
+      + 'at the turn the order usually holds';
   box.append(el('div', 'rs-key', key));
   return box;
 }

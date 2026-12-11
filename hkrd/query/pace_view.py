@@ -96,7 +96,8 @@ def _curves(conn: Connection, date: str, race: dict[str, Any]) -> dict[str, Any]
 
 
 def _shape(race: dict[str, Any], cv: dict[str, Any] | None, card: list[dict[str, Any]],
-           aerial_rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+           aerial_rows: list[dict[str, Any]], learned: dict[int, tuple[float | None, float | None]],
+           lane_models: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
     """The bird's-eye frames and every runner's spot in them, predicted and, once run, actual."""
     if cv is None:
         return None
@@ -119,10 +120,16 @@ def _shape(race: dict[str, Any], cv: dict[str, Any] | None, card: list[dict[str,
     for r in card:
         sh = rs.share(r["settle_rank"], len(placed)) if r.get("settle_rank") else None
         way = r.get("way") or {}
+        lp = learned.get(r["horse_no"]) or (None, None)
         out: dict[str, Any] = {
             "share": None if sh is None else round(sh, 3),
-            "row": rs.row(r.get("exp_lane")),
-            "turn_row": rs.turn_row(r.get("exp_lane"), sh, way.get("round"), way.get("through")),
+            # the lane models learned on the aerial stills where they have scored the runner; the
+            # comment-trained lane and the round/through rule where they have not
+            "row": rs.row(lp[0]) if lp[0] is not None else rs.row(r.get("exp_lane")),
+            "turn_row": (rs.row(lp[1]) if lp[1] is not None
+                         else rs.turn_row(r.get("exp_lane"), sh, way.get("round"), way.get("through"))),
+            "lanes": ({"settle": None if lp[0] is None else round(lp[0], 2), "turn": None if lp[1] is None else round(lp[1], 2)}
+                      if lp != (None, None) else None),
             "way": ({k: round(v, 3) for k, v in way.items() if v is not None} or None) if way else None,
             "exp_lane": None if r.get("exp_lane") is None else round(r["exp_lane"], 2),
             "run": None}
@@ -139,7 +146,10 @@ def _shape(race: dict[str, Any], cv: dict[str, Any] | None, card: list[dict[str,
                     "lane_from": "aerial" if seen is not None else "comment" if said is not None else None}
         r["shape"] = out
     return {"version": rs.VERSION, "key": cv["key"], "tables_as_of": cv["as_of"], "frames": frames,
-            "lengths": {f["name"]: cv["lengths"][f["name"]] for f in frames}, "races": cv["races"]}
+            "lengths": {f["name"]: cv["lengths"][f["name"]] for f in frames}, "races": cv["races"],
+            "lane_model": ({"version": next(iter(lane_models.values()))["version"],
+                            "fitted_at": max(m["fitted_at"] for m in lane_models.values()),
+                            "record": {k: m["record"] for k, m in lane_models.items()}} if lane_models else None)}
 
 
 def _profiles(conn: Connection, names: list[str], date: str) -> dict[str, dict[str, Any]]:
@@ -208,7 +218,7 @@ def race_view(date: str, race_no: int, *, conn: Connection | None = None) -> dic
             "WHERE race_date = ? AND race_no = ? "
             "AND (place_code IS NULL OR place_code NOT LIKE 'W%') ORDER BY horse_no", (date, race_no))]
         shape = {r["horse_no"]: dict(r) for r in conn.execute(
-            "SELECT horse_no, pred_early, p_lead, exp_lane, model_version FROM runner_shape "
+            "SELECT horse_no, pred_early, p_lead, exp_lane, p_nocover, model_version FROM runner_shape "
             "WHERE race_date = ? AND race_no = ?", (date, race_no))}
         profiles = _profiles(conn, [r["horse_name"] for r in card], date)
         measured = conn.execute("SELECT band, early_dev_400 FROM race_tempo WHERE race_date = ? "
@@ -220,6 +230,8 @@ def race_view(date: str, race_no: int, *, conn: Connection | None = None) -> dic
         cv = _curves(conn, date, race)
         ways = store.sim_runs(conn, date, race_no)
         aerial_rows = aerial_store.positions(conn, date, race_no)
+        lane_models = aerial_store.lane_model_info(conn)
+        learned = aerial_store.lanes(conn, date, race_no)
     finally:
         if own:
             conn.close()
@@ -243,7 +255,7 @@ def race_view(date: str, race_no: int, *, conn: Connection | None = None) -> dic
         r["settle_rank"] = i + 1
         r["third"] = pv.third_of((i + 1) / len(placed))
 
-    shape_view = _shape(race, cv, card, aerial_rows)
+    shape_view = _shape(race, cv, card, aerial_rows, learned, lane_models)
     feats = pv.race_features([r["profile"] for r in card], race)
     odds = pv.scenario_odds(rec["projection"], feats) if rec else None
     runners = []

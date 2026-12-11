@@ -23,6 +23,7 @@ from pathlib import Path
 import lightgbm as lgb
 import pandas as pd
 
+from hkrd.jobs import score_lanes
 from hkrd.model import shape, shape_frame, sim_tables
 from hkrd.store import gbm as gbm_store
 from hkrd.store import shape as store
@@ -104,6 +105,9 @@ def score(date: str, db: Path | None = None) -> ScoreReport:
     try:
         init_db(conn)
         _score(conn, date, report)
+        lanes = score_lanes.score(conn, date)  # the aerial lane models, on the scores just made
+        if lanes:
+            report.scored.append(lanes)
     except Exception as exc:                   # noqa: BLE001 - recorded, per date
         report.errors.append(f"{date}: {type(exc).__name__}: {exc}")
     finally:
