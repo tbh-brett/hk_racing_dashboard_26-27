@@ -28,17 +28,22 @@
  * A booked horse's chip is filled in its book's colour -- the owner's teal and its states, the
  * system's, both -- the same classes its name wears in the grid (book-origin.bookClass), so the
  * colour means one thing on the page. The pace marks stay on the outline: the two never compete.
+ *
+ * SIZE (11 Dec 2026, Brett: "very big and takes up a lot of the space"). Each frame is drawn at the
+ * pixel width of its own cell, never scaled -- a fixed canvas stretched to a 1,900 px page doubled
+ * every chip and line of text -- and the two frames sit side by side on a wide page. A
+ * ResizeObserver redraws a frame when its cell changes width.
  */
 import { el } from './vocab.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-const W = 1000;              // the frame's own width; it scales to the page
-const LEFT = 56;             // room for the row names
-const RIGHT = 16;
-const TOP = 16;              // room for the lengths along the top
-const ROW_H = 24;
-const CHIP = 24;
-const GAP = 3;
+const LEFT = 50;             // room for the row names, px
+const RIGHT = 12;
+const TOP = 13;              // room for the lengths along the top
+const ROW_H = 19;
+const CHIP = 20;
+const GAP = 2;
+const MIN_W = 160;           // a cell narrower than this (detached, hidden) is not drawn
 const OPEN_L = 1.5;          // lengths: the rail beside the leading horse is open if nobody is this close on it
 const ROWS = [[1, 'rail'], [2, 'one off'], [3, 'wide']];
 const PACES = ['Fast', 'Even', 'Slow'];
@@ -94,22 +99,22 @@ function laneLine(runner, frame, run) {
   return `${exp} · as run: ${a.row == null ? 'lane not known yet' : ROW_WORD[a.row]}${src}`;
 }
 
-function frameSvg(view, fr, opts, maxL) {
+function frameSvg(view, fr, opts, maxL, W) {
   const run = opts.lens === 'run';
   const curve = curveFor(view, fr.name, opts.scenario);
-  const H = TOP + ROW_H * ROWS.length + 6;
+  const H = TOP + ROW_H * ROWS.length + 4;
   const px = (W - LEFT - RIGHT - CHIP) / maxL;
   const X = (len) => W - RIGHT - CHIP / 2 - len * px;
   const Y = (row) => TOP + ROW_H * (ROWS.length - row) + ROW_H / 2;
-  const svg = node('svg', { viewBox: `0 0 ${W} ${H}`, class: 'rs-frame', role: 'img',
+  const svg = node('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: 'rs-frame', role: 'img',
     'aria-label': `${FRAME_NAME[fr.name]}, ${fr.label}` });
 
   ROWS.forEach(([row, word]) => {
-    svg.append(node('text', { x: LEFT - 8, y: Y(row) + 4, class: 'rs-row', 'text-anchor': 'end' }, word));
+    svg.append(node('text', { x: LEFT - 6, y: Y(row) + 3, class: 'rs-row', 'text-anchor': 'end' }, word));
   });
   for (let l = 0; l <= maxL + 0.01; l += 2) {
     svg.append(node('line', { x1: X(l), x2: X(l), y1: TOP, y2: TOP + ROW_H * ROWS.length, class: 'rs-tick' }));
-    svg.append(node('text', { x: X(l), y: TOP - 4, class: 'rs-len', 'text-anchor': 'middle' }, l ? `${l} L` : 'leader'));
+    svg.append(node('text', { x: X(l), y: TOP - 3, class: 'rs-len', 'text-anchor': 'middle' }, l ? `${l} L` : 'leader'));
   }
   svg.append(node('line', { x1: LEFT, x2: W - RIGHT, y1: TOP + ROW_H * ROWS.length + 1,
     y2: TOP + ROW_H * ROWS.length + 1, class: 'rs-rail' }));
@@ -129,7 +134,7 @@ function frameSvg(view, fr, opts, maxL) {
   const front = [...items].sort((a, b) => b.x - a.x)[0];
   if (!run && front && front.row > 1 && !items.some((p) => p.row === 1 && front.x - p.x < OPEN_L * px)) {
     const og = node('g', { class: 'rs-open' });
-    og.append(node('rect', { x: front.x - CHIP, y: Y(1) - ROW_H / 2 + 3, width: CHIP * 2, height: ROW_H - 6, rx: 2 }));
+    og.append(node('rect', { x: front.x - CHIP, y: Y(1) - ROW_H / 2 + 2, width: CHIP * 2, height: ROW_H - 4, rx: 2 }));
     og.append(node('text', { x: front.x, y: Y(1) + 3, 'text-anchor': 'middle' }, 'open'));
     og.append(node('title', {}, 'Nobody is expected on the rail at the front: the horses expected to lead come from wider '
       + 'draws, so one of them has to cross to it, or a horse drawn low holds it. Each horse is drawn at its own '
@@ -148,7 +153,7 @@ function frameSvg(view, fr, opts, maxL) {
     const book = opts.bookOf ? opts.bookOf(p.r) : null;
     const g = node('g', { class: `rs-chip${m ? ` ${m}` : ''}${p.known ? '' : ' unknown'}`
       + `${p.r.source === 'habit' ? ' habit' : ''}${book ? ` ${book.cls}` : ''}` });
-    g.append(node('rect', { x: p.x - CHIP / 2, y: Y(p.row) - ROW_H / 2 + 2, width: CHIP, height: ROW_H - 4, rx: 2 }));
+    g.append(node('rect', { x: p.x - CHIP / 2, y: Y(p.row) - ROW_H / 2 + 1.5, width: CHIP, height: ROW_H - 3, rx: 2 }));
     g.append(node('text', { x: p.x, y: Y(p.row) + 4, 'text-anchor': 'middle' }, String(p.r.horse_no)));
     g.append(node('title', {}, `${book ? `${book.word} · ` : ''}${opts.describe(p.r)}\n${laneLine(p.r, fr.name, run)}`));
     svg.append(g);
@@ -164,11 +169,24 @@ export function renderShape(view, opts) {
   const maxL = Math.max(6, ...real.map((l) => Math.ceil(l + 0.5)),
                         ...frames.map((f) => Math.ceil(Math.max(...curveFor(view, f.name, opts.scenario)) + 0.5)));
   const box = el('div', 'rs');
+  const grid = el('div', `rs-frames${frames.length === 1 ? ' one' : ''}`);
   frames.forEach((f) => {
+    const cell = el('div', 'rs-cell');
     const hd = el('div', 'rs-hd');
     hd.append(el('b', null, FRAME_NAME[f.name]), ` · ${f.label}`);
-    box.append(hd, frameSvg(view, f, opts, maxL));
+    const holder = el('div', 'rs-draw');
+    cell.append(hd, holder);
+    grid.append(cell);
+    // drawn at the cell's own width once it is on the page, and again when that width changes
+    let drawn = 0;
+    new ResizeObserver(([entry]) => {
+      const w = Math.floor(entry.contentRect.width);
+      if (w < MIN_W || Math.abs(w - drawn) < 2) return;
+      drawn = w;
+      holder.replaceChildren(frameSvg(view, f, opts, maxL, w));
+    }).observe(holder);
   });
+  box.append(grid);
   const races = view.shape.races;
   const key = opts.lens === 'run'
     ? 'AS RUN · the race at its own gaps (sectional times) at both marks; lanes from HKJC\'s aerial view where it covers the mark, else its comments; a faint ring is where each horse was expected · dashed: lane not known yet'
