@@ -20,7 +20,8 @@ from the eighth predicted from the meetings before it):
     settled   0.848                       0.772            49.2%                        51.7%
     turn      1.294                       0.939            49.8%                        59.7%
 
-Pure: pandas, numpy and LightGBM. The fit is a job's (jobs/scrape_aerial); a request only predicts.
+Pure: pandas, numpy and LightGBM. The fit is a job's (jobs/scrape_aerial), and so is the scoring
+(jobs/score_lanes -> runner_lane): no page loads LightGBM.
 """
 from __future__ import annotations
 
@@ -30,14 +31,13 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
-__all__ = ["VERSION", "FRAMES", "FEATURES", "CAP", "ROWS", "MIN_MEETINGS", "MIN_RUNS", "features", "fit", "booster",
-           "predict", "walk_forward", "lane_row"]
+__all__ = ["VERSION", "FRAMES", "FEATURES", "CAP", "MIN_MEETINGS", "MIN_RUNS", "features", "fit", "booster",
+           "predict", "walk_forward"]
 
 VERSION = "aerial-lane-1.0"
 FRAMES = ("settle", "turn")
 FEATURES = ["exp_lane", "ndraw", "settle_rank_share", "p_lead", "field_n", "hv", "dist_k", "p_nocover"]
 CAP = 6                   # lanes: six wide or wider is learned as six
-ROWS = 5                  # the map draws rail, one off, three, four, five wide or wider
 MIN_MEETINGS = 8          # a frame is fitted only on this many meetings of stills
 MIN_RUNS = 600
 PARAMS = dict(objective="regression_l1", learning_rate=0.05, num_leaves=7, min_data_in_leaf=60,
@@ -71,13 +71,6 @@ def booster(model_text: str) -> lgb.Booster:
 def predict(model: lgb.Booster, rows: pd.DataFrame) -> np.ndarray:
     """Expected lane (1 the rail) for each row, between 1 and CAP."""
     return np.clip(model.predict(rows[FEATURES]), 1, CAP)
-
-
-def lane_row(lane: float | None) -> int | None:
-    """A lane drawn on the map: 1 the rail ... 5 five wide or wider."""
-    if lane is None or (isinstance(lane, float) and np.isnan(lane)):
-        return None
-    return int(np.clip(np.round(lane), 1, ROWS))
 
 
 def walk_forward(train: pd.DataFrame, target: str, *, first: int = MIN_MEETINGS - 1) -> dict[str, Any] | None:

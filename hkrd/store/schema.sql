@@ -1134,6 +1134,20 @@ CREATE TABLE IF NOT EXISTS aerial_lane_model (
   PRIMARY KEY (fitted_at, frame)
 );
 
+-- DERIVED (jobs/score_lanes): each unrun runner's lane once settled and at the home turn from
+-- the newest lane models. Scored by a job so no page loads LightGBM; inputs_key says what from.
+CREATE TABLE IF NOT EXISTS runner_lane (
+  race_date   TEXT    NOT NULL,
+  race_no     INTEGER NOT NULL,
+  horse_no    INTEGER NOT NULL,
+  lane_settle REAL,
+  lane_turn   REAL,
+  fitted_at   TEXT    NOT NULL,
+  inputs_key  TEXT    NOT NULL,
+  scored_at   TEXT    NOT NULL,
+  PRIMARY KEY (race_date, race_no, horse_no)
+);
+
 -- ---- The Form Guide's pace map (model/pace_view, jobs/fit_pace_view). ----
 -- What each early third of the field has done under each pace, against the
 -- price, and the projection of a field's pace with its walk-forward record.

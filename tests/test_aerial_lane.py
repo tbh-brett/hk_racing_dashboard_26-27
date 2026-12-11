@@ -6,8 +6,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from hkrd.jobs import scrape_aerial
+from hkrd.jobs import score_lanes, scrape_aerial
 from hkrd.model import aerial_lane
+from hkrd.model import race_shape as rs
 from hkrd.query import pace_view as pace_view_q
 from hkrd.store import aerial as store
 from hkrd.store.connect import get_conn, transaction
@@ -44,8 +45,7 @@ def test_the_model_learns_what_the_comment_trained_lane_misses() -> None:
 
 
 def test_a_lane_is_drawn_in_one_of_five_rows() -> None:
-    assert [aerial_lane.lane_row(x) for x in (0.6, 1.4, 2.6, 4.4, 8.0)] == [1, 1, 3, 4, 5]
-    assert aerial_lane.lane_row(None) is None and aerial_lane.lane_row(float("nan")) is None
+    assert [rs.row(x) for x in (0.6, 1.4, 2.6, 4.4, 8.0)] == [1, 1, 3, 4, 5] and rs.row(None) is None
 
 
 def test_too_few_meetings_fit_nothing_and_say_so(db) -> None:  # noqa: F811
@@ -78,7 +78,15 @@ def test_the_race_shape_draws_the_learned_lanes_and_falls_back_without_them(db) 
         with transaction(conn):
             store.save_lane_models(conn, fitted_at="2026-12-08T00:00:00+00:00", through="2026-12-06",
                                    version=aerial_lane.VERSION, models=models)
+        # stored by the scoring job: the page reads them and never loads LightGBM
+        assert score_lanes.score(conn, DATE).startswith(f"{DATE}: lanes for 4 runners")
+        assert score_lanes.score(conn, DATE) is None          # nothing changed: not scored again
         view = pace_view_q.race_view(DATE, 1, conn=conn)
+        # a refit reaches the card at the next scoring
+        with transaction(conn):
+            store.save_lane_models(conn, fitted_at="2026-12-09T00:00:00+00:00", through="2026-12-06",
+                                   version=aerial_lane.VERSION, models=models)
+        assert score_lanes.score(conn, DATE) is not None
     finally:
         conn.close()
     after = {r["horse_name"]: r["shape"] for r in view["runners"]}
@@ -88,7 +96,7 @@ def test_the_race_shape_draws_the_learned_lanes_and_falls_back_without_them(db) 
     for name in ("LEADER", "PRESSER", "CLOSER", "DEBUTANT"):
         s = after[name]
         assert s["lanes"]["settle"] is not None and s["lanes"]["turn"] is not None
-        assert s["row"] == aerial_lane.lane_row(s["lanes"]["settle"]) and s["turn_row"] == aerial_lane.lane_row(s["lanes"]["turn"])
+        assert s["row"] == rs.row(s["lanes"]["settle"]) and s["turn_row"] == rs.row(s["lanes"]["turn"])
     # the widest draw sits wider than the innermost at the turn, as the stills taught it
     assert after["DEBUTANT"]["lanes"]["turn"] > after["LEADER"]["lanes"]["turn"]
     # MIDDLE has no shape score: no lane is claimed for it

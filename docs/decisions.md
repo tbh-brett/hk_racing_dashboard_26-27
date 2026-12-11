@@ -1379,8 +1379,11 @@ where the field settles (0.832).
   (or with `--fit`), from the scores each runner had before its off.
 - It needs eight meetings and 600 runners. Each fit stores its own walk-forward record
   (`aerial_lane_model`).
-- `query/pace_view` predicts both lanes for every scored runner and draws them. The
-  comment-trained lane and the round/through rule stand in where there is no fit.
+- `jobs/score_lanes`, called by `score_shape` every ten minutes, stores both lanes for every
+  unrun scored runner in `runner_lane`, keyed on the fit and the scores it read. A refit or a
+  re-score reaches the card at the next tick. No page loads LightGBM (gbm-SPEC section 6):
+  `query/pace_view` reads the stored lanes, and the comment-trained lane and the round/through
+  rule stand in where none is stored.
 - The Sha Tin straight keeps the old lanes: there is no rail to count from.
 - On a copy of the 10 Dec pull (live scores since 25 Oct, six meetings tested):
 

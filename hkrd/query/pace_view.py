@@ -27,10 +27,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import pandas as pd
-
 from hkrd.derive import pace_profile
-from hkrd.model import aerial_lane
 from hkrd.model import pace_view as pv
 from hkrd.model import race_shape as rs
 from hkrd.store import aerial as aerial_store
@@ -66,7 +63,6 @@ SELECT m.horse_name, m.race_date, m.race_no, m.running_positions, s.field, p.ear
 
 _cache: dict[tuple[str, str], dict[str, Any]] = {}
 _tables: dict[tuple[str, str], dict[str, Any]] = {}
-_boosters: dict[tuple[str, str, str], Any] = {}
 
 
 def _record(conn: Connection) -> dict[str, Any] | None:
@@ -99,35 +95,6 @@ def _curves(conn: Connection, date: str, race: dict[str, Any]) -> dict[str, Any]
     return None if cv is None else {**cv, "key": ck, "as_of": as_of}
 
 
-def _lanes(conn: Connection, race: dict[str, Any], card: list[dict[str, Any]], shape: dict[int, dict[str, Any]],
-           models: dict[str, dict[str, Any]]) -> dict[int, tuple[float | None, float | None]]:
-    """Each scored runner's lane once settled and at the home turn, from the lane models learned on
-    HKJC's aerial stills. The settled frame of a 1000 m race is 400 m out, the turn model's mark.
-    {} without models, and on the Sha Tin straight, where there is no rail to count lanes from."""
-    if not models or (race["venue"] == "ST" and race["surface"] == "Turf" and race["distance"] == 1000):
-        return {}
-    keys = ("pred_early", "p_lead", "exp_lane", "p_nocover")
-    rows = [dict(race_date=race["race_date"], race_no=race["race_no"], horse_no=r["horse_no"], draw=r["draw"],
-                 venue=race["venue"], distance=race["distance"], **{k: shape[r["horse_no"]][k] for k in keys})
-            for r in card if r["horse_no"] in shape and all(shape[r["horse_no"]][k] is not None for k in keys[:3])]
-    if not rows:
-        return {}
-    f = aerial_lane.features(pd.DataFrame(rows))
-    out: dict[str, Any] = {}
-    for col, frame in (("settle", "settle" if race["distance"] > 1000 else "turn"), ("turn", "turn")):
-        m = models.get(frame)
-        if m is None:
-            continue
-        key = (db_file(conn), m["fitted_at"], frame)
-        if key not in _boosters:
-            for k in [k for k in _boosters if k[:2] != key[:2]]:
-                del _boosters[k]
-            _boosters[key] = aerial_lane.booster(m["model_text"])
-        out[col] = aerial_lane.predict(_boosters[key], f)
-    return {int(h): (float(out["settle"][i]) if "settle" in out else None, float(out["turn"][i]) if "turn" in out else None)
-            for i, h in enumerate(f.horse_no)}
-
-
 def _shape(race: dict[str, Any], cv: dict[str, Any] | None, card: list[dict[str, Any]],
            aerial_rows: list[dict[str, Any]], learned: dict[int, tuple[float | None, float | None]],
            lane_models: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
@@ -158,8 +125,8 @@ def _shape(race: dict[str, Any], cv: dict[str, Any] | None, card: list[dict[str,
             "share": None if sh is None else round(sh, 3),
             # the lane models learned on the aerial stills where they have scored the runner; the
             # comment-trained lane and the round/through rule where they have not
-            "row": aerial_lane.lane_row(lp[0]) if lp[0] is not None else rs.row(r.get("exp_lane")),
-            "turn_row": (aerial_lane.lane_row(lp[1]) if lp[1] is not None
+            "row": rs.row(lp[0]) if lp[0] is not None else rs.row(r.get("exp_lane")),
+            "turn_row": (rs.row(lp[1]) if lp[1] is not None
                          else rs.turn_row(r.get("exp_lane"), sh, way.get("round"), way.get("through"))),
             "lanes": ({"settle": None if lp[0] is None else round(lp[0], 2), "turn": None if lp[1] is None else round(lp[1], 2)}
                       if lp != (None, None) else None),
@@ -263,8 +230,8 @@ def race_view(date: str, race_no: int, *, conn: Connection | None = None) -> dic
         cv = _curves(conn, date, race)
         ways = store.sim_runs(conn, date, race_no)
         aerial_rows = aerial_store.positions(conn, date, race_no)
-        lane_models = aerial_store.latest_lane_models(conn)
-        learned = _lanes(conn, race, card, shape, lane_models)
+        lane_models = aerial_store.lane_model_info(conn)
+        learned = aerial_store.lanes(conn, date, race_no)
     finally:
         if own:
             conn.close()

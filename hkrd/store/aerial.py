@@ -15,7 +15,8 @@ import pandas as pd
 from .connect import Connection
 
 __all__ = ["DISC_COLUMNS", "POSITION_COLUMNS", "to_look_for", "save_read", "discs", "runners", "races_read",
-           "save_positions", "positions", "lane_training_rows", "save_lane_models", "latest_lane_models"]
+           "save_positions", "positions", "lane_training_rows", "save_lane_models", "latest_lane_models",
+           "lane_model_info", "card_lane_rows", "lane_keys", "write_lanes", "lanes"]
 
 DISC_COLUMNS = ("panel", "disc", "to_finish_m", "x", "y", "along_px", "lateral_px", "blob_n", "digit", "digit_margin")
 POSITION_COLUMNS = ("horse_no", "panel", "to_finish_m", "disc", "lane", "lateral_px", "by_number", "cost", "derive_version")
@@ -127,3 +128,55 @@ def latest_lane_models(conn: Connection) -> dict[str, dict[str, Any]]:
         d["record"] = json.loads(d.pop("record_json") or "null")
         out[d["frame"]] = d
     return out
+
+
+def lane_model_info(conn: Connection) -> dict[str, dict[str, Any]]:
+    """The newest fit of each frame without its model text: what a page says about the lanes."""
+    out: dict[str, dict[str, Any]] = {}
+    for r in conn.execute(
+            "SELECT m.frame, m.fitted_at, m.version, m.through, m.record_json FROM aerial_lane_model m "
+            "JOIN (SELECT frame, max(fitted_at) AS f FROM aerial_lane_model GROUP BY frame) n "
+            "ON n.frame = m.frame AND n.f = m.fitted_at"):
+        d = dict(r)
+        d["record"] = json.loads(d.pop("record_json") or "null")
+        out[d["frame"]] = d
+    return out
+
+
+def card_lane_rows(conn: Connection, date: str, race_nos: list[int]) -> pd.DataFrame:
+    """What the lane models read for a meeting's races: each scored runner's shape scores and draw."""
+    if not race_nos:
+        return pd.DataFrame()
+    return pd.read_sql(
+        f"""SELECT s.race_date, s.race_no, s.horse_no, r.draw, a.venue, a.surface, a.distance,
+                   s.pred_early, s.p_lead, s.exp_lane, s.p_nocover, s.scored_at
+              FROM runner_shape s
+              JOIN runners r USING (race_date, race_no, horse_no)
+              JOIN races a USING (race_date, race_no)
+             WHERE s.race_date = ? AND s.race_no IN ({",".join("?" * len(race_nos))})
+               AND s.pred_early IS NOT NULL AND s.exp_lane IS NOT NULL
+               AND (r.place_code IS NULL OR r.place_code NOT LIKE 'W%')
+             ORDER BY s.race_no, s.horse_no""", conn, params=[date, *race_nos])
+
+
+def lane_keys(conn: Connection, date: str, race_nos: list[int]) -> set[str]:
+    if not race_nos:
+        return set()
+    return {r[0] for r in conn.execute(
+        f"SELECT DISTINCT inputs_key FROM runner_lane WHERE race_date = ? AND race_no IN ({','.join('?' * len(race_nos))})",
+        (date, *race_nos))}
+
+
+def write_lanes(conn: Connection, date: str, race_nos: list[int], rows: list[dict[str, Any]]) -> int:
+    conn.execute(f"DELETE FROM runner_lane WHERE race_date = ? AND race_no IN ({','.join('?' * len(race_nos))})",
+                 (date, *race_nos))
+    conn.executemany(
+        "INSERT INTO runner_lane (race_date, race_no, horse_no, lane_settle, lane_turn, fitted_at, inputs_key, scored_at) "
+        "VALUES (:race_date, :race_no, :horse_no, :lane_settle, :lane_turn, :fitted_at, :inputs_key, :scored_at)", rows)
+    return len(rows)
+
+
+def lanes(conn: Connection, date: str, race_no: int) -> dict[int, tuple[float | None, float | None]]:
+    """A race's stored lanes: {horse_no: (once settled, at the home turn)}."""
+    return {r[0]: (r[1], r[2]) for r in conn.execute(
+        "SELECT horse_no, lane_settle, lane_turn FROM runner_lane WHERE race_date = ? AND race_no = ?", (date, race_no))}
