@@ -13,9 +13,14 @@
  * The figures are measured AFTER the fact, on every race since 2019 at its final price. They say
  * what happened to each type of horse when a race WAS run that way; the odds say how likely that
  * is. The two are shown side by side and never merged into one number dressed as a forecast.
+ *
+ * The field is drawn bird's-eye (form-guide-shape.js): settled and at the home turn, by lengths
+ * and lane. Where a course has no simulation tables to space it by, the thirds stand in.
  */
-import { drawText, el, ordinal } from './vocab.js';
+import { drawText, el, isLiveBooking, ordinal } from './vocab.js';
 import { state } from './form-guide-state.js';
+import { renderShape } from './form-guide-shape.js';
+import { bookClass, bookWord, stateWord } from './book-origin.js';
 
 const SCENARIOS = ['Fast', 'Even', 'Slow'];
 const THIRDS = [['front', 'FRONT THIRD'], ['mid', 'MIDDLE THIRD'], ['back', 'BACK THIRD']];
@@ -214,6 +219,28 @@ export function renderPaceMap(host, onLens) {
   bar.append(toggle);
   if (!open) { host.replaceChildren(bar); return; }
 
+  const body = view.shape
+    ? renderShape(view, { lens, scenario: scenarioOf(view, lens),
+                          markOf: (r) => markOf(fitUnder(view, r, lens)), describe: (r) => describe(view, r, lens),
+                          bookOf })
+    : thirds(view, lens);
+  const parts = [bar, body, el('div', 'pm-read', reading(view, lens))];
+  if (view.unplaced?.length) {
+    parts.push(el('div', 'pm-unplaced', `NOT PLACED — no run on record: ${view.unplaced.join(', ')}`));
+  }
+  host.replaceChildren(...parts);
+}
+
+/** A horse booked when this race was run: the classes its name wears in the grid, and its word. */
+function bookOf(runner) {
+  const bb = state.guide?.blackbook?.[runner.horse_name];
+  if (!isLiveBooking(bb)) return null;
+  const st = stateWord(bb);
+  return { cls: `booked${bookClass(bb) ? ` ${bookClass(bb)}` : ''}`, word: `${bookWord(bb)}${st ? ` ${st}` : ''}` };
+}
+
+/** The field in thirds: where a course has no simulation tables to draw its shape by. */
+function thirds(view, lens) {
   const cols = el('div', 'pm-cols');
   THIRDS.forEach(([key, label]) => {
     const col = el('div', `pm-col ${key}`);
@@ -227,9 +254,5 @@ export function renderPaceMap(host, onLens) {
     col.append(chips);
     cols.append(col);
   });
-  const parts = [bar, cols, el('div', 'pm-read', reading(view, lens))];
-  if (view.unplaced?.length) {
-    parts.push(el('div', 'pm-unplaced', `NOT PLACED — no run on record: ${view.unplaced.join(', ')}`));
-  }
-  host.replaceChildren(...parts);
+  return cols;
 }

@@ -114,6 +114,12 @@
 # fit_day_bias and before the simulation's 04:37 tick.
 30 4 * * *   nice -n 19 python -m hkrd.jobs.fit_pace_view --db /data/hkrd.db
 
+# HKJC's aerial stills (jobs/scrape_aerial): about a week after a meeting HKJC publishes a
+# bird's-eye still of every race -- every horse's lane at four points. Each night this reads the
+# stills of races three or more days old it has not yet read (one request a race, a second apart)
+# and matches the discs to the runners. Since 2026/27 only; nothing earlier exists.
+40 4 * * *   nice -n 19 python -m hkrd.jobs.scrape_aerial --db /data/hkrd.db
+
 # Barrier trials. A separate line because they are a different source on a
 # different schedule, and folding them into `nightly` would mean a failed
 # race-day scrape takes the trials down with it.
