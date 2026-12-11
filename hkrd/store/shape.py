@@ -196,6 +196,13 @@ def latest_shape_version(conn: Connection) -> str | None:
     return None if r is None else r[0]
 
 
+def shape_fitted_at(conn: Connection, version: str) -> str | None:
+    """When a fit was made. A refit can keep its version -- the same models trained through the
+    same meeting again, after the trips they read were repaired -- and only this tells them apart."""
+    r = conn.execute("SELECT max(created_at) FROM shape_models WHERE version = ?", (version,)).fetchone()
+    return None if r is None else r[0]
+
+
 def shape_models(conn: Connection, version: str | None = None, *, check: bool = False) -> dict[str, dict]:
     """One fit's four rows by kind, boosters included: the newest card fit (or, with `check`, the
     newest season check fit) when `version` is None. {} when there is none."""
