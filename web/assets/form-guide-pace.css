@@ -71,3 +71,31 @@
 .pace-mark { font-size: var(--fs-xs); margin-left: 4px; cursor: help; }
 .pace-mark.up { color: var(--win); }
 .pace-mark.down { color: var(--loss); }
+
+/* The race shape, bird's-eye (form-guide-shape.js): settled and at the home turn. Lanes are rows
+ * from the rail up; the leader is on the right. The chip wears only the mark's colour. */
+.rs { border-top: 1px solid var(--line); padding: 4px 14px 2px; }
+.rs-frame { display: block; width: 100%; height: auto; }
+.rs-hd { color: var(--text-faint); font-size: var(--fs-xs); margin-top: 2px; }
+.rs-hd b { color: var(--text-2); font-weight: 600; letter-spacing: .04em; }
+.rs-len, .rs-row { fill: var(--text-faint); font-size: 10px; }
+.rs-tick { stroke: var(--line); stroke-dasharray: 2 4; }
+.rs-rail { stroke: var(--line-3); stroke-width: 2; }
+.rs-chip { cursor: help; }
+.rs-chip rect { fill: var(--surface-2); stroke: var(--line-3); stroke-width: 1; }
+.rs-chip text { fill: var(--text); font-size: 12px; font-weight: 600; }
+.rs-chip.unknown rect, .rs-chip.habit rect { stroke-dasharray: 3 2; }
+.rs-chip.booked rect { fill: var(--book-ground); }
+.rs-chip.booked text { fill: var(--book); }
+.rs-chip.booked.sys rect { fill: var(--book-sys-ground); }
+.rs-chip.booked.sys text { fill: var(--book-sys); }
+.rs-chip.booked.both rect { fill: var(--book-both-ground); }
+.rs-chip.booked.both text { fill: var(--book-both); }
+.rs-chip.up rect { stroke: var(--win); stroke-width: 2; }
+.rs-chip.down rect { stroke: var(--loss); stroke-width: 2; }
+.rs-ghost { fill: none; stroke: var(--text-faint); stroke-dasharray: 2 2; }
+.rs-open { cursor: help; }
+.rs-open rect { fill: none; stroke: var(--text-dim); stroke-dasharray: 3 3; }
+.rs-open text { fill: var(--text-dim); font-size: 10px; letter-spacing: .04em; }
+.rs-move { stroke: var(--text-faint); stroke-width: 1; }
+.rs-key { color: var(--text-faint); font-size: var(--fs-xs); padding: 2px 0 4px; }

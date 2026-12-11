@@ -14,8 +14,14 @@ Three readings, kept apart because they are three different claims:
             each pace, measured AFTER the fact on every settled race since 2019. A reader can
             presume a pace and see who it suits; the page never presumes one for him.
 
-Every figure is from `pace_view_record` (jobs/fit_pace_view) and the runners' own records; no
-model is fitted in a request.
+  shape     the same order drawn bird's-eye (model/race_shape): lengths behind the leader once
+            the field has settled and 400 m from home, spaced by real races of the course and trip
+            under the pace the reader chooses, each runner in the lane the shape model expects,
+            rounded to rail / one off / wide. After the race, the official calls at the same two
+            marks and the lanes HKJC's comments state, beside it.
+
+Every figure is from `pace_view_record` (jobs/fit_pace_view), the simulation's tables and the
+runners' own records; no model is fitted in a request.
 """
 from __future__ import annotations
 
@@ -23,14 +29,18 @@ from typing import Any
 
 from hkrd.derive import pace_profile
 from hkrd.model import pace_view as pv
+from hkrd.model import race_shape as rs
+from hkrd.store import aerial as aerial_store
 from hkrd.store import pace_view as store
-from hkrd.store.coerce import parse_running_positions
+from hkrd.store.coerce import parse_running_positions, parse_section_times
 from hkrd.store.connect import Connection, db_file, get_conn
 
 __all__ = ["race_view", "MIN_FINISH_CELL"]
 
 # A third-by-finish cell is quoted only on this many runs; below it the third's own figure stands.
 MIN_FINISH_CELL = 1000
+# metres: an aerial panel this close to a frame's mark gives that frame's lane (410 m for 400 m out)
+AERIAL_NEAR = 60
 
 _RUNS = """
 WITH mine AS (
@@ -52,6 +62,7 @@ SELECT m.horse_name, m.race_date, m.race_no, m.running_positions, s.field, p.ear
 """
 
 _cache: dict[tuple[str, str], dict[str, Any]] = {}
+_tables: dict[tuple[str, str], dict[str, Any]] = {}
 
 
 def _record(conn: Connection) -> dict[str, Any] | None:
@@ -64,6 +75,71 @@ def _record(conn: Connection) -> dict[str, Any] | None:
         _cache.clear()
         _cache[key] = store.latest_record(conn)
     return _cache[key]
+
+
+def _curves(conn: Connection, date: str, race: dict[str, Any]) -> dict[str, Any] | None:
+    """The course and trip's spacing under each pace, from the tables the card was simulated on.
+    The tables are read once per set and each course's curves worked out once."""
+    as_of = store.tables_as_of(conn, on_or_before=date)
+    if as_of is None:
+        return None
+    key = (db_file(conn), as_of)
+    if key not in _tables:
+        _tables.clear()
+        _tables[key] = {"templates": store.course_templates(conn, as_of=as_of), "curves": {}}
+    tb = _tables[key]
+    ck = f"{race['venue']}_{race['surface']}_{race['distance']}"
+    if ck not in tb["curves"]:
+        tb["curves"][ck] = rs.curves(tb["templates"].get(ck, []), race["distance"])
+    cv = tb["curves"][ck]
+    return None if cv is None else {**cv, "key": ck, "as_of": as_of}
+
+
+def _shape(race: dict[str, Any], cv: dict[str, Any] | None, card: list[dict[str, Any]],
+           aerial_rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The bird's-eye frames and every runner's spot in them, predicted and, once run, actual."""
+    if cv is None:
+        return None
+    frames = [{"name": "settle", "label": f"{cv['marks']['settle_m']} m from the start"}]
+    if cv["marks"]["turn"] is not None and rs.has_turn(race["venue"], race["surface"], race["distance"]):
+        frames.append({"name": "turn", "label": "400 m from home"})
+    placed = [r for r in card if r.get("settle_rank")]
+    ran = [r for r in card if len(r["calls"]) == cv["n_marks"]]
+    secs = {r["horse_no"]: parse_section_times(r.get("section_times")) for r in ran}
+    secs = {no: s for no, s in secs.items() if len(s) == cv["n_marks"]}
+    metres = {"settle": cv["marks"]["settle_m"], "turn": race["distance"] - rs.SECTION}
+    real = {f["name"]: rs.gaps(secs, cv["marks"][f["name"]], metres[f["name"]]) for f in frames}
+    metres_out = {k: race["distance"] - v for k, v in metres.items()}
+    # an aerial panel within AERIAL_NEAR metres of a frame's mark stands for it
+    aerial = {}
+    for p in aerial_rows:
+        for k, m in metres_out.items():
+            if abs(p["to_finish_m"] - m) <= AERIAL_NEAR and p["lane"] is not None:
+                aerial[(p["horse_no"], m)] = p["lane"]
+    for r in card:
+        sh = rs.share(r["settle_rank"], len(placed)) if r.get("settle_rank") else None
+        way = r.get("way") or {}
+        out: dict[str, Any] = {
+            "share": None if sh is None else round(sh, 3),
+            "row": rs.row(r.get("exp_lane")),
+            "turn_row": rs.turn_row(r.get("exp_lane"), sh, way.get("round"), way.get("through")),
+            "way": ({k: round(v, 3) for k, v in way.items() if v is not None} or None) if way else None,
+            "exp_lane": None if r.get("exp_lane") is None else round(r["exp_lane"], 2),
+            "run": None}
+        if r in ran:
+            out["run"] = {}
+            for f in frames:
+                # the lane HKJC's aerial still shows at this point where one covers it, else the comment's
+                seen = aerial.get((r["horse_no"], metres_out[f["name"]]))
+                said = r.get(f"lane_{f['name']}")
+                out["run"][f["name"]] = {
+                    "share": round(rs.share(r["calls"][cv["marks"][f["name"]]], len(ran)), 3),
+                    "lengths": real[f["name"]].get(r["horse_no"]),
+                    "row": rs.row(seen if seen is not None else said),
+                    "lane_from": "aerial" if seen is not None else "comment" if said is not None else None}
+        r["shape"] = out
+    return {"version": rs.VERSION, "key": cv["key"], "tables_as_of": cv["as_of"], "frames": frames,
+            "lengths": {f["name"]: cv["lengths"][f["name"]] for f in frames}, "races": cv["races"]}
 
 
 def _profiles(conn: Connection, names: list[str], date: str) -> dict[str, dict[str, Any]]:
@@ -128,15 +204,22 @@ def race_view(date: str, race_no: int, *, conn: Connection | None = None) -> dic
             return None
         race = dict(race)
         card = [dict(r) for r in conn.execute(
-            "SELECT horse_no, horse_name, draw FROM runners WHERE race_date = ? AND race_no = ? "
+            "SELECT horse_no, horse_name, draw, running_positions, section_times FROM runners "
+            "WHERE race_date = ? AND race_no = ? "
             "AND (place_code IS NULL OR place_code NOT LIKE 'W%') ORDER BY horse_no", (date, race_no))]
         shape = {r["horse_no"]: dict(r) for r in conn.execute(
-            "SELECT horse_no, pred_early, p_lead, model_version FROM runner_shape "
+            "SELECT horse_no, pred_early, p_lead, exp_lane, model_version FROM runner_shape "
             "WHERE race_date = ? AND race_no = ?", (date, race_no))}
         profiles = _profiles(conn, [r["horse_name"] for r in card], date)
         measured = conn.execute("SELECT band, early_dev_400 FROM race_tempo WHERE race_date = ? "
                                 "AND race_no = ?", (date, race_no)).fetchone()
         rec = _record(conn)
+        lanes = {r["horse_no"]: dict(r) for r in conn.execute(
+            "SELECT horse_no, lane_settle, lane_turn FROM runner_trip WHERE race_date = ? AND race_no = ?",
+            (date, race_no))}
+        cv = _curves(conn, date, race)
+        ways = store.sim_runs(conn, date, race_no)
+        aerial_rows = aerial_store.positions(conn, date, race_no)
     finally:
         if own:
             conn.close()
@@ -151,11 +234,16 @@ def race_view(date: str, race_no: int, *, conn: Connection | None = None) -> dic
         else:
             r["settle"], r["source"], r["p_lead"] = None, None, None
         r["profile"] = p
+        r["exp_lane"] = s["exp_lane"] if s else None
+        r["calls"] = parse_running_positions(r["running_positions"])
+        r.update({k: (lanes.get(r["horse_no"]) or {}).get(k) for k in ("lane_settle", "lane_turn")})
+        r["way"] = ways.get(r["horse_no"])
     placed = sorted((r for r in card if r["settle"] is not None), key=lambda r: (r["settle"], r["horse_no"]))
     for i, r in enumerate(placed):
         r["settle_rank"] = i + 1
         r["third"] = pv.third_of((i + 1) / len(placed))
 
+    shape_view = _shape(race, cv, card, aerial_rows)
     feats = pv.race_features([r["profile"] for r in card], race)
     odds = pv.scenario_odds(rec["projection"], feats) if rec else None
     runners = []
@@ -166,7 +254,7 @@ def race_view(date: str, race_no: int, *, conn: Connection | None = None) -> dic
             "settle": None if r["settle"] is None else round(r["settle"], 3),
             "settle_rank": r.get("settle_rank"), "third": third, "source": r["source"],
             "p_lead": None if r["p_lead"] is None else round(r["p_lead"], 3),
-            "profile": r["profile"],
+            "profile": r["profile"], "shape": r.get("shape"),
             # The cells were measured on horses with a running habit to rank by. One with no run
             # on record can still be placed by the shape model, but reading its third's figures
             # onto it would be an extrapolation the archive never tested.
@@ -192,4 +280,5 @@ def race_view(date: str, race_no: int, *, conn: Connection | None = None) -> dic
                     "chance": pr["chance"], "from_season": pr["from_season"], "tested_races": pr["races"],
                     "strong": pv.STRONG} if rec else None),
         "shape_version": next(iter(shape.values()))["model_version"] if shape else None,
+        "shape": shape_view,
     }

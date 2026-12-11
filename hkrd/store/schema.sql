@@ -1075,6 +1075,51 @@ CREATE TABLE IF NOT EXISTS day_bias_record (
   record_json TEXT NOT NULL
 );
 
+-- ---- HKJC's aerial view of a race (ingest/aerial, derive/aerial, jobs/scrape_aerial). ----
+-- Since 2026/27 HKJC publishes, about a week after a meeting, a still per race: four bird's-eye
+-- panels (about 800 m out, 400 m out, 210 m out, the finish), every horse a numbered disc. Its
+-- positions come from a third party's tracking and HKJC warns mobile phones can disturb them.
+-- RAW: whether the still was there when looked for, and every disc it shows as read.
+CREATE TABLE IF NOT EXISTS aerial_read (
+  race_date    TEXT    NOT NULL,
+  race_no      INTEGER NOT NULL,
+  status       TEXT    NOT NULL CHECK (status IN ('read', 'missing')),
+  read_version TEXT,
+  looked_at    TEXT    NOT NULL,
+  PRIMARY KEY (race_date, race_no)
+);
+CREATE TABLE IF NOT EXISTS aerial_disc (
+  race_date    TEXT    NOT NULL,
+  race_no      INTEGER NOT NULL,
+  panel        INTEGER NOT NULL,        -- 1-4 down the still
+  disc         INTEGER NOT NULL,        -- 1 = furthest ahead in the panel
+  to_finish_m  INTEGER NOT NULL,        -- metres from home, as the panel is labelled
+  x            REAL    NOT NULL,
+  y            REAL    NOT NULL,
+  along_px     REAL    NOT NULL,        -- along the course, larger = further ahead
+  lateral_px   REAL,                    -- shortest distance to the inner rail; NULL = no rail read
+  blob_n       INTEGER NOT NULL,        -- discs in the blob it was found in (touching discs merge)
+  digit        INTEGER,                 -- the saddle number it reads as; NULL = not read
+  digit_margin REAL,                    -- how far that number beat the next likeliest
+  PRIMARY KEY (race_date, race_no, panel, disc)
+);
+-- DERIVED (derive/aerial): which runner each disc is -- matched on the order its sectional times
+-- give at that point and on the number read -- and the lane that puts it in. Safe to DROP.
+CREATE TABLE IF NOT EXISTS aerial_position (
+  race_date      TEXT    NOT NULL,
+  race_no        INTEGER NOT NULL,
+  horse_no       INTEGER NOT NULL,
+  panel          INTEGER NOT NULL,
+  to_finish_m    INTEGER NOT NULL,
+  disc           INTEGER NOT NULL,
+  lane           INTEGER,                -- 1 the rail, 2 one off, ...; NULL where no rail was read
+  lateral_px     REAL,
+  by_number      INTEGER NOT NULL,       -- 1 when the number read agreed with the match
+  cost           REAL    NOT NULL,       -- the match's cost: 0 a perfect fit
+  derive_version TEXT    NOT NULL,
+  PRIMARY KEY (race_date, race_no, horse_no, panel)
+);
+
 -- ---- The Form Guide's pace map (model/pace_view, jobs/fit_pace_view). ----
 -- What each early third of the field has done under each pace, against the
 -- price, and the projection of a field's pace with its walk-forward record.

@@ -2,9 +2,12 @@
 
 pace_view_record  what each type of horse has done under each pace, and the projection of
                   a field's pace with its walk-forward record (jobs/fit_pace_view).
+sim_tables        read only: the real races whose gaps by rank space the race shape's picture
+                  (model/race_shape). The simulation writes them; nothing here does.
 """
 from __future__ import annotations
 
+import gzip
 import json
 from typing import Any
 
@@ -12,7 +15,8 @@ import pandas as pd
 
 from .connect import Connection
 
-__all__ = ["RUNS_SQL", "history", "save_record", "latest_record", "last_settled"]
+__all__ = ["RUNS_SQL", "history", "save_record", "latest_record", "last_settled", "tables_as_of",
+           "course_templates", "sim_runs"]
 
 # Every start (a scratched runner never started) of a race that has a result, with what the
 # pace profile and the fit read: the first call, the field it was a share of, its first and last
@@ -60,3 +64,30 @@ def latest_record(conn: Connection) -> dict[str, Any] | None:
     r = conn.execute("SELECT fitted_at, through, record_json FROM pace_view_record "
                      "ORDER BY fitted_at DESC LIMIT 1").fetchone()
     return None if r is None else dict(fitted_at=r[0], through=r[1], **json.loads(r[2]))
+
+
+def tables_as_of(conn: Connection, *, on_or_before: str) -> str | None:
+    """The newest simulation tables made on or before a date: the races a card is spaced by."""
+    row = conn.execute("SELECT max(as_of) FROM sim_tables WHERE as_of <= ?", (on_or_before,)).fetchone()
+    return row[0] if row else None
+
+
+def course_templates(conn: Connection, *, as_of: str) -> dict[str, list[dict[str, Any]]]:
+    """Those tables' real races by course and trip ("HV_Turf_1200"): each race's gaps behind the
+    leader by rank at every timed mark, and the pace it was run at."""
+    row = conn.execute("SELECT tables_gz FROM sim_tables WHERE as_of = ? ORDER BY version DESC LIMIT 1",
+                       (as_of,)).fetchone()
+    if row is None:
+        return {}
+    return json.loads(gzip.decompress(row[0]).decode("utf-8")).get("templates", {})
+
+
+def sim_runs(conn: Connection, date: str, race_no: int) -> dict[int, dict[str, float | None]]:
+    """How often the race's newest simulation sent each horse round the field or through it, over
+    its steered races (runner_sim)."""
+    rows = conn.execute(
+        "SELECT s.horse_no, s.round_share, s.through_share FROM runner_sim s "
+        "WHERE s.race_date = ? AND s.race_no = ? AND s.fingerprint = ("
+        "  SELECT fingerprint FROM race_sim WHERE race_date = ? AND race_no = ? "
+        "  ORDER BY simulated_at DESC LIMIT 1)", (date, race_no, date, race_no))
+    return {r[0]: {"round": r[1], "through": r[2]} for r in rows}

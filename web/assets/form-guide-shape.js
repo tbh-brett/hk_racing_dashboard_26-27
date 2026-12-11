@@ -1,0 +1,181 @@
+/* form-guide-shape.js — the race shape drawn bird's-eye on the Form Guide's pace map, from the
+ * `shape` block of /api/pacemap (query/pace_view, model/race_shape).
+ *
+ * Two frames: SETTLED (the first timed mark at least 350 m from the start) and the HOME TURN (the
+ * mark 400 m from home). Across: lengths behind the leader, the leader on the right -- running to
+ * the right, as the side camera sees it. Up: rail, one off, wide (three wide or wider).
+ *
+ * Each runner sits where the shape model expects it: its predicted settle order, spaced by real
+ * races of the course and trip under the pace the lens reads, in its expected lane rounded to a
+ * row -- the method that matched HKJC's stated lanes best (53% in the right row, 1% two rows out).
+ * Before the off the turn frame keeps the settled order (in the archive it carries, and neither a
+ * horse's habitual move nor the pace improved on it) and re-spaces it. Its lanes change for the
+ * back half: a horse the simulation sends round is drawn wide, one it sends through on the rail
+ * (`turn_row`, model/race_shape) -- 55.5% of stated turn lanes right against 50.1% carried.
+ *
+ * AS RUN draws the race at its own gaps (each runner's sectional times, query/pace_view), the
+ * official call where a time is missing, with a faint ring where the horse was expected and a
+ * line between; the lane is HKJC's where its comments state one, dashed where not.
+ *
+ * Each horse is drawn at its OWN most likely spot, so the picture is not one formation: when the
+ * horses expected in front come from middle and wide draws, each is expected one off and the rail
+ * beside them is empty. Filling the rail (a horse drops in when nobody is level inside it) draws
+ * a race that could happen and is wrong more often -- 48% of HKJC's stated lanes in the right row
+ * against 53%, and 10% two rows out against 1%, mostly horses really caught wide drawn on the
+ * rail; on Brett's two drawn races the two tie, 9 of 24. So the empty rail is marked OPEN instead:
+ * one of the leaders has to cross, or a horse drawn low holds it.
+ *
+ * A booked horse's chip is filled in its book's colour -- the owner's teal and its states, the
+ * system's, both -- the same classes its name wears in the grid (book-origin.bookClass), so the
+ * colour means one thing on the page. The pace marks stay on the outline: the two never compete.
+ */
+import { el } from './vocab.js';
+
+const NS = 'http://www.w3.org/2000/svg';
+const W = 1000;              // the frame's own width; it scales to the page
+const LEFT = 56;             // room for the row names
+const RIGHT = 16;
+const TOP = 16;              // room for the lengths along the top
+const ROW_H = 24;
+const CHIP = 24;
+const GAP = 3;
+const OPEN_L = 1.5;          // lengths: the rail beside the leading horse is open if nobody is this close on it
+const ROWS = [[1, 'rail'], [2, 'one off'], [3, 'wide']];
+const PACES = ['Fast', 'Even', 'Slow'];
+const FRAME_NAME = { settle: 'SETTLED', turn: 'HOME TURN' };
+const ROW_WORD = { 1: 'on the rail', 2: 'one off', 3: 'three wide or wider' };
+
+const node = (tag, attrs = {}, text = null) => {
+  const n = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (text != null) n.textContent = text;
+  return n;
+};
+
+/** Lengths behind the leader at rank share s (0 the leader, 1 the last) from a curve of 21 points. */
+function at(curve, s) {
+  const m = curve.length;
+  const x = Math.min(Math.max(s, 0), 1) * (m - 1);
+  const i = Math.floor(x);
+  return i >= m - 1 ? curve[m - 1] : curve[i] + (curve[i + 1] - curve[i]) * (x - i);
+}
+
+/** The spacing the lens reads: a presumed pace's own, the measured pace's once run, else the
+ *  three paces weighed by the field's odds (Even where there are no odds). */
+export function curveFor(view, frame, scenario) {
+  const L = view.shape.lengths[frame];
+  if (scenario && L[scenario]) return L[scenario];
+  if (!view.odds) return L.Even;
+  return L.Even.map((_, i) => PACES.reduce((a, p) => a + view.odds[p] * L[p][i], 0));
+}
+
+/** Inside a row, a chip that would sit on the one ahead of it stands just behind it. */
+function spread(items) {
+  for (const [row] of ROWS) {
+    const r = items.filter((p) => p.row === row).sort((a, b) => b.x - a.x);
+    for (let i = 1; i < r.length; i++) {
+      if (r[i - 1].x - r[i].x < CHIP + GAP) r[i].x = r[i - 1].x - CHIP - GAP;
+    }
+  }
+}
+
+function laneLine(runner, frame, run) {
+  const sh = runner.shape;
+  const r = frame === 'turn' ? sh.turn_row : sh.row;
+  const way = frame === 'turn' && sh.way
+    ? ` · the simulation sends it round ${Math.round((sh.way.round ?? 0) * 100)}%, through ${Math.round((sh.way.through ?? 0) * 100)}%`
+    : '';
+  const exp = (r == null ? 'no lane expected (no shape score)'
+    : `expected ${ROW_WORD[r]}${frame === 'settle' ? ` (lane ${sh.exp_lane.toFixed(1)})` : ''}`) + way;
+  if (!run) return exp;
+  const a = sh.run?.[frame];
+  if (!a) return `${exp} · no call recorded`;
+  const src = a.lane_from === 'aerial' ? ' (HKJC aerial view)' : a.lane_from === 'comment' ? ' (HKJC comment)' : '';
+  return `${exp} · as run: ${a.row == null ? 'lane not known yet' : ROW_WORD[a.row]}${src}`;
+}
+
+function frameSvg(view, fr, opts, maxL) {
+  const run = opts.lens === 'run';
+  const curve = curveFor(view, fr.name, opts.scenario);
+  const H = TOP + ROW_H * ROWS.length + 6;
+  const px = (W - LEFT - RIGHT - CHIP) / maxL;
+  const X = (len) => W - RIGHT - CHIP / 2 - len * px;
+  const Y = (row) => TOP + ROW_H * (ROWS.length - row) + ROW_H / 2;
+  const svg = node('svg', { viewBox: `0 0 ${W} ${H}`, class: 'rs-frame', role: 'img',
+    'aria-label': `${FRAME_NAME[fr.name]}, ${fr.label}` });
+
+  ROWS.forEach(([row, word]) => {
+    svg.append(node('text', { x: LEFT - 8, y: Y(row) + 4, class: 'rs-row', 'text-anchor': 'end' }, word));
+  });
+  for (let l = 0; l <= maxL + 0.01; l += 2) {
+    svg.append(node('line', { x1: X(l), x2: X(l), y1: TOP, y2: TOP + ROW_H * ROWS.length, class: 'rs-tick' }));
+    svg.append(node('text', { x: X(l), y: TOP - 4, class: 'rs-len', 'text-anchor': 'middle' }, l ? `${l} L` : 'leader'));
+  }
+  svg.append(node('line', { x1: LEFT, x2: W - RIGHT, y1: TOP + ROW_H * ROWS.length + 1,
+    y2: TOP + ROW_H * ROWS.length + 1, class: 'rs-rail' }));
+
+  const items = [];
+  for (const r of view.runners) {
+    const sh = r.shape;
+    if (!sh || sh.share == null) continue;
+    const r0 = fr.name === 'turn' ? sh.turn_row : sh.row;
+    const pred = { x: X(at(curve, sh.share)), row: r0 ?? 2, known: r0 != null };
+    const a = run ? sh.run?.[fr.name] : null;
+    items.push(a ? { r, x: X(a.lengths ?? at(curve, a.share)), row: a.row ?? pred.row, known: a.row != null, ghost: { ...pred } }
+      : { r, ...pred });
+  }
+  spread(items);
+  // the rail at the front of a predicted field with nobody on it: say so rather than leave a gap
+  const front = [...items].sort((a, b) => b.x - a.x)[0];
+  if (!run && front && front.row > 1 && !items.some((p) => p.row === 1 && front.x - p.x < OPEN_L * px)) {
+    const og = node('g', { class: 'rs-open' });
+    og.append(node('rect', { x: front.x - CHIP, y: Y(1) - ROW_H / 2 + 3, width: CHIP * 2, height: ROW_H - 6, rx: 2 }));
+    og.append(node('text', { x: front.x, y: Y(1) + 3, 'text-anchor': 'middle' }, 'open'));
+    og.append(node('title', {}, 'Nobody is expected on the rail at the front: the horses expected to lead come from wider '
+      + 'draws, so one of them has to cross to it, or a horse drawn low holds it. Each horse is drawn at its own '
+      + 'most likely lane, not as one formation.'));
+    svg.append(og);
+  }
+  spread(items.filter((p) => p.ghost).map((p) => p.ghost));
+  for (const p of items) {
+    if (!p.ghost) continue;
+    const gy = Y(p.ghost.row);
+    svg.append(node('line', { x1: p.ghost.x, y1: gy, x2: p.x, y2: Y(p.row), class: 'rs-move' }));
+    svg.append(node('circle', { cx: p.ghost.x, cy: gy, r: CHIP / 2 - 2, class: 'rs-ghost' }));
+  }
+  for (const p of items) {
+    const m = opts.markOf(p.r);
+    const book = opts.bookOf ? opts.bookOf(p.r) : null;
+    const g = node('g', { class: `rs-chip${m ? ` ${m}` : ''}${p.known ? '' : ' unknown'}`
+      + `${p.r.source === 'habit' ? ' habit' : ''}${book ? ` ${book.cls}` : ''}` });
+    g.append(node('rect', { x: p.x - CHIP / 2, y: Y(p.row) - ROW_H / 2 + 2, width: CHIP, height: ROW_H - 4, rx: 2 }));
+    g.append(node('text', { x: p.x, y: Y(p.row) + 4, 'text-anchor': 'middle' }, String(p.r.horse_no)));
+    g.append(node('title', {}, `${book ? `${book.word} · ` : ''}${opts.describe(p.r)}\n${laneLine(p.r, fr.name, run)}`));
+    svg.append(g);
+  }
+  return svg;
+}
+
+/** The race shape: both frames on one scale, and a line saying how to read them. */
+export function renderShape(view, opts) {
+  const frames = view.shape.frames;
+  const real = opts.lens === 'run'
+    ? view.runners.flatMap((r) => frames.map((f) => r.shape?.run?.[f.name]?.lengths ?? 0)) : [];
+  const maxL = Math.max(6, ...real.map((l) => Math.ceil(l + 0.5)),
+                        ...frames.map((f) => Math.ceil(Math.max(...curveFor(view, f.name, opts.scenario)) + 0.5)));
+  const box = el('div', 'rs');
+  frames.forEach((f) => {
+    const hd = el('div', 'rs-hd');
+    hd.append(el('b', null, FRAME_NAME[f.name]), ` · ${f.label}`);
+    box.append(hd, frameSvg(view, f, opts, maxL));
+  });
+  const races = view.shape.races;
+  const key = opts.lens === 'run'
+    ? 'AS RUN · the race at its own gaps (sectional times) at both marks; lanes from HKJC\'s aerial view where it covers the mark, else its comments; a faint ring is where each horse was expected · dashed: lane not known yet'
+    : `Leader on the right · lanes as the shape model expects them, rounded to rail, one off or wide · spaced by `
+      + `${opts.scenario ? `${opts.scenario.toLowerCase()}-run` : 'all'} races of the course and trip `
+      + `(${(opts.scenario ? races[opts.scenario] : races.Fast + races.Even + races.Slow).toLocaleString()}) · `
+      + 'at the turn the order usually holds; the back half go round or through as the simulation sends them';
+  box.append(el('div', 'rs-key', key));
+  return box;
+}

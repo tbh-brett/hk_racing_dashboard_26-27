@@ -1197,3 +1197,153 @@ leader count until it is retired.
 
 **Deploy:** `rebuild_tempo` (all dates), then `fit_pace_view`, before the map has figures. Until
 then it shows positions and says no record is fitted.
+
+## The pace map draws the field bird's-eye: settled and at the home turn
+
+11 Dec 2026. Brett found the thirds "quite 2 dimensional" and showed a sheet a racing contact
+keeps for Happy Valley: each horse placed by where it settles and its lane. He drew 9 Dec races
+1 and 2 from the race video to show how they actually ran.
+
+**The picture replaces the thirds columns.** Two frames: SETTLED, the first timed mark at least
+350 m from the start, and the HOME TURN, the mark 400 m from home. Across: lengths behind the
+leader, the leader on the right. Up: rail, one off, wide. The pace odds, the lens and the
+place-price marks stay as they were. A course the simulation has no tables for keeps the thirds.
+
+**Each piece is the one the lane check chose** (`claude/tools/race-shape-lab`, 138 races scored
+before the off, 25 Oct to 9 Dec, against 646 lanes HKJC's comments state):
+
+| Settle lane method | Right row | Two rows off |
+|---|---|---|
+| Shape model's expected lane, rounded | 53% | 1% |
+| Packed in threes: rail, one off, wide | 46% | 11% |
+| Rounded, neighbours stepped out | 55% | 8% |
+| Rounded, predicted leader on the rail | 51% | - |
+
+- **Order:** the pace map's own settle order (shape model, else habit). Not a second ranking.
+- **Lane:** the expected lane rounded. Packing draws more like a race and is wrong more often.
+- **Spacing:** the median lengths behind the leader by rank in the real races the simulation
+  already borrows its clocks from, for the course and trip under the lens's pace. Pace changes
+  the spacing, not the order. HV 1200 at the first call: 9.1 / 8.3 / 7.4 L fast / even / slow.
+- **Home turn order:** keeps the settled order and re-spaces it. The actual first call carried
+  forward names the order 400 m out at 0.88 a race. A horse's habitual mid-race move adds nothing
+  (-0.005 +/- 0.010), and over 73,484 archive runs the pace does not change how the order moves
+  between the calls.
+- **Home turn lanes:** Brett: horses from the back with energy save ground on the rail or go
+  round for room. The archive agrees: of last-quarter settlers with a stated turn lane, 43% were
+  on the rail and 35% wide, only 23% one off. The sim's steered races already choose round or
+  through for each horse (AUC 0.66 / 0.64 against HKJC's comments on 255 live runs). A back-half
+  horse the sim sends round by 0.10 more than through is drawn wide, and one sent through by 0.10
+  more is drawn on the rail. Results on 695 stated turn lanes:
+
+  | Turn lane rule | Right row | Rows off | Two rows off |
+  |---|---|---|---|
+  | Sim's choice, margin 0.10 | 55.5% | 0.508 | 6.3% |
+  | Settled lane carried | 50.1% | 0.518 | 1.9% |
+
+  Four margins were tried on those same lanes, so the gain is a little flattering.
+- **AS RUN:** the race at its own gaps from each runner's sectional times. The templates use the
+  same measure: their field lengths agree with it to 0.7% on 120 HV races. The official call is
+  used where a time is missing. A faint ring marks where each horse was expected, and the lane is
+  HKJC's where its comments state one, dashed where not. Drawing the calls on the average spacing
+  made a tight race look spread: 9 Dec R1 was 6.7 L at 400 m, the 13th percentile of even-run
+  HV 1200 races, whose median is 8.3 L.
+- **The open rail:** each horse is drawn at its own most likely lane, so the picture is not one
+  formation. When the horses expected in front all come from middle and wide draws, each is
+  expected one off and the rail beside them is empty, which looked like a mistake on 13 Dec R2.
+  Filling the rail (a horse drops a lane when nobody is level inside it) was tested:
+
+  | Lane rule | Right row | Two rows off |
+  |---|---|---|
+  | Fill the rail (within 1.5 L) | 48% | 10% |
+  | Rounded per horse | 53% | 1% |
+
+  Filling the rail sends horses really caught wide to the rail, and on Brett's two drawn races the
+  two rules tie (9 of 24). So the empty rail at the front is drawn and labelled OPEN: one of the
+  leaders has to cross, or a horse drawn low holds it. Brett's whole-meeting reads, which HKJC's
+  selection of notable lanes cannot bias, are what can settle it.
+- **Blackbook colours:** a booked horse's chip is filled in its book's colour (the owner's teal
+  and its states, the system's, both) through the same classes its name wears in the grid. The
+  pace marks stay on the outline.
+
+**Found on the way:** production's `runner_trip` holds no parsed lane after 19 Oct 2026, though
+3,588 comments have arrived since. The fix that re-reads a meeting's trips when its comments land
+late is `000f3b1` on `fix/trip-after-late-comments`, never merged. Until it is merged and
+`rebuild_trip` runs, AS RUN shows no stated lanes for recent meetings. The shape model's lane and
+cover habits, and the sim's tables, have read nothing since 19 Oct either.
+
+**Pieces:**
+- `model/race_shape` (pure);
+- `store/pace_view.tables_as_of`, `course_templates` and `sim_runs`, which only read the sim's
+  tables and runs;
+- the `shape` block of `query/pace_view` and `/api/pacemap`;
+- `web/assets/form-guide-shape.js`.
+
+No new table and no job. The first request after a new set of tables unpacks them (133 ms); after
+that a race takes 5 ms.
+
+## HKJC's aerial stills are read for every horse's lane
+
+11 Dec 2026. Brett found that since 2026/27 the results page carries an "Aerial Virtual Image"
+for every race. It is one 800 x 1800 still of four bird's-eye panels: about 800 m out, 400 m
+out, 210 m out and the finish, every horse a numbered blue disc. It is published about a week
+after the meeting. The Aerial Virtual Replay beside it is a rendered MP4, not data. HKJC calls
+the positions a third party's and warns that phones at the course can disturb them. Brett asked
+for them to be read; Pillow was added to read the JPEG (pyproject, asked for).
+
+**How a still is read** (`ingest/aerial`): blue discs found and touching ones split by k-means;
+each panel's inner rail found as a thin bright line and fitted, so a bend measures like a
+straight; a disc's distance to that curve; its saddle number read by pattern
+(`ingest/aerial_digits`). Half-size stills (18 of 256) are scaled up first.
+
+**How a disc is named** (`derive/aerial`): one assignment per panel on two costs, the disc's place
+in the field against the runner's place by its sectional times at that point, and a clearly read
+number. Order alone agrees with a clearly read number on only 54% of discs, because sectional
+times do not separate horses running level, so the numbers matter most exactly where lanes do.
+
+**Lanes:** counted out from the rail: on the rail at 32 px from the rail line, each lane out
+36 px at Happy Valley and 32 px at Sha Tin. Measured from horses running level, the commonest
+gap between them.
+
+**Checks:**
+
+| Check | Result |
+|---|---|
+| Numbers read, patterns learned before 1 Nov | 91% of 124 held-out discs right, 94 of 98 when the match is clear |
+| Two 400 m panels read by eye (6 Dec ST R3, 2 Dec HV R1) | 24 of 24 horses on the right disc |
+| Whole season backfilled on a copy | 256 of 257 stills (14 Nov R6 never published), 12,153 discs |
+| HKJC's comment lanes against the aerial | 78% same row settled, 64% at the turn |
+
+**What the aerial lanes settled about the race shape** (every horse, races scored before the off):
+
+| Frame | Rule | Right row |
+|---|---|---|
+| Settled (800 m out, 1200 m races, 619 horses) | Rounded expected lane | 48.5% |
+| | Packed in threes | 44.6% |
+| | Fill the rail | 37.6% |
+| Home turn (400 m out, 1,508 horses) | Turn rule | 44.8% |
+| | Rounded | 39.0% |
+| | Fill the rail | 34.8% |
+
+So the open-rail marker stands. At 400 m out half the field is three wide or wider (rail 24%,
+one off 24%, wide 52%), so the turn now reads the expected lane with cut-points learned on the
+stills (1.57 and 2.0) before the round/through rule:
+
+| Turn lane rule (583 horses after 22 Nov, cut-points learned before) | Right row | Two rows off |
+|---|---|---|
+| Recalibrated, then round/through | 53.5% | 19.6% |
+| Turn rule as before | 46.7% | 12.7% |
+
+Rows off is the same, 0.660. Where the field settles the same recalibration gained nothing, so
+that frame keeps rounding. AS RUN takes the aerial lane wherever a panel is within 60 m of the
+frame's mark (the 800 m panel for a 1200's settled frame, the 400/410 m panel for the turn), and
+the comment's elsewhere.
+
+**Pieces:**
+- `ingest/aerial`, `ingest/aerial_digits` (patterns from `claude/tools/aerial-lab/build_digits.py`);
+- `store/aerial` with tables `aerial_read` and `aerial_disc` (raw) and `aerial_position` (derived);
+- `derive/aerial`;
+- `jobs/scrape_aerial`, 04:40 nightly, with `--rederive` to rebuild positions from the stored discs;
+- the AS RUN lanes in `query/pace_view`.
+
+**Deploy:** the first nightly run reads the whole season, about 260 stills a second apart, so
+run it once by hand after the deploy rather than wait.
