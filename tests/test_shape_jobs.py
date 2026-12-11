@@ -137,6 +137,19 @@ def test_the_fingerprint_ignores_a_v2_move_under_a_point_and_catches_a_change() 
 
 
 # ── which race, and when not (§5.3) ──────────────────────────────────────────────────────────
+def test_a_refit_under_the_same_version_rescores_the_card() -> None:
+    """11 Dec 2026: the shape models were refitted through the same meeting after the trips since
+    19 Oct were re-read. Keyed on the version alone, the stored cards counted as unchanged and
+    never saw the refit; the fit's own time is part of the key now."""
+    import pandas as pd
+    from hkrd.jobs import score_shape
+    card = pd.DataFrame([{c: 1 for c in score_shape._FACTS}])
+    v = "shape-1.1+2026-12-09"
+    first = score_shape._key(card, v, "2026-12-10T04:10:00+00:00")
+    assert first == score_shape._key(card, v, "2026-12-10T04:10:00+00:00")
+    assert first != score_shape._key(card, v, "2026-12-11T09:00:00+00:00")
+
+
 def test_next_simulates_one_race_a_tick_earliest_first_then_nothing(env: SimpleNamespace) -> None:
     out = sim_card.next_tick(env.db, today=DATE)
     assert "simulated 2026-10-25 R1" in out.did and len(out.checks) == 1
