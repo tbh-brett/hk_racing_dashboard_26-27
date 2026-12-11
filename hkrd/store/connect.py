@@ -153,6 +153,17 @@ def _migrate(conn: sqlite3.Connection) -> None:
         _migrate_runner_gbm_name(conn)
         _migrate_gbm_place_model(conn)
         _migrate_race_tempo_day(conn)
+        _migrate_runner_lane_probs(conn)
+
+
+def _migrate_runner_lane_probs(conn: sqlite3.Connection) -> None:
+    """`runner_lane.settle_probs` and `.turn_probs` (aerial-lane-2.0): the chance of each lane,
+    so the page can say how sure a drawn lane is. Derived: filled at the next scoring."""
+    have = _columns(conn, "runner_lane")
+    if have and "settle_probs" not in have:
+        conn.execute("ALTER TABLE runner_lane ADD COLUMN settle_probs TEXT")
+    if have and "turn_probs" not in have:
+        conn.execute("ALTER TABLE runner_lane ADD COLUMN turn_probs TEXT")
 
 
 def _migrate_race_tempo_day(conn: sqlite3.Connection) -> None:

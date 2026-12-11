@@ -96,7 +96,8 @@ def lane_training_rows(conn: Connection) -> pd.DataFrame:
     aerial lane at 800 m out (panel 1) and 400 m out (panel 2) where the still showed it."""
     return pd.read_sql(
         """SELECT s.race_date, s.race_no, s.horse_no, r.draw, a.venue, a.surface, a.distance,
-                  s.pred_early, s.p_lead, s.exp_lane, s.p_nocover, p1.lane AS lane_800, p2.lane AS lane_400
+                  s.pred_early, s.p_lead, s.exp_lane, s.p_nocover, p1.lane AS lane_800, p2.lane AS lane_400,
+                  d1.along_px AS along_800
              FROM runner_shape s
              JOIN runners r USING (race_date, race_no, horse_no)
              JOIN races a USING (race_date, race_no)
@@ -105,6 +106,8 @@ def lane_training_rows(conn: Connection) -> pd.DataFrame:
                   AND p1.horse_no = s.horse_no AND p1.panel = 1
              LEFT JOIN aerial_position p2 ON p2.race_date = s.race_date AND p2.race_no = s.race_no
                   AND p2.horse_no = s.horse_no AND p2.panel = 2
+             LEFT JOIN aerial_disc d1 ON d1.race_date = p1.race_date AND d1.race_no = p1.race_no
+                  AND d1.panel = 1 AND d1.disc = p1.disc
             WHERE s.pred_early IS NOT NULL AND s.exp_lane IS NOT NULL
             ORDER BY s.race_date, s.race_no, s.horse_no""", conn)
 
@@ -171,12 +174,15 @@ def write_lanes(conn: Connection, date: str, race_nos: list[int], rows: list[dic
     conn.execute(f"DELETE FROM runner_lane WHERE race_date = ? AND race_no IN ({','.join('?' * len(race_nos))})",
                  (date, *race_nos))
     conn.executemany(
-        "INSERT INTO runner_lane (race_date, race_no, horse_no, lane_settle, lane_turn, fitted_at, inputs_key, scored_at) "
-        "VALUES (:race_date, :race_no, :horse_no, :lane_settle, :lane_turn, :fitted_at, :inputs_key, :scored_at)", rows)
+        "INSERT INTO runner_lane (race_date, race_no, horse_no, lane_settle, lane_turn, settle_probs, turn_probs, "
+        "fitted_at, inputs_key, scored_at) VALUES (:race_date, :race_no, :horse_no, :lane_settle, :lane_turn, "
+        ":settle_probs, :turn_probs, :fitted_at, :inputs_key, :scored_at)", rows)
     return len(rows)
 
 
-def lanes(conn: Connection, date: str, race_no: int) -> dict[int, tuple[float | None, float | None]]:
-    """A race's stored lanes: {horse_no: (once settled, at the home turn)}."""
-    return {r[0]: (r[1], r[2]) for r in conn.execute(
-        "SELECT horse_no, lane_settle, lane_turn FROM runner_lane WHERE race_date = ? AND race_no = ?", (date, race_no))}
+def lanes(conn: Connection, date: str, race_no: int) -> dict[int, dict[str, Any]]:
+    """A race's stored lanes and their chances: {horse_no: {settle, turn, settle_probs, turn_probs}}."""
+    return {r[0]: {"settle": r[1], "turn": r[2], "settle_probs": json.loads(r[3]) if r[3] else None,
+                   "turn_probs": json.loads(r[4]) if r[4] else None}
+            for r in conn.execute("SELECT horse_no, lane_settle, lane_turn, settle_probs, turn_probs FROM runner_lane "
+                                  "WHERE race_date = ? AND race_no = ?", (date, race_no))}

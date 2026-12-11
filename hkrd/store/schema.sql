@@ -1142,6 +1142,8 @@ CREATE TABLE IF NOT EXISTS runner_lane (
   horse_no    INTEGER NOT NULL,
   lane_settle REAL,
   lane_turn   REAL,
+  settle_probs TEXT,                 -- JSON: the chance of rail, one off, 3, 4, 5+ wide once settled
+  turn_probs   TEXT,                 -- and at the home turn (aerial-lane-2.0)
   fitted_at   TEXT    NOT NULL,
   inputs_key  TEXT    NOT NULL,
   scored_at   TEXT    NOT NULL,
