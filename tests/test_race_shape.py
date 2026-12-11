@@ -35,7 +35,7 @@ def test_the_sha_tin_straight_has_no_home_turn() -> None:
 
 
 def test_the_expected_lane_is_rounded_to_a_row_and_never_invented() -> None:
-    assert [rs.row(x) for x in (1.01, 1.49, 1.51, 2.65, 3.9, 0.7)] == [1, 1, 2, 3, 3, 1]
+    assert [rs.row(x) for x in (1.01, 1.49, 1.51, 2.65, 3.9, 0.7, 7.2)] == [1, 1, 2, 3, 4, 1, 5]
     assert rs.row(None) is None
 
 

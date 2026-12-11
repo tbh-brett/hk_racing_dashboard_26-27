@@ -87,10 +87,10 @@ def has_turn(venue: str, surface: str, distance: int) -> bool:
 
 
 def row(exp_lane: float | None) -> int | None:
-    """Rail (1), one off (2) or wide (3, three wide or wider) from the shape model's expected lane."""
+    """The lane drawn: 1 the rail, 2 one off, 3 three wide, 4 four wide, 5 five wide or wider."""
     if exp_lane is None:
         return None
-    return int(np.clip(np.round(exp_lane), 1, 3))
+    return int(np.clip(np.round(exp_lane), 1, 5))
 
 
 def turn_row(exp_lane: float | None, share_back: float | None, round_share: float | None,

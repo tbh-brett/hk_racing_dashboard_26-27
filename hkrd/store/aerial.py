@@ -3,15 +3,19 @@
 aerial_read      RAW: each still looked for, read or missing.
 aerial_disc      RAW: every disc a still shows, as read.
 aerial_position  DERIVED: which runner each disc is, and its lane.
+aerial_lane_model  the lane models learned from those lanes (model/aerial_lane).
 """
 from __future__ import annotations
 
+import json
 from typing import Any
+
+import pandas as pd
 
 from .connect import Connection
 
 __all__ = ["DISC_COLUMNS", "POSITION_COLUMNS", "to_look_for", "save_read", "discs", "runners", "races_read",
-           "save_positions", "positions"]
+           "save_positions", "positions", "lane_training_rows", "save_lane_models", "latest_lane_models"]
 
 DISC_COLUMNS = ("panel", "disc", "to_finish_m", "x", "y", "along_px", "lateral_px", "blob_n", "digit", "digit_margin")
 POSITION_COLUMNS = ("horse_no", "panel", "to_finish_m", "disc", "lane", "lateral_px", "by_number", "cost", "derive_version")
@@ -84,3 +88,42 @@ def positions(conn: Connection, race_date: str, race_no: int) -> list[dict[str, 
     return [dict(r) for r in conn.execute(
         f"SELECT {', '.join(POSITION_COLUMNS)} FROM aerial_position WHERE race_date = ? AND race_no = ? "
         "ORDER BY panel, horse_no", (race_date, race_no))]
+
+
+def lane_training_rows(conn: Connection) -> pd.DataFrame:
+    """Every runner of a race whose still was read that had shape scores before its off, with the
+    aerial lane at 800 m out (panel 1) and 400 m out (panel 2) where the still showed it."""
+    return pd.read_sql(
+        """SELECT s.race_date, s.race_no, s.horse_no, r.draw, a.venue, a.surface, a.distance,
+                  s.pred_early, s.p_lead, s.exp_lane, s.p_nocover, p1.lane AS lane_800, p2.lane AS lane_400
+             FROM runner_shape s
+             JOIN runners r USING (race_date, race_no, horse_no)
+             JOIN races a USING (race_date, race_no)
+             JOIN aerial_read x ON x.race_date = s.race_date AND x.race_no = s.race_no AND x.status = 'read'
+             LEFT JOIN aerial_position p1 ON p1.race_date = s.race_date AND p1.race_no = s.race_no
+                  AND p1.horse_no = s.horse_no AND p1.panel = 1
+             LEFT JOIN aerial_position p2 ON p2.race_date = s.race_date AND p2.race_no = s.race_no
+                  AND p2.horse_no = s.horse_no AND p2.panel = 2
+            WHERE s.pred_early IS NOT NULL AND s.exp_lane IS NOT NULL
+            ORDER BY s.race_date, s.race_no, s.horse_no""", conn)
+
+
+def save_lane_models(conn: Connection, *, fitted_at: str, through: str, version: str,
+                     models: dict[str, dict[str, Any]]) -> None:
+    conn.executemany(
+        "INSERT INTO aerial_lane_model (fitted_at, frame, version, through, model_text, record_json) "
+        "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (fitted_at, frame) DO UPDATE SET model_text = excluded.model_text, "
+        "record_json = excluded.record_json",
+        [(fitted_at, frame, version, through, m["model_text"], json.dumps(m["record"])) for frame, m in models.items()])
+
+
+def latest_lane_models(conn: Connection) -> dict[str, dict[str, Any]]:
+    """The newest fit of each frame: {frame: {fitted_at, version, through, model_text, record}}."""
+    out: dict[str, dict[str, Any]] = {}
+    for r in conn.execute(
+            "SELECT m.* FROM aerial_lane_model m JOIN (SELECT frame, max(fitted_at) AS f FROM aerial_lane_model "
+            "GROUP BY frame) n ON n.frame = m.frame AND n.f = m.fitted_at"):
+        d = dict(r)
+        d["record"] = json.loads(d.pop("record_json") or "null")
+        out[d["frame"]] = d
+    return out
