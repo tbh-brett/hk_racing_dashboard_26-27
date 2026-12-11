@@ -1395,3 +1395,70 @@ where the field settles (0.832).
 **Five lanes.** The map draws rail, one off, 3 wide, 4 wide and 5+ wide, 16 px a row: 134 px for
 both frames side by side at 1,900 px. Rows are the rounded learned lane, and AS RUN draws the
 stills' own lanes on the same five.
+
+## A horse at the turn is drawn from where it settled (aerial-lane-2.0)
+
+11 Dec 2026. Brett, on the five-lane map: horses at the back do not all go wide to finish. One
+that settled on the rail looks to improve from within, usually with no choice, because it cannot
+get out while the lane outside it has horses in it.
+
+**Why.** The aerial-lane-1.0 turn model predicted the home turn on its own, from the card. It never
+saw where the horse had settled, and it drew a lane as the median of its guesses. On 13 Dec race 6
+it took the three horses drawn on the rail once settled (3, 10, 12) and moved all three out at the
+turn, to one off or three wide. Across the season it drew 7% of runners on the rail at 400 m out, where the stills
+have 23%.
+
+**What the stills say** (2,009 runners with a lane at both 800 m and 400 m out):
+
+| Third of the field at 800 m | Still on the rail at 400 m, if on it at 800 m |
+|---|---|
+| Front | 81% |
+| Middle | 54% |
+| Back | 43% |
+
+- A back-third horse on the rail is within one lane of it at 400 m 72% of the time.
+- A back-half horse on the rail with two horses alongside and wider stayed there 52% of the time
+  (255 runs). With nobody outside it, 24% (33 runs). That is Brett's mechanism, measured.
+
+**What changed.** `model/aerial_lane` (2.0) has two classifiers, each giving the chance of each of
+the five lanes:
+
+- `settle`: the lane at 800 m out, from the card.
+- `move`: the lane at 400 m out, given the lane and place at 800 m out, venue, trip and field
+  size. It is learned on the stills' own pairs.
+
+The turn is the settled lane drawn, carried through the moves. The map draws each frame's most
+likely lane, not the median. The median of a horse that either stays in or swings wide is one
+off, where it seldom is.
+
+**Walk-forward by meeting** (`claude/tools/aerial-lab`, 2026/27, from the eighth meeting):
+
+| Frame | Right lane | Lanes off | Drawn rail/one off/3/4/5+ | Actual |
+|---|---|---|---|---|
+| Settled: most likely (2.0) | 44.0% | 0.81 | 31/43/18/3/6 | 31/34/21/8/7 |
+| Settled: median (1.0) | 43.9% | 0.77 | 15/65/17/3/0 | |
+| Turn: from the settled lane (2.0) | 36.6% | 1.10 | 25/26/20/8/20 | 23/23/21/13/19 |
+| Turn: on its own (1.0) | 34.7% | 0.96 | 7/37/23/26/7 | |
+
+- Back-half horses drawn settled on the rail stay on it at the turn 59% of the time, and one off
+  35%.
+- The chain is right more often and further out when wrong. It commits inside or out where the
+  old model split the difference.
+
+**Tried and not used:**
+- Weighting every possible settled lane by its chance. It spreads the settled lane's doubt into
+  the turn and sends back-markers wide again: the inside lanes split the inside chance, so the
+  single likeliest lane lands outside.
+- "Horses alongside and wider" as an input. It is real on the stills, but counted from the card's
+  predicted lanes and places it added nothing (35.6% against 36.6%): who will be alongside whom is
+  not known before the off.
+
+**Where it is weaker.** Happy Valley 1000 m, whose settled frame is the turn: 47.9% right against
+51.3% for 1.0, on 117 runners in six meetings. That is about three runners, inside the noise, so
+every trip uses the one chain. Watch it as HV sprints accumulate.
+
+**In production:**
+- `runner_lane` gains `settle_probs` and `turn_probs`, the chance of each lane. The hover reads
+  them as "if it settles on the rail: rail 31%, one off 33%, ...".
+- `score_lanes` will not score from a fit of another version. It says so in the report, and the
+  card keeps its lanes until `scrape_aerial --fit` stores a 2.0 fit.

@@ -100,34 +100,33 @@ def run(db: Path | None = None, *, today: Date | None = None, since: str | None 
     return rep
 
 
-# which aerial lane each frame learns, and on which races (the 800 m panel is not settled at 1000 m)
-_TARGETS = {"settle": ("lane_800", lambda d: d.distance > 1000), "turn": ("lane_400", lambda d: d.distance > 0)}
-
-
 def fit_lanes(conn, rep: Report) -> None:
-    """Fit both lane models on every aerial lane read so far, each with its walk-forward record.
-    A frame short of MIN_MEETINGS meetings or MIN_RUNS runners is left as it was, and said."""
+    """Fit the lane models (model/aerial_lane) on every pair of aerial lanes read so far -- where a
+    runner was settled (800 m out) and at the home turn (400 m out) -- with their walk-forward
+    record. Races of 1000 m are left out: their 800 m panel is barely 200 m from the start. Short of
+    MIN_MEETINGS meetings or MIN_RUNS runners nothing is fitted, and the report says so."""
     rows = store.lane_training_rows(conn)
     if rows.empty:
         rep.lanes.append("no scored runner has an aerial lane yet")
         return
     feats = aerial_lane.features(rows)
-    feats = feats[~((feats.venue == "ST") & (feats.surface == "Turf") & (feats.distance == 1000))]
-    models = {}
-    for frame, (target, keep) in _TARGETS.items():
-        x = feats[keep(feats) & feats[target].notna()]
-        if x.race_date.nunique() < aerial_lane.MIN_MEETINGS or len(x) < aerial_lane.MIN_RUNS:
-            rep.lanes.append(f"{frame}: {len(x):,} runners in {x.race_date.nunique()} meetings -- too few to fit")
-            continue
-        rec = aerial_lane.walk_forward(x, target)
-        models[frame] = {"model_text": aerial_lane.fit(x, target).model_to_string(), "record": rec}
-        rep.lanes.append(f"{frame}: {len(x):,} runners; walk-forward {rec['lanes_off']} lanes off "
-                         f"against {rec['lanes_off_comment_model']} for the comment-trained lane")
-    if models:
-        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
-        with transaction(conn):
-            store.save_lane_models(conn, fitted_at=now, through=str(rows.race_date.max()), version=aerial_lane.VERSION,
-                                   models=models)
+    feats["pos800"] = feats.groupby(["race_date", "race_no"]).along_800.rank(ascending=False, pct=True)
+    x = feats[(feats.distance > 1000) & feats.lane_800.notna()]
+    if x.race_date.nunique() < aerial_lane.MIN_MEETINGS or len(x) < aerial_lane.MIN_RUNS:
+        rep.lanes.append(f"{len(x):,} runners in {x.race_date.nunique()} meetings -- too few to fit")
+        return
+    rec = aerial_lane.walk_forward(x)
+    models = {"settle": {"model_text": aerial_lane.fit_settle(x).model_to_string(), "record": rec["settle"]},
+              "turn": {"model_text": aerial_lane.fit_move(x).model_to_string(), "record": rec["turn"]}}
+    for frame in ("settle", "turn"):
+        r = rec[frame]
+        rep.lanes.append(f"{frame}: {r['runners']:,} runners; walk-forward right lane {r['right_lane']:.1%} against "
+                         f"{r['right_lane_comment_model']:.1%} for the comment-trained lane; drawn "
+                         f"{'/'.join(f'{v:.0%}' for v in r['drawn_mix'])}, actual {'/'.join(f'{v:.0%}' for v in r['actual_mix'])}")
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    with transaction(conn):
+        store.save_lane_models(conn, fitted_at=now, through=str(rows.race_date.max()), version=aerial_lane.VERSION,
+                               models=models)
 
 
 def rederive(db: Path | None = None) -> int:

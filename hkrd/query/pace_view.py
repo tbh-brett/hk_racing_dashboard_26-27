@@ -96,7 +96,7 @@ def _curves(conn: Connection, date: str, race: dict[str, Any]) -> dict[str, Any]
 
 
 def _shape(race: dict[str, Any], cv: dict[str, Any] | None, card: list[dict[str, Any]],
-           aerial_rows: list[dict[str, Any]], learned: dict[int, tuple[float | None, float | None]],
+           aerial_rows: list[dict[str, Any]], learned: dict[int, dict[str, Any]],
            lane_models: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
     """The bird's-eye frames and every runner's spot in them, predicted and, once run, actual."""
     if cv is None:
@@ -120,16 +120,16 @@ def _shape(race: dict[str, Any], cv: dict[str, Any] | None, card: list[dict[str,
     for r in card:
         sh = rs.share(r["settle_rank"], len(placed)) if r.get("settle_rank") else None
         way = r.get("way") or {}
-        lp = learned.get(r["horse_no"]) or (None, None)
+        lp = learned.get(r["horse_no"]) or {}
         out: dict[str, Any] = {
             "share": None if sh is None else round(sh, 3),
             # the lane models learned on the aerial stills where they have scored the runner; the
             # comment-trained lane and the round/through rule where they have not
-            "row": rs.row(lp[0]) if lp[0] is not None else rs.row(r.get("exp_lane")),
-            "turn_row": (rs.row(lp[1]) if lp[1] is not None
+            "row": rs.row(lp["settle"]) if lp.get("settle") is not None else rs.row(r.get("exp_lane")),
+            "turn_row": (rs.row(lp["turn"]) if lp.get("turn") is not None
                          else rs.turn_row(r.get("exp_lane"), sh, way.get("round"), way.get("through"))),
-            "lanes": ({"settle": None if lp[0] is None else round(lp[0], 2), "turn": None if lp[1] is None else round(lp[1], 2)}
-                      if lp != (None, None) else None),
+            # the most likely lane in each frame and the chance of every lane (model/aerial_lane)
+            "lanes": lp or None,
             "way": ({k: round(v, 3) for k, v in way.items() if v is not None} or None) if way else None,
             "exp_lane": None if r.get("exp_lane") is None else round(r["exp_lane"], 2),
             "run": None}

@@ -5,13 +5,15 @@ A job and not a request: pages never load LightGBM (gbm-SPEC section 6), so the 
 what this stores. jobs/score_shape calls it for every meeting it scores, so the lanes follow the
 shape scores within its ten-minute tick, and a lane refit (jobs/scrape_aerial) reaches every card
 the same way: the stored rows name the fit and the scores they came from, and a change to either
-scores the card again. The settled frame of a 1000 m race is 400 m out, the turn model's mark;
+scores the card again. Both lanes come from model/aerial_lane's chain (the settled lane, then the
+measured moves from it), each with the chance of every lane. A 1000 m race settles at the turn's mark;
 the Sha Tin straight has no rail to count lanes from and is left to the comment-trained lane.
 """
 from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import json
 from typing import Any
 
 from hkrd.model import aerial_lane
@@ -27,6 +29,11 @@ def score(conn: Connection, date: str) -> str | None:
     models = store.latest_lane_models(conn)
     if not models:
         return None
+    have = sorted({m["version"] for m in models.values()})
+    if have != [aerial_lane.VERSION] or set(models) != set(aerial_lane.FRAMES):
+        # another version is another kind of model (1.0 was a regression on each frame alone): the
+        # card keeps the lanes it has until scrape_aerial --fit stores this version's
+        return f"{date}: lanes not scored -- the stored lane fit is {'/'.join(have)}, this code reads {aerial_lane.VERSION}"
     unrun = sorted(r["race_no"] for r in gbm_store.unrun_races(conn, date))
     rows = store.card_lane_rows(conn, date, unrun)
     if rows.empty:
@@ -39,16 +46,19 @@ def score(conn: Connection, date: str) -> str | None:
     if store.lane_keys(conn, date, unrun) == {key}:
         return None
     f = aerial_lane.features(rows)
-    boosters = {k: aerial_lane.booster(m["model_text"]) for k, m in models.items()}
-    turn = aerial_lane.predict(boosters["turn"], f) if "turn" in boosters else None
+    ps = aerial_lane.settle_probs(aerial_lane.booster(models["settle"]["model_text"]), f)
+    s_lane, _ = aerial_lane.most_likely(ps)
+    pt = aerial_lane.turn_probs(aerial_lane.booster(models["turn"]["model_text"]), f, s_lane)
+    t_lane, _ = aerial_lane.most_likely(pt)
     out: list[dict[str, Any]] = []
     now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
     for i, r in enumerate(f.itertuples()):
-        settle_model = boosters.get("settle" if r.distance > 1000 else "turn")
-        settle = float(aerial_lane.predict(settle_model, f.iloc[[i]])[0]) if settle_model is not None else None
+        # a 1000 m race settles at the home turn's own mark: both frames read the turn
+        settle, sp = (s_lane[i], ps[i]) if r.distance > 1000 else (t_lane[i], pt[i])
         out.append(dict(race_date=date, race_no=int(r.race_no), horse_no=int(r.horse_no),
-                        lane_settle=None if settle is None else round(settle, 3),
-                        lane_turn=None if turn is None else round(float(turn[i]), 3),
+                        lane_settle=float(settle), lane_turn=float(t_lane[i]),
+                        settle_probs=json.dumps([round(float(v), 3) for v in sp]),
+                        turn_probs=json.dumps([round(float(v), 3) for v in pt[i]]),
                         fitted_at=fitted, inputs_key=key, scored_at=now))
     with transaction(conn):
         n = store.write_lanes(conn, date, unrun, out)
