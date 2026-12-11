@@ -25,7 +25,7 @@ from pathlib import Path
 from hkrd.derive import pace as pace_d
 from hkrd.store.connect import db_path, get_conn, init_db, transaction
 
-__all__ = ["rebuild_pace", "run", "run_landed"]
+__all__ = ["rebuild_pace", "run", "run_landed", "reread_trips"]
 
 STEPS = ("pace", "tempo", "et", "sarr", "tags", "trip")
 
@@ -35,6 +35,13 @@ class DeriveReport:
     written: dict[str, int] = field(default_factory=dict)
     skipped: dict[str, int] = field(default_factory=dict)
     errors: list[str] = field(default_factory=list)
+
+    def merge(self, sub: DeriveReport) -> None:
+        for k, v in sub.written.items():
+            self.written[k] = self.written.get(k, 0) + v
+        for k, v in sub.skipped.items():
+            self.skipped[k] = self.skipped.get(k, 0) + v
+        self.errors.extend(sub.errors)
 
     def render(self) -> str:
         lines = [f"  {k:<18} {v:>7,} rows" for k, v in self.written.items()]
@@ -180,14 +187,7 @@ def run_landed(db: Path | None = None, *, dates: list[str]) -> DeriveReport:
     target = db if db is not None else db_path()
     if not dates:
         return report
-
-    def merge(sub: DeriveReport) -> None:
-        for k, v in sub.written.items():
-            report.written[k] = report.written.get(k, 0) + v
-        for k, v in sub.skipped.items():
-            report.skipped[k] = report.skipped.get(k, 0) + v
-        report.errors.extend(sub.errors)
-
+    merge = report.merge
     for date in sorted(set(dates)):
         merge(run(target, date=date, only=("pace", "tempo", "trip")))
     conn = get_conn(target)
@@ -201,6 +201,43 @@ def run_landed(db: Path | None = None, *, dates: list[str]) -> DeriveReport:
         merge(run(target, date=date, only=("sarr",)))
     merge(run(target, only=("et", "tags")))
     return report
+
+
+def reread_trips(db: Path | None = None) -> tuple[list[str], DeriveReport]:
+    """Read again the trips of every meeting whose Comments on Running landed after they were read.
+
+    A meeting's trips are first read on results night (`run_landed`), from HKJC's placeholder,
+    because the comments are written up five to eight days later. When they landed, the nightly
+    job rebuilt the tags and nothing else, so every meeting from 21 Oct to 4 Nov 2026 kept
+    `has_comment` 0 on every run with its comments sitting in the table: 577 runs whose lane,
+    cover and traffic the Speed Map's shape models read as never stated, and a simulator whose
+    record on them could not be scored. Nothing failed, and the coverage check could not see it:
+    the rows were there, read too early.
+
+    So the question is asked of the database rather than of the night's landings -- comments
+    stored by `jobs/repair` or by hand are read too -- and a meeting still unread after its rebuild
+    is an error, never a quiet loop. Returns the dates read and what was written."""
+    from hkrd.derive import trip as trip_d
+    from hkrd.store import shape as shape_store
+
+    target = db if db is not None else db_path()
+
+    def unread() -> list[str]:
+        conn = get_conn(target)
+        try:
+            init_db(conn)
+            return sorted({d for d, text in shape_store.trip_unread(conn) if trip_d.is_comment(text)})
+        finally:
+            conn.close()
+
+    report = DeriveReport()
+    dates = unread()
+    for date in dates:
+        report.merge(run(target, date=date, only=("trip",)))
+    still = set(unread()) & set(dates)
+    report.errors += [f"{d}: comments on running stored, but its trips still read none after "
+                      "re-reading them" for d in sorted(still)]
+    return dates, report
 
 
 def main(argv: list[str] | None = None) -> int:
