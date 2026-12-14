@@ -1,5 +1,5 @@
-"""The lane models learned from HKJC's aerial stills: model/aerial_lane (the settled lane, then the
-measured moves from it to the home turn), the fit in jobs/scrape_aerial, the scoring in
+"""The lane models learned from HKJC's aerial stills: model/aerial_lane (each horse's own settled
+lane, the field drawn as a field -- rail if free -- then the measured moves to the home turn), the fit in jobs/scrape_aerial, the scoring in
 jobs/score_lanes and their use in the Form Guide's race shape (query/pace_view)."""
 from __future__ import annotations
 
@@ -21,8 +21,9 @@ from tests.test_pace_view import DATE, db  # noqa: F401  (the pace map's card, r
 
 
 def _season(meetings: int = 10, races: int = 6, field: int = 12, seed: int = 1) -> pd.DataFrame:
-    """Runners whose settled lane follows their draw more than the comment-trained lane says, and
-    whose turn lane sticks to the settled one -- a rail settler at the back mostly stays inside."""
+    """Runners whose settled lane depends on the horse ahead of them, as on the stills: the wide
+    draws sit wide, and the rest go rail / one off in turn down the field -- the rail taken by the
+    horse ahead puts a horse out, free it takes it. Their turn lane sticks to the settled one."""
     rng = np.random.default_rng(seed)
     rows = []
     for m in range(meetings):
@@ -32,18 +33,61 @@ def _season(meetings: int = 10, races: int = 6, field: int = 12, seed: int = 1) 
                                  surface="Turf", distance=1200, pred_early=rng.random(), p_lead=rng.random() / 5,
                                  exp_lane=1 + 1.5 * rng.random(), p_nocover=rng.random() / 3))
     d = aerial_lane.features(pd.DataFrame(rows))
-    d["lane_800"] = np.clip(np.round(1 + 3 * d.ndraw + rng.normal(0, 0.5, len(d))), 1, 6)
-    d["pos800"] = np.clip(d.settle_rank_share + rng.normal(0, 0.1, len(d)), 0, 1)
+    d["pos800"] = np.clip(d.settle_rank_share + rng.normal(0, 0.05, len(d)), 0, 1)
+    d["lane_800"] = 0.0
+    for _, g in d.groupby(["race_date", "race_no"]):
+        ahead = 0
+        for i in g.sort_values("pos800").index:
+            if d.at[i, "ndraw"] > 0.75:
+                lane = 3 + int(rng.random() < 0.4)
+            elif ahead == 1:
+                lane = 2 if rng.random() < 0.95 else 1            # the rail taken ahead: out
+            elif ahead == 2:
+                lane = 1 if rng.random() < 0.6 else 2             # one off ahead: in, or one-out-two-back
+            else:
+                lane = 1 if rng.random() < 0.7 else 2
+            d.at[i, "lane_800"] = lane
+            ahead = lane
     wider = (rng.random(len(d)) < np.where(d.lane_800 == 1, 0.15, 0.6)).astype(float)
     d["lane_400"] = np.clip(d.lane_800 + wider * (1 + d.pos800), 1, 7).round()
     return d
 
 
-def test_the_settled_lane_is_learned_and_beats_the_comment_trained_one() -> None:
+def test_the_settled_lanes_are_learned_and_the_field_looks_like_a_field() -> None:
     rec = aerial_lane.walk_forward(_season())
+    s = rec["settle"]
     assert rec["meetings"] == 3
-    assert rec["settle"]["right_lane"] > rec["settle"]["right_lane_comment_model"] + 0.1
-    assert abs(sum(rec["turn"]["drawn_mix"]) - 1) < 1e-6 and abs(sum(rec["settle"]["actual_mix"]) - 1) < 1e-6
+    assert s["right_lane"] > s["right_lane_comment_model"]
+    # each horse's own likeliest lane strings the middle of the field off the rail; drawn as a field it does not
+    assert s["off_rail_4_drawn"] < s["off_rail_4_own"] and s["off_rail_4_stills"] < s["off_rail_4_own"]
+    assert abs(sum(rec["turn"]["drawn_mix"]) - 1) < 1e-6 and abs(sum(s["actual_mix"]) - 1) < 1e-6
+
+
+def test_a_horse_drawn_one_off_takes_the_rail_when_it_is_free() -> None:
+    # five horses one behind another, each on its own likelier one off than on the rail
+    rows = pd.DataFrame({"race_date": "2026-12-16", "race_no": 1, "horse_no": [1, 2, 3, 4, 5, 6, 7],
+                         "settle_rank_share": [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7]})
+    probs = np.array([[0.30, 0.60, 0.10, 0, 0]] * 5 + [[0.10, 0.80, 0.10, 0, 0], [0.30, 0.10, 0.60, 0, 0]])
+    lanes = aerial_lane.draw_field(probs, rows)
+    # the first finds the rail free and takes it; the next two have it taken within two ahead; then free again
+    assert list(lanes[:5]) == [1, 2, 2, 1, 2]
+    # a horse with little chance of the rail stays out, and a wide horse is never moved
+    assert lanes[5] == 2 and lanes[6] == 3
+    assert list(aerial_lane.most_likely(probs)[0][:5]) == [2, 2, 2, 2, 2]       # on their own: a line one off
+
+
+def test_the_field_drawn_from_the_learned_chances_has_no_line_one_off() -> None:
+    d = _season()
+    own = aerial_lane.fit_settle(d)
+    race = d[(d.race_date == "2026-10-01") & (d.race_no == 1)].copy()
+    race = race[race.ndraw <= 0.5].assign(settle_rank_share=lambda z: np.linspace(0.1, 0.8, len(z)))
+    order = np.argsort(race.settle_rank_share.to_numpy())
+    probs = aerial_lane.settle_probs(own, race)
+    alone = aerial_lane.most_likely(probs)[0][order]
+    drawn = aerial_lane.draw_field(probs, race)[order]
+    assert sum(a == 2 and b == 2 for a, b in zip(alone, alone[1:])) >= 3       # on their own: a line one off
+    assert not any(a == b == c == 2 for a, b, c in zip(drawn, drawn[1:], drawn[2:]))
+    assert (drawn == 1).sum() > (alone == 1).sum()
 
 
 def test_the_turn_follows_from_where_the_horse_settled() -> None:

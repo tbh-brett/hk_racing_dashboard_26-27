@@ -18,6 +18,14 @@ level (within half a disc of each other along the course): the commonest gap bet
 them is 36 px at Happy Valley and 32 at Sha Tin, and the innermost of a level group sits 32-35 px
 from the rail line at its lower quartile at both. Lane 1 is the rail, 2 one off, 3 three wide.
 
+Some stills draw a whole field off the rail (aerial-1.1, 14 Dec). On 9 Dec Happy Valley race 6
+the rail row -- Kingdom leading, Navas G, Synergy in Action, Crossborderdude, Bullish Nova, as the
+race photo shows -- sat 43-52 px from the rail line, so a fixed RAIL_PX read half of it one off
+and Happy Brethren, alongside Kingdom, three wide. On the packed panels (780 m and 410 m out) the
+innermost disc is within RAIL_USUAL of the rail line on 93% / 89% of stills; where it is further
+but short of a lane out, the panel is measured from it (`rail_shift`): HKJC drew the field off
+the rail, not a field with nobody on it.
+
 Reads raw (aerial_disc, runners), writes aerial_position. Safe to DROP and rebuild.
 """
 from __future__ import annotations
@@ -30,21 +38,36 @@ from scipy.optimize import linear_sum_assignment
 
 from hkrd.store.coerce import parse_section_times
 
-__all__ = ["DERIVE_VERSION", "RAIL_PX", "LANE_PX", "DIGIT_COST", "CLEAR_MARGIN", "lane", "time_at", "assign"]
+__all__ = ["DERIVE_VERSION", "RAIL_PX", "LANE_PX", "RAIL_USUAL", "PACKED_PANELS", "DIGIT_COST", "CLEAR_MARGIN",
+           "lane", "rail_shift", "time_at", "assign"]
 
-DERIVE_VERSION = "aerial-1.0"
+DERIVE_VERSION = "aerial-1.1"     # 1.1: a field drawn off the rail is measured from its innermost horse
 RAIL_PX = 32.0
 LANE_PX = {"HV": 36.0, "ST": 32.0}
+RAIL_USUAL = 40.0                 # px: where the innermost disc of a packed panel nearly always is
+PACKED_PANELS = (1, 2)            # 780/800 m and 410/400 m out: someone is on the rail
 DIGIT_COST = 0.35         # a clear number outweighs a third of the field's length in order
 CLEAR_MARGIN = 0.05       # a number is "read clearly" when it beat the next likeliest by this much
 SECTION = 400
 
 
-def lane(lateral_px: float | None, venue: str) -> int | None:
-    """1 the rail, 2 one off, 3 three wide ... from a disc's distance to the inner rail."""
+def lane(lateral_px: float | None, venue: str, shift: float = 0.0) -> int | None:
+    """1 the rail, 2 one off, 3 three wide ... from a disc's distance to the inner rail, less how
+    far the panel's field was drawn off it (`rail_shift`)."""
     if lateral_px is None:
         return None
-    return 1 + max(0, int(round((lateral_px - RAIL_PX) / LANE_PX[venue])))
+    return 1 + max(0, int(round((lateral_px - shift - RAIL_PX) / LANE_PX[venue])))
+
+
+def rail_shift(laterals: Sequence[float | None], venue: str, panel: int) -> float:
+    """How far HKJC drew a packed panel's field off the rail: the innermost disc's distance beyond
+    RAIL_PX when it is past RAIL_USUAL but short of a lane out; otherwise 0 (a panel where nobody
+    is on the rail, or one near the finish, where the field fans out)."""
+    known = [v for v in laterals if v is not None]
+    if panel not in PACKED_PANELS or not known:
+        return 0.0
+    m = min(known)
+    return m - RAIL_PX if RAIL_USUAL < m < RAIL_PX + LANE_PX[venue] else 0.0
 
 
 def time_at(sections: Sequence[float], distance: int, to_finish_m: int) -> float | None:
@@ -94,10 +117,11 @@ def assign(discs: list[dict[str, Any]], runners: list[dict[str, Any]], distance:
             if d["digit"] is not None and (d["digit_margin"] or 0) >= CLEAR_MARGIN:
                 cost[i, :] += np.array([0.0 if h == d["digit"] else DIGIT_COST for h in horses])
         rows, cols = linear_sum_assignment(cost)
+        shift = rail_shift([d["lateral_px"] for d in ds], venue, panel)
         for i, j in zip(rows, cols):
             d, h = ds[i], horses[j]
             out.append({"horse_no": h, "panel": panel, "to_finish_m": to_finish, "disc": d["disc"],
-                        "lane": lane(d["lateral_px"], venue), "lateral_px": d["lateral_px"],
+                        "lane": lane(d["lateral_px"], venue, shift), "lateral_px": d["lateral_px"],
                         "by_number": int(d["digit"] == h), "cost": round(float(cost[i, j]), 3),
                         "derive_version": DERIVE_VERSION})
     return out

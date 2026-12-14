@@ -2,7 +2,8 @@
 
 HKJC publishes a race's still about a week after the meeting. Every night this looks for the
 stills of races at least MIN_AGE days old that it has not read: one request a race, a pause
-between them, a still not there yet looked for again the next night. Each still read is stored
+between them, a still not there yet looked for again the next night. An all-weather still read
+before ingest/aerial's AWT_FROM is read again (the 1.0 reader missed that track's rail). Each still read is stored
 as its discs (aerial_disc) and matched to the runners (aerial_position) at once.
 
     python -m hkrd.jobs.scrape_aerial [--db PATH] [--since YYYY-MM-DD]
@@ -70,7 +71,8 @@ def run(db: Path | None = None, *, today: Date | None = None, since: str | None 
         init_db(conn)
         races = store.to_look_for(conn, since=since or _season_start(today),
                                   until=(today - timedelta(days=MIN_AGE)).isoformat(),
-                                  retry_before=(now - RETRY).isoformat(timespec="seconds"))
+                                  retry_before=(now - RETRY).isoformat(timespec="seconds"),
+                                  awt_from=ingest_aerial.AWT_FROM)
         for k, r in enumerate(races):
             if k and pause:
                 time.sleep(pause)
@@ -79,7 +81,8 @@ def run(db: Path | None = None, *, today: Date | None = None, since: str | None 
             try:
                 image = ingest_aerial.fetch(r["race_date"], r["race_no"], session=s)
                 read = None if image is None else ingest_aerial.read(
-                    image, r["venue"], straight=(r["venue"] == "ST" and r["surface"] == "Turf" and r["distance"] == 1000))
+                    image, r["venue"], straight=(r["venue"] == "ST" and r["surface"] == "Turf" and r["distance"] == 1000),
+                    awt=r["surface"] != "Turf")
             except (requests.RequestException, ValueError, OSError) as e:
                 rep.errors.append(f"{label}: {e}")
                 continue
@@ -101,9 +104,9 @@ def run(db: Path | None = None, *, today: Date | None = None, since: str | None 
 
 
 def fit_lanes(conn, rep: Report) -> None:
-    """Fit the lane models (model/aerial_lane) on every pair of aerial lanes read so far -- where a
-    runner was settled (800 m out) and at the home turn (400 m out) -- with their walk-forward
-    record. Races of 1000 m are left out: their 800 m panel is barely 200 m from the start. Short of
+    """Fit the lane models (model/aerial_lane) on every aerial lane read so far -- where a runner
+    was settled (800 m out) and at the home turn (400 m out) -- with their walk-forward record.
+    Races of 1000 m are left out: their 800 m panel is barely 200 m from the start. Short of
     MIN_MEETINGS meetings or MIN_RUNS runners nothing is fitted, and the report says so."""
     rows = store.lane_training_rows(conn)
     if rows.empty:
@@ -123,6 +126,10 @@ def fit_lanes(conn, rep: Report) -> None:
         rep.lanes.append(f"{frame}: {r['runners']:,} runners; walk-forward right lane {r['right_lane']:.1%} against "
                          f"{r['right_lane_comment_model']:.1%} for the comment-trained lane; drawn "
                          f"{'/'.join(f'{v:.0%}' for v in r['drawn_mix'])}, actual {'/'.join(f'{v:.0%}' for v in r['actual_mix'])}")
+    s = rec["settle"]
+    rep.lanes.append(f"the field drawn as a field: 4+ horses in a row off the rail in {s['off_rail_4_drawn']:.0%} of races "
+                     f"(stills {s['off_rail_4_stills']:.0%}, each horse's own likeliest lane {s['off_rail_4_own']:.0%}; "
+                     f"right lane {s['right_lane']:.1%} against {s['right_lane_own']:.1%} on its own)")
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     with transaction(conn):
         store.save_lane_models(conn, fitted_at=now, through=str(rows.race_date.max()), version=aerial_lane.VERSION,

@@ -22,17 +22,20 @@ DISC_COLUMNS = ("panel", "disc", "to_finish_m", "x", "y", "along_px", "lateral_p
 POSITION_COLUMNS = ("horse_no", "panel", "to_finish_m", "disc", "lane", "lateral_px", "by_number", "cost", "derive_version")
 
 
-def to_look_for(conn: Connection, *, since: str, until: str, retry_before: str) -> list[dict[str, Any]]:
+def to_look_for(conn: Connection, *, since: str, until: str, retry_before: str,
+                awt_from: str | None = None) -> list[dict[str, Any]]:
     """Races with a result between `since` and `until` whose still has not been read: never looked
-    for, or found missing before `retry_before` (HKJC publishes about a week after the meeting)."""
+    for, or found missing before `retry_before` (HKJC publishes about a week after the meeting).
+    With `awt_from`, an all-weather still read by an earlier reader version counts as unread."""
     rows = conn.execute(
         """SELECT a.race_date, a.race_no, a.venue, a.surface, a.distance FROM races a
             WHERE a.race_date BETWEEN ? AND ?
               AND EXISTS (SELECT 1 FROM runners r WHERE r.race_date = a.race_date AND r.race_no = a.race_no
                                                    AND r.place IS NOT NULL)
               AND NOT EXISTS (SELECT 1 FROM aerial_read x WHERE x.race_date = a.race_date AND x.race_no = a.race_no
-                                AND (x.status = 'read' OR x.looked_at >= ?))
-            ORDER BY a.race_date, a.race_no""", (since, until, retry_before))
+                                AND ((x.status = 'read' AND (a.surface = 'Turf' OR ? IS NULL OR x.read_version >= ?))
+                                     OR (x.status != 'read' AND x.looked_at >= ?)))
+            ORDER BY a.race_date, a.race_no""", (since, until, awt_from, awt_from, retry_before))
     return [dict(r) for r in rows]
 
 

@@ -104,10 +104,11 @@ SELECT u.race_date, u.race_no, u.horse_no, u.horse_name, u.place, u.dead_heat, u
        u.lengths_behind, u.draw, u.jockey, u.trainer, u.actual_weight, u.gear, u.win_odds,
        u.section_times, u.running_positions,
        a.venue, a.course, a.surface, a.going, a.distance, a.race_class,
-       t.early_dev AS tempo_dev, t.band AS tempo_band,
+       t.early_dev AS tempo_dev, t.band AS tempo_band, rp.early_dev AS early_dev,
        {trip}
   FROM runners u JOIN races a USING (race_date, race_no)
   LEFT JOIN race_tempo t USING (race_date, race_no)
+  LEFT JOIN runner_pace rp USING (race_date, race_no, horse_no)
   LEFT JOIN runner_trip p USING (race_date, race_no, horse_no)
  WHERE u.win_odds > 0 AND u.race_date < ?
    AND EXISTS (SELECT 1 FROM runners x WHERE x.race_date = u.race_date AND x.race_no = u.race_no

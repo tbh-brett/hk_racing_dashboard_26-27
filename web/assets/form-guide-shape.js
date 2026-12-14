@@ -1,7 +1,7 @@
 /* form-guide-shape.js — the race shape drawn bird's-eye on the Form Guide's pace map, from the
  * `shape` block of /api/pacemap (query/pace_view, model/race_shape).
  *
- * Two frames: SETTLED (the first timed mark at least 350 m from the start) and the HOME TURN (the
+ * Two frames: SETTLED (the mark 800 m from home, HKJC's first aerial view) and the HOME TURN (the
  * mark 400 m from home). Across: lengths behind the leader, the leader on the right -- running to
  * the right, as the side camera sees it. Up: rail, one off, wide (three wide or wider).
  *
@@ -74,6 +74,42 @@ export function curveFor(view, frame, scenario) {
   return L.Even.map((_, i) => PACES.reduce((a, p) => a + view.odds[p] * L[p][i], 0));
 }
 
+// Horses run in rows, not single file (Brett, 14 Dec: on 9 Dec race 6 Kingdom led on the rail with
+// Happy Brethren alongside one out, 0.42 lengths back, then Navas G and Cloud Nine). Spaced by rank
+// alone, twelve horses took twelve places along the track. On HKJC's 780 m stills a horse in the
+// same lane as the one ahead is a median 1.3 lengths behind it; a lane in or out, 0.65, and within
+// half a length 41% of the time. Front to back in the expected order, a horse joins the row of the
+// horse ahead when its lane is free there and starts the next row when it is not; the field is then
+// stretched to the course and trip's spread under the pace read. Rows of horses within a length of
+// their front horse run a median 0.41 lengths apart in the row and 1.59 lengths row to row; drawn at
+// 0.30, horses alongside read as alongside (a chip is a quarter of a length here, an aerial disc most
+// of one). On the stills' own order and lanes it places a horse 0.38 lengths from where it was at
+// Happy Valley (0.40 spaced by rank) and 0.51 at Sha Tin (0.67). claude/tools/aerial-lab/rows_*.py.
+const IN_ROW = [0, 0.30, 0.60, 0.90];   // lengths behind its row's front horse, by place in the row
+const ROW_STEP = 1.59;                  // lengths between the fronts of two rows
+
+/** Each predicted horse's lengths behind the leader: rows of horses in different lanes, the field
+ *  stretched to `total` (the course's spread for the last horse). entries: {r, share, row}. */
+function rowLengths(entries, total) {
+  const order = [...entries].sort((a, b) => a.share - b.share || a.r.horse_no - b.r.horse_no);
+  const raw = new Map();
+  let front = 0;
+  let taken = new Set();
+  order.forEach((e, i) => {
+    if (i > 0 && taken.has(e.row)) {
+      front += ROW_STEP;
+      taken = new Set();
+    }
+    const k = taken.size;
+    raw.set(e.r, front + (IN_ROW[k] ?? IN_ROW[IN_ROW.length - 1] + 0.3 * (k - IN_ROW.length + 1)));
+    taken.add(e.row);
+  });
+  const last = Math.max(0, ...raw.values());
+  const out = new Map();
+  for (const [r, v] of raw) out.set(r, last > 0 ? (v * total) / last : 0);
+  return out;
+}
+
 /** Inside a row, a chip that would sit on the one ahead of it stands just behind it. */
 function spread(items) {
   for (const [row] of ROWS) {
@@ -91,13 +127,16 @@ function laneLine(runner, frame, run) {
   const way = frame === 'turn' && sh.way && !probs
     ? ` · the simulation sends it round ${Math.round((sh.way.round ?? 0) * 100)}%, through ${Math.round((sh.way.through ?? 0) * 100)}%`
     : '';
-  // the chance of every lane, so a horse that will either stay in or swing wide says so
+  // the chance of every lane, so a horse that will either stay in or swing wide says so. Settled,
+  // the row is the field drawn as a field and the chances are the horse's own; at the turn both
+  // follow from where it was drawn settled.
   const split = probs
-    ? ` · ${frame === 'turn' && sh.row != null ? `if it settles ${ROW_WORD[sh.row]}: ` : ''}`
+    ? ` · ${frame === 'turn' && sh.row != null ? `if it settles ${ROW_WORD[sh.row]}: ` : 'on its own: '}`
       + `${probs.map((p, i) => `${ROWS[i][1]} ${Math.round(p * 100)}%`).join(', ')} (HKJC's aerial view)`
     : '';
+  const drawn = probs && frame === 'settle' ? `drawn ${ROW_WORD[r]}, the field drawn front to back` : `most likely ${ROW_WORD[r]}`;
   const exp = (r == null ? 'no lane expected (no shape score)'
-    : `most likely ${ROW_WORD[r]}${!probs && frame === 'settle' ? ` (lane ${sh.exp_lane.toFixed(1)})` : ''}`) + split + way;
+    : `${drawn}${!probs && frame === 'settle' ? ` (lane ${sh.exp_lane.toFixed(1)})` : ''}`) + split + way;
   if (!run) return exp;
   const a = sh.run?.[frame];
   if (!a) return `${exp} · no call recorded`;
@@ -126,11 +165,14 @@ function frameSvg(view, fr, opts, maxL, W) {
     y2: TOP + ROW_H * ROWS.length + 1, class: 'rs-rail' }));
 
   const items = [];
+  const rowOf = (r) => (fr.name === 'turn' ? r.shape.turn_row : r.shape.row) ?? 2;
+  const lens = rowLengths(view.runners.filter((r) => r.shape && r.shape.share != null)
+    .map((r) => ({ r, share: r.shape.share, row: rowOf(r) })), at(curve, 1));
   for (const r of view.runners) {
     const sh = r.shape;
     if (!sh || sh.share == null) continue;
     const r0 = fr.name === 'turn' ? sh.turn_row : sh.row;
-    const pred = { x: X(at(curve, sh.share)), row: r0 ?? 2, known: r0 != null };
+    const pred = { x: X(lens.get(r) ?? at(curve, sh.share)), row: r0 ?? 2, known: r0 != null };
     const a = run ? sh.run?.[fr.name] : null;
     items.push(a ? { r, x: X(a.lengths ?? at(curve, a.share)), row: a.row ?? pred.row, known: a.row != null, ghost: { ...pred } }
       : { r, ...pred });
@@ -196,7 +238,7 @@ export function renderShape(view, opts) {
   const races = view.shape.races;
   const key = opts.lens === 'run'
     ? 'AS RUN · the race at its own gaps (sectional times) at both marks; lanes from HKJC\'s aerial view where it covers the mark, else its comments; a faint ring is where each horse was expected · dashed: lane not known yet'
-    : `Leader on the right · ${view.shape.lane_model ? 'each horse in its most likely lane, learned from HKJC\'s aerial view; at the turn from where it settled' : 'lanes as the shape model expects them'} · spaced by `
+    : `Leader on the right · ${view.shape.lane_model ? 'the field drawn front to back from HKJC\'s aerial view: a horse takes the rail when it is free beside it; at the turn from where it settled' : 'lanes as the shape model expects them'} · in rows, horses alongside each other as the aerial view runs them, the field as long as `
       + `${opts.scenario ? `${opts.scenario.toLowerCase()}-run` : 'all'} races of the course and trip `
       + `(${(opts.scenario ? races[opts.scenario] : races.Fast + races.Even + races.Slow).toLocaleString()}) · `
       + 'at the turn the order usually holds';

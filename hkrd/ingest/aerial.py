@@ -25,6 +25,12 @@ into one blob; a blob of two or three discs' area is split into that many by k-m
 
 The Sha Tin straight 1000 has no inner rail in the sense the others do: its stills are fetched
 and their discs kept, but no rail distance is claimed for them.
+
+The all-weather track's inner rail is drawn differently: a thick white band, not a thin line, so
+the line filter skips it and the 1.0 reader measured every all-weather horse from the next rail out
+-- 31 races, every runner three wide or wider at every mark, a nearest disc 82 px off the "rail".
+From aerial-1.1 an all-weather still (`awt`) also offers each long thick band as two lines, its two
+edges; the edge facing the field is the rail's face. A turf still reads exactly as before.
 """
 from __future__ import annotations
 
@@ -39,9 +45,10 @@ from scipy import ndimage
 
 from hkrd.ingest import aerial_digits
 
-__all__ = ["READ_VERSION", "url", "season_folder", "fetch", "read", "LAYOUT", "TO_FINISH"]
+__all__ = ["READ_VERSION", "AWT_FROM", "url", "season_folder", "fetch", "read", "LAYOUT", "TO_FINISH"]
 
-READ_VERSION = "aerial-1.0"
+READ_VERSION = "aerial-1.1"      # 1.1: the all-weather rail band (turf reads unchanged)
+AWT_FROM = "aerial-1.1"          # an all-weather still read before this is read again
 URL = ("https://racing.hkjc.com/general/-/media/Sites/JCRW/RaceResult/{season}/{ymd}/"
        "{ymd}R{race_no}_Aerial_L.jpg")
 WIDTH, HEIGHT, PANEL_H = 800, 1800, 450
@@ -139,6 +146,29 @@ def _rails(a: np.ndarray, blue: np.ndarray) -> list[dict[str, Any]]:
     return out
 
 
+def _bands(a: np.ndarray, blue: np.ndarray) -> list[dict[str, Any]]:
+    """Every long thick white band (the all-weather rail), as two lines: its top and bottom edges."""
+    gray = a.mean(axis=2)
+    sat = a.max(axis=2) - a.min(axis=2)
+    band = (gray > 215) & (sat < 40) & ~ndimage.binary_dilation(blue, iterations=4)
+    band[:TOP_TEXT] = False
+    lab, _ = ndimage.label(band)
+    out = []
+    for i, sl in enumerate(ndimage.find_objects(lab), start=1):
+        if sl[1].stop - sl[1].start < MIN_RAIL_W:
+            continue
+        m = lab[sl] == i
+        cols = np.nonzero(m.any(axis=0))[0]
+        top = m[:, cols].argmax(axis=0)
+        bottom = m.shape[0] - 1 - m[::-1, cols].argmax(axis=0)
+        if np.median(bottom - top) < 5:        # a thin line: _rails has it
+            continue
+        xs = cols + sl[1].start
+        for ys in (top + sl[0].start, bottom + sl[0].start):
+            out.append({"panel": int(np.median(ys)) // PANEL_H + 1, "xs": xs, "ys": ys, "y_med": float(np.median(ys))})
+    return out
+
+
 def _fit(xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
     return np.polyfit(xs, ys, 2 if np.ptp(xs) >= 300 else 1)
 
@@ -169,9 +199,10 @@ def _distance(poly: np.ndarray, x: float, y: float) -> float:
     return float(np.min(np.hypot(grid - x, np.polyval(poly, grid) - y)))
 
 
-def read(image: bytes, venue: str, *, straight: bool = False) -> dict[str, Any]:
+def read(image: bytes, venue: str, *, straight: bool = False, awt: bool = False) -> dict[str, Any]:
     """Every disc in the still, by panel: where it is, how far from the inner rail, and the number
-    it most looks like with how clearly. `straight` (the Sha Tin 1000) claims no rail distance."""
+    it most looks like with how clearly. `straight` (the Sha Tin 1000) claims no rail distance;
+    `awt` (an all-weather race) looks for the rail as a band as well as a line."""
     im = Image.open(io.BytesIO(image)).convert("RGB")
     if im.size != (WIDTH, HEIGHT):
         # some stills are published at half size: read every one on the same scale
@@ -181,7 +212,7 @@ def read(image: bytes, venue: str, *, straight: bool = False) -> dict[str, Any]:
     a = np.asarray(im).astype(int)
     blue = _blue(a)
     discs = _discs(a, blue)
-    rails = _rails(a, blue)
+    rails = _rails(a, blue) + (_bands(a, blue) if awt else [])
     panels = []
     for p in range(1, 5):
         mine = [d for d in discs if (p - 1) * PANEL_H <= d["y"] < p * PANEL_H]

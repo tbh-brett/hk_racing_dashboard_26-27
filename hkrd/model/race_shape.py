@@ -54,7 +54,7 @@ from typing import Any
 
 import numpy as np
 
-__all__ = ["VERSION", "PACES", "BAND_PACE", "GRID", "MIN_TEMPLATES", "SETTLE_FROM", "marks", "has_turn",
+__all__ = ["VERSION", "PACES", "BAND_PACE", "GRID", "MIN_TEMPLATES", "SETTLE_OUT", "SETTLE_FROM", "marks", "has_turn",
            "row", "turn_row", "MARGIN", "TURN_CUTS", "curves", "lengths_at", "share", "gaps", "LENGTH_M"]
 
 VERSION = "raceshape-1.0"
@@ -62,7 +62,8 @@ PACES = ("Fast", "Even", "Slow")
 BAND_PACE = {"Very Fast": "Fast", "Fast": "Fast", "Neutral": "Even", "Slow": "Slow", "Very Slow": "Slow"}
 GRID = 21                 # rank shares 0, 0.05 .. 1 at which the spacing is kept
 MIN_TEMPLATES = 15        # fewer races than this under a pace and the course's races of every pace stand in
-SETTLE_FROM = 350         # metres: the first section end at least this far out is where a field has settled
+SETTLE_OUT = 800          # metres from home: the settled frame, HKJC's first aerial view (780 m at HV, 800 at ST)
+SETTLE_FROM = 350         # metres from the start: a mark nearer the start than this is too early to have settled
 SECTION = 400             # HKJC times every section but the first over 400 m
 MARGIN = 0.10             # how much more often the simulation must send a back-half horse one way
 TURN_CUTS = (1.57, 2.0)   # expected lane: the rail up to the first, one off up to the second, wide beyond
@@ -72,11 +73,16 @@ LENGTH_M = 2.4            # metres to a length, as the simulation measures them
 def marks(distance: int, n_marks: int) -> dict[str, Any]:
     """Which timed mark is the settled frame and which the home turn, and where each falls.
 
-    HKJC's sections are 400 m but the first, so the first mark is at `distance - 400 (n - 1)` m.
-    At 1000, 1400, 1800 and 2200 m that is 200 m, too early to have settled: the next mark is used.
-    The turn is always the mark 400 m from home -- the one before the finish."""
+    HKJC's sections are 400 m but the first, so the first mark is at `distance - 400 (n - 1)` m and
+    every trip from 1200 m has a mark 800 m from home: the settled frame, where HKJC's first aerial
+    view is (Brett, 14 Dec: the 780 m view shows the race's shape best; the lane model learns from
+    it). Until then a 1600 m race was drawn settled 1200 m from home and a 2000 m race 1600 m out,
+    with lanes from the 780 m view. At 1000 m the 800 m mark is 200 m from the start, too early to
+    have settled: the next mark, the turn's, is used. The turn is the mark 400 m from home."""
     first = distance - SECTION * (n_marks - 1)
-    k = 0 if first >= SETTLE_FROM else 1
+    k = max(0, n_marks - 1 - SETTLE_OUT // SECTION)
+    if first + SECTION * k < SETTLE_FROM:
+        k += 1
     return {"settle": k, "settle_m": first + SECTION * k,
             "turn": n_marks - 2 if n_marks >= 3 else None}
 
