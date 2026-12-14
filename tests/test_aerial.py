@@ -108,6 +108,20 @@ def test_a_lane_is_counted_out_from_the_rail() -> None:
     assert derive_aerial.lane(68, "HV") == 2 and derive_aerial.lane(None, "HV") is None
 
 
+def test_a_field_drawn_off_the_rail_is_measured_from_its_innermost_horse() -> None:
+    # 9 Dec 2026 HV race 6 at 780 m: the rail row at 43-52 px from the rail line, the one-off row at 70-91
+    rail_row, one_off = [43.0, 46.5, 50.0, 50.9, 51.6], [69.8, 72.1, 81.1, 85.1, 87.0, 90.7]
+    shift = derive_aerial.rail_shift(rail_row + one_off, "HV", 1)
+    assert round(shift, 1) == 11.0
+    assert [derive_aerial.lane(v, "HV", shift) for v in rail_row] == [1] * 5
+    assert [derive_aerial.lane(v, "HV", shift) for v in one_off] == [2] * 6
+    assert [derive_aerial.lane(v, "HV") for v in (50.9, 87.0)] == [2, 3]        # what a fixed rail read
+    # a usual panel, a panel near the finish and one with nobody within a lane of the rail are left alone
+    assert derive_aerial.rail_shift([31.0, 66.0], "HV", 1) == 0.0
+    assert derive_aerial.rail_shift([45.0, 80.0], "HV", 3) == 0.0
+    assert derive_aerial.rail_shift([70.0, 100.0], "HV", 2) == 0.0
+
+
 def test_two_horses_running_level_are_told_apart_by_their_numbers() -> None:
     runners = [{"horse_no": 1, "place": 1, "section_times": "24.0; 23.0; 23.0"},
                {"horse_no": 2, "place": 2, "section_times": "24.0; 23.0; 23.2"},
