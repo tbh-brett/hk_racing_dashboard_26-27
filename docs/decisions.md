@@ -1625,3 +1625,44 @@ time. Who took the rail followed the gate: the inside-drawn horse in 76–79% of
   check fit, about 3.5 min here) and re-scores every card.
 - `scrape_aerial` re-reads the all-weather stills and refits the lane models.
 - `score_lanes` draws each field at the next tick.
+
+## Horses run in rows, and a field drawn off the rail is read from its innermost horse
+
+14 Dec 2026. Brett, with 9 Dec Happy Valley race 6's photo beside its aerial still: the map put
+twelve horses at twelve places along the track, where a real field runs side by side. Kingdom
+led on the rail with Happy Brethren alongside one out, then Navas G and Cloud Nine, and so on.
+
+**Spacing.** Each predicted horse was placed at the average race's lengths for its rank, so no
+two were level. The stills' along-track distance agrees with the sectional times (correlation
+0.99 at Happy Valley, 45 px a length; 0.96 at Sha Tin, 31 px).
+
+Gap to the horse directly ahead:
+- In the same lane: a median 1.3 lengths, and alongside it 8% of the time.
+- A lane in or out: 0.65 lengths, and within half a length 41% of the time.
+
+A Happy Valley field of 11–12 runs in about 7.6 rows.
+
+The map now builds rows front to back in the expected order. A horse joins the row of the horse
+ahead when its lane is free in that row, and starts the next row when it isn't. Horses in a row
+are 0.30 lengths apart and rows 1.59 lengths apart, and the field is stretched to the course and
+trip's spread under the pace read.
+
+Measured where horses run genuinely alongside (within a length of the row's front), the second
+horse is 0.41 lengths back. At the map's scale a chip is a quarter of a length long, so 0.41
+reads as a separate place; 0.30 reads as alongside.
+
+On the stills' own order and lanes, horses land 0.38 lengths from where they were at Happy Valley
+(0.40 when spaced by rank) and 0.51 at Sha Tin (0.67). `claude/tools/aerial-lab/rows_*.py`.
+
+**Reader offset (aerial-1.1 derive).** On 9 Dec race 6 the 780 m panel drew the whole field 15 px
+off the rail. The rail row sat 43–52 px from the rail line, so the fixed RAIL_PX read Kingdom and
+Bullish Nova one off and Happy Brethren three wide.
+
+On the packed panels (780 and 410 m out) the innermost disc is within 40 px of the rail line on
+93% / 89% of stills. Where it is further out but short of a lane, the panel is now measured from
+it. Re-derived across the season, the rail share at 780 m goes from 35.4% to 36.0% and at 410 m
+from 27.2% to 28.4%. 9 Dec race 6 reads as the photo does.
+
+The lane models refitted on the re-derived stills: settled 47.9% right (49.0% for each horse's own
+lane), turn 40.2% against 38.4% for the comment-trained lane. Production re-derives with
+`scrape_aerial --rederive`.
