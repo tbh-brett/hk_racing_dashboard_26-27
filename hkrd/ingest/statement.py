@@ -39,6 +39,10 @@ MONEY_RE = re.compile(r"^\$([\d,]+(?:\.\d+)?)$")
 # Flexi bet: "$1.5625/192" is a unit stake across 192 combinations. The dollar
 # value is the per-combination stake, not the total.
 FLEXI_MONEY_RE = re.compile(r"^\$([\d,]+(?:\.\d+)?)\s*/\s*\d+$")
+# "$5(FIELD)": a unit stake with a word after it saying a leg took the whole
+# field. Unread, ref 3914 (4 Oct 2026) had one money line instead of two and
+# was dropped -- $200 that left the account and never reached the ledger.
+NOTED_MONEY_RE = re.compile(r"^\$([\d,]+(?:\.\d+)?)\s*\([A-Za-z ]+\)$")
 DATE_RE = re.compile(r"^(\d{2})/(\d{2})/(\d{4})\s+(\d{2}:\d{2})$")
 RACE_RE = re.compile(r"^Race\s+(\d+)$", re.IGNORECASE)
 ALL_UP_FORMULA_RE = re.compile(r"^(\d+)\s*[xX]\s*(\d+)$")
@@ -50,7 +54,12 @@ BET_TYPE_KEYWORDS = (
     "win-place", "win - place", "forecast", "place", "win", "tierce",
     "trifecta", "double trio", "six up", "all up",
 )
-SUBTYPE_KEYWORDS = ("multi-banker", "multi banker")
+# The line under the pool. "Multi-Banker" lists one leg per finishing POSITION;
+# "Banker Multiple" and "Multiple" are a banker with others, and a box, in
+# either order -- ordinary selections, read the ordinary way.
+SUBTYPE_KEYWORDS = ("multi-banker", "multi banker", "banker multiple",
+                    "multiple")
+MULTI_BANKER = ("multi-banker", "multi banker")
 
 
 @dataclass
@@ -79,7 +88,7 @@ class ParseReport:
 def _money(text: str) -> float | None:
     """A plain ($60.00) or flexi ($1.5625/192) amount."""
     s = text.strip()
-    for pattern in (MONEY_RE, FLEXI_MONEY_RE):
+    for pattern in (MONEY_RE, FLEXI_MONEY_RE, NOTED_MONEY_RE):
         m = pattern.match(s)
         if m:
             return float(m.group(1).replace(",", ""))
@@ -234,13 +243,18 @@ def _parse_all_up(lines: list[str], ref: str, placed_at: str, date: str,
 
     legs = []
     for leg in raw_legs:
+        # A Triple Trio leg can bank TWO horses ("6 NIGHT PUROSANGUE +
+        # 8 FIREFOOT / Banker with ..."), so every horse above the line is a
+        # banker. `banker` stays the single one an All Up names, for the
+        # readers that expect one.
         if leg["banker_seen"] and leg["pre"] and leg["post"]:
-            banker, picks = leg["pre"][-1], leg["post"]
+            bankers, picks = leg["pre"], leg["post"]
         else:
-            banker, picks = None, leg["pre"] + leg["post"]
+            bankers, picks = [], leg["pre"] + leg["post"]
         if picks:
-            legs.append({"race_number": leg["race_number"], "banker": banker,
-                         "selections": picks})
+            legs.append({"race_number": leg["race_number"],
+                         "banker": bankers[-1] if len(bankers) == 1 else None,
+                         "bankers": bankers, "selections": picks})
 
     # The pool NAMED FOR EACH LEG, in leg order, attached to the leg it belongs
     # to. An All Up's legs need not share a pool -- 2026-09-06 ref 3593 is a
@@ -258,8 +272,7 @@ def _parse_all_up(lines: list[str], ref: str, placed_at: str, date: str,
 
     flat: list[int] = []
     for leg in legs:
-        if leg["banker"] is not None:
-            flat.append(leg["banker"])
+        flat.extend(leg["bankers"])
         flat.extend(leg["selections"])
 
     return {
@@ -307,14 +320,18 @@ def _parse_bet(block: list[str]) -> dict | None:
     bt_idx, bet_type, sub_type = _bet_type_line(lines)
     if bt_idx is None:
         return None
-    multi_banker = bool(sub_type)
-    if multi_banker:
+    multi_banker = sub_type.lower() in MULTI_BANKER
+    if sub_type:
         bet_type = f"{bet_type} {sub_type}".strip()
 
-    if "all up" in bet_type.lower() or "all-up" in bet_type.lower():
+    # A Triple Trio is one ticket over three races, the same shape as an All
+    # Up's legs. Read as one race it filed ref 3873 as OTHER in race 5 with
+    # twelve horses from three different races in it.
+    low = bet_type.lower()
+    if "all up" in low or "all-up" in low or "triple trio" in low:
         return _parse_all_up(lines, ref, placed_at, date, venue, bet_type)
 
-    start = bt_idx + (2 if multi_banker else 1)
+    start = bt_idx + (2 if sub_type else 1)
     race_idx = next((i for i in range(start, len(lines))
                      if RACE_RE.match(lines[i].strip())), None)
     if race_idx is None:
@@ -411,8 +428,12 @@ def _expand(parsed: dict) -> list[dict[str, Any]]:
     banker = parsed.get("banker")
 
     if parsed.get("is_all_up"):
-        code = ("ALLUP_WP" if "win" in text and "place" in text
+        # Quinella first: the pools are named per leg, and ref 3914 carried a
+        # quinella-quinella place into a win-place. Read by its first leg, as
+        # 3593 (QQP into a place) already was, not by the words in its last.
+        code = ("TT" if "triple trio" in text
                 else "ALLUP_QQP" if "quinella" in text
+                else "ALLUP_WP" if "win" in text and "place" in text
                 else "ALLUP_WIN" if "win" in text
                 else "ALLUP_PLACE" if "place" in text
                 else "ALLUP_OTHER")
@@ -443,14 +464,25 @@ def _expand(parsed: dict) -> list[dict[str, Any]]:
                 else "QTT_MB")
     elif "quinella - quinella place" in text or "quinella-quinella place" in text:
         code = None                      # the bundle, split below
-    elif "quinella place" in text:
+    elif ("quinella place" in text or "quinella - place" in text
+          or "quinella-place" in text):
+        # "Quinella - Place" is the place pool alone: 27 Sep ref 3779 is four
+        # lines at $10 for a $40 debit. Read as "quinella" it was filed as a
+        # Quinella, in the other pool.
         code = "QPL_BANKER" if banker else "QPL"
     elif "quinella" in text:
         code = "QIN_BANKER" if banker else "QIN"
     elif "quartet" in text or "qtt" in text:
         code = "QTT_BOX"
+    elif "forecast" in text:
+        # "Forecast / Banker Multiple": the banker first or second with any of
+        # the others. "Forecast / Multiple": the horses in either order.
+        code = ("FCT_BM" if banker else "FCT_BOX" if "multiple" in text
+                else "FCT")
     elif "tierce" in text or "trifecta" in text:
         code = "TCE_BOX"
+    elif "trio" in text:
+        code = "TRI"
     elif "place" in text:
         code = "PLACE"
     elif "win" in text:

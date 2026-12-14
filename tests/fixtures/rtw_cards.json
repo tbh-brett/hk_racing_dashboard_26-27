@@ -1,5 +1,5 @@
 {
- "_fixture_note": "Runners, jockeys and trainers for the races the two interview excerpts index, from the HKJC results pages for 2026-09-06 ST and 2026-09-16 HV as parsed by hkrd.ingest.results. The shape is the roster endpoint's runner row plus race_no.",
+ "_fixture_note": "Runners, jockeys and trainers for the races the interview fixtures index. 2026-09-06 ST and 2026-09-16 HV from the HKJC results pages as parsed by hkrd.ingest.results; 2026-10-04 and 2026-10-11 ST from the dashboard's roster endpoint (fetched 2026-10-12). The shape is the roster endpoint's runner row plus race_no, Chinese names left out.",
  "2026-09-06": [
   {
    "horse_no": 1,
@@ -698,6 +698,866 @@
    "jockey": "H Bentley",
    "trainer": "K H Ting",
    "race_no": 8
+  }
+ ],
+ "2026-10-11": [
+  {
+   "horse_no": 1,
+   "horse_name": "CROSSBORDERDUDE",
+   "name_zh": null,
+   "jockey": "A Atzeni",
+   "trainer": "J Size",
+   "race_no": 3
+  },
+  {
+   "horse_no": 2,
+   "horse_name": "CALL ME SPARKLE",
+   "name_zh": null,
+   "jockey": "J Orman",
+   "trainer": "K W Lui",
+   "race_no": 3
+  },
+  {
+   "horse_no": 3,
+   "horse_name": "INVINCIBLE STARR",
+   "name_zh": null,
+   "jockey": "M F Poon",
+   "trainer": "D J Hall",
+   "race_no": 3
+  },
+  {
+   "horse_no": 4,
+   "horse_name": "MIGHTY PROFIT",
+   "name_zh": null,
+   "jockey": "C L Chau",
+   "trainer": "D Eustace",
+   "race_no": 3
+  },
+  {
+   "horse_no": 5,
+   "horse_name": "SILVER BLAZE",
+   "name_zh": null,
+   "jockey": "H Y Yuen",
+   "trainer": "P F Yiu",
+   "race_no": 3
+  },
+  {
+   "horse_no": 6,
+   "horse_name": "HOLMES A COURT",
+   "name_zh": null,
+   "jockey": "B Avdulla",
+   "trainer": "D Eustace",
+   "race_no": 3
+  },
+  {
+   "horse_no": 7,
+   "horse_name": "MABUBU",
+   "name_zh": null,
+   "jockey": "C Y Ho",
+   "trainer": "W Y So",
+   "race_no": 3
+  },
+  {
+   "horse_no": 8,
+   "horse_name": "LITTLE MONSTER",
+   "name_zh": null,
+   "jockey": "K C Leung",
+   "trainer": "W K Mo",
+   "race_no": 3
+  },
+  {
+   "horse_no": 9,
+   "horse_name": "LUCKY DOCTOR",
+   "name_zh": null,
+   "jockey": "P N Wong",
+   "trainer": "P C Ng",
+   "race_no": 3
+  },
+  {
+   "horse_no": 10,
+   "horse_name": "WARRIORS DREAM",
+   "name_zh": null,
+   "jockey": "E C W Wong",
+   "trainer": "C Fownes",
+   "race_no": 3
+  },
+  {
+   "horse_no": 11,
+   "horse_name": "SUPER DRAGON",
+   "name_zh": null,
+   "jockey": "A Badel",
+   "trainer": "M Newnham",
+   "race_no": 3
+  },
+  {
+   "horse_no": 12,
+   "horse_name": "BEST FARM",
+   "name_zh": null,
+   "jockey": "M L Yeung",
+   "trainer": "K L Man",
+   "race_no": 3
+  },
+  {
+   "horse_no": 1,
+   "horse_name": "LUCY IN THE SKY",
+   "name_zh": null,
+   "jockey": "P N Wong",
+   "trainer": "Y S Tsui",
+   "race_no": 4
+  },
+  {
+   "horse_no": 2,
+   "horse_name": "BUSTLING CITY",
+   "name_zh": null,
+   "jockey": "B Avdulla",
+   "trainer": "D A Hayes",
+   "race_no": 4
+  },
+  {
+   "horse_no": 3,
+   "horse_name": "MIGHTY COMMANDER",
+   "name_zh": null,
+   "jockey": "C Y Ho",
+   "trainer": "C Fownes",
+   "race_no": 4
+  },
+  {
+   "horse_no": 4,
+   "horse_name": "SKY CAP",
+   "name_zh": null,
+   "jockey": "K C Leung",
+   "trainer": "C Fownes",
+   "race_no": 4
+  },
+  {
+   "horse_no": 5,
+   "horse_name": "MUST GO",
+   "name_zh": null,
+   "jockey": "K Teetan",
+   "trainer": "J Size",
+   "race_no": 4
+  },
+  {
+   "horse_no": 6,
+   "horse_name": "CALA DEI MORI",
+   "name_zh": null,
+   "jockey": "E C W Wong",
+   "trainer": "C S Shum",
+   "race_no": 4
+  },
+  {
+   "horse_no": 7,
+   "horse_name": "TOGETHER WE VALUE",
+   "name_zh": null,
+   "jockey": "H Bentley",
+   "trainer": "C H Yip",
+   "race_no": 4
+  },
+  {
+   "horse_no": 8,
+   "horse_name": "KEMPES",
+   "name_zh": null,
+   "jockey": "A Atzeni",
+   "trainer": "D J Hall",
+   "race_no": 4
+  },
+  {
+   "horse_no": 9,
+   "horse_name": "ZHUANG YUAN GLORY",
+   "name_zh": null,
+   "jockey": "H Y Yuen",
+   "trainer": "J Cummings",
+   "race_no": 4
+  },
+  {
+   "horse_no": 10,
+   "horse_name": "DRAGON JOY",
+   "name_zh": null,
+   "jockey": "M Chadwick",
+   "trainer": "P F Yiu",
+   "race_no": 4
+  },
+  {
+   "horse_no": 1,
+   "horse_name": "JUICY DRAGON",
+   "name_zh": null,
+   "jockey": "L Ferraris",
+   "trainer": "K L Man",
+   "race_no": 5
+  },
+  {
+   "horse_no": 2,
+   "horse_name": "MEGA CAPTAIN",
+   "name_zh": null,
+   "jockey": "Z Purton",
+   "trainer": "C H Yip",
+   "race_no": 5
+  },
+  {
+   "horse_no": 3,
+   "horse_name": "SOMELOVEFROMABOVE",
+   "name_zh": null,
+   "jockey": "J Orman",
+   "trainer": "C Fownes",
+   "race_no": 5
+  },
+  {
+   "horse_no": 4,
+   "horse_name": "CENTRAL BANK",
+   "name_zh": null,
+   "jockey": "C L Chau",
+   "trainer": "D Eustace",
+   "race_no": 5
+  },
+  {
+   "horse_no": 5,
+   "horse_name": "TACTICAL ACE",
+   "name_zh": null,
+   "jockey": "M Chadwick",
+   "trainer": "W Y So",
+   "race_no": 5
+  },
+  {
+   "horse_no": 6,
+   "horse_name": "ARMOUR WAR EAGLE",
+   "name_zh": null,
+   "jockey": "K C Leung",
+   "trainer": "M Newnham",
+   "race_no": 5
+  },
+  {
+   "horse_no": 7,
+   "horse_name": "GOOD CHAP",
+   "name_zh": null,
+   "jockey": "P N Wong",
+   "trainer": "D J Hall",
+   "race_no": 5
+  },
+  {
+   "horse_no": 8,
+   "horse_name": "GIANT LEAP",
+   "name_zh": null,
+   "jockey": "H Y Yuen",
+   "trainer": "P F Yiu",
+   "race_no": 5
+  },
+  {
+   "horse_no": 9,
+   "horse_name": "GROUPER",
+   "name_zh": null,
+   "jockey": "E C W Wong",
+   "trainer": "C S Shum",
+   "race_no": 5
+  },
+  {
+   "horse_no": 10,
+   "horse_name": "GIANT SPIRIT",
+   "name_zh": null,
+   "jockey": "H T Mo",
+   "trainer": "Y S Tsui",
+   "race_no": 5
+  },
+  {
+   "horse_no": 11,
+   "horse_name": "KING'S ARROW",
+   "name_zh": null,
+   "jockey": "L Hewitson",
+   "trainer": "B Crawford",
+   "race_no": 5
+  },
+  {
+   "horse_no": 12,
+   "horse_name": "NOBLE DELUXE",
+   "name_zh": null,
+   "jockey": "A Atzeni",
+   "trainer": "J Size",
+   "race_no": 5
+  },
+  {
+   "horse_no": 1,
+   "horse_name": "BEAUTY CRESCENT",
+   "name_zh": null,
+   "jockey": "Y L Chung",
+   "trainer": "A S Cruz",
+   "race_no": 10
+  },
+  {
+   "horse_no": 2,
+   "horse_name": "TITAN PEGASUS",
+   "name_zh": null,
+   "jockey": "C L Chau",
+   "trainer": "D Eustace",
+   "race_no": 10
+  },
+  {
+   "horse_no": 3,
+   "horse_name": "FIT FOR BEAUTY",
+   "name_zh": null,
+   "jockey": "A Atzeni",
+   "trainer": "J Size",
+   "race_no": 10
+  },
+  {
+   "horse_no": 4,
+   "horse_name": "EVERYONE'S STAR",
+   "name_zh": null,
+   "jockey": "B Avdulla",
+   "trainer": "F C Lor",
+   "race_no": 10
+  },
+  {
+   "horse_no": 5,
+   "horse_name": "FORTUNE LINK",
+   "name_zh": null,
+   "jockey": "H Y Yuen",
+   "trainer": "P F Yiu",
+   "race_no": 10
+  },
+  {
+   "horse_no": 6,
+   "horse_name": "SO NAIVE",
+   "name_zh": null,
+   "jockey": "L Hewitson",
+   "trainer": "B Crawford",
+   "race_no": 10
+  },
+  {
+   "horse_no": 7,
+   "horse_name": "CHIU CHOW SPIRIT",
+   "name_zh": null,
+   "jockey": "A Badel",
+   "trainer": "K L Man",
+   "race_no": 10
+  },
+  {
+   "horse_no": 8,
+   "horse_name": "STAY COSMIC",
+   "name_zh": null,
+   "jockey": "M F Poon",
+   "trainer": "D A Hayes",
+   "race_no": 10
+  },
+  {
+   "horse_no": 9,
+   "horse_name": "CELESTIAL HERO",
+   "name_zh": null,
+   "jockey": "Z Purton",
+   "trainer": "D J Whyte",
+   "race_no": 10
+  },
+  {
+   "horse_no": 10,
+   "horse_name": "DO YOUR PART",
+   "name_zh": null,
+   "jockey": "P N Wong",
+   "trainer": "K W Lui",
+   "race_no": 10
+  },
+  {
+   "horse_no": 11,
+   "horse_name": "ANOTHER ZONDA",
+   "name_zh": null,
+   "jockey": "E C W Wong",
+   "trainer": "Y S Tsui",
+   "race_no": 10
+  },
+  {
+   "horse_no": 12,
+   "horse_name": "GULU GOGO",
+   "name_zh": null,
+   "jockey": "K Teetan",
+   "trainer": "W K Mo",
+   "race_no": 10
+  },
+  {
+   "horse_no": 13,
+   "horse_name": "SUPER UNICORN",
+   "name_zh": null,
+   "jockey": "M Chadwick",
+   "trainer": "M Newnham",
+   "race_no": 10
+  },
+  {
+   "horse_no": 14,
+   "horse_name": "TANG HEART",
+   "name_zh": null,
+   "jockey": "C Y Ho",
+   "trainer": "C Fownes",
+   "race_no": 10
+  },
+  {
+   "horse_no": 1,
+   "horse_name": "STORM RIDER",
+   "name_zh": null,
+   "jockey": "H Y Yuen",
+   "trainer": "D A Hayes",
+   "race_no": 11
+  },
+  {
+   "horse_no": 2,
+   "horse_name": "RISING FORCE",
+   "name_zh": null,
+   "jockey": "Z Purton",
+   "trainer": "P F Yiu",
+   "race_no": 11
+  },
+  {
+   "horse_no": 3,
+   "horse_name": "KA YING ATTACK",
+   "name_zh": null,
+   "jockey": "M F Poon",
+   "trainer": "D J Hall",
+   "race_no": 11
+  },
+  {
+   "horse_no": 4,
+   "horse_name": "YOUNG CHAMPION",
+   "name_zh": null,
+   "jockey": "A Atzeni",
+   "trainer": "J Size",
+   "race_no": 11
+  },
+  {
+   "horse_no": 5,
+   "horse_name": "SELF IMPROVEMENT",
+   "name_zh": null,
+   "jockey": "H T Mo",
+   "trainer": "K L Man",
+   "race_no": 11
+  },
+  {
+   "horse_no": 6,
+   "horse_name": "TURQUOISE VELOCITY",
+   "name_zh": null,
+   "jockey": "K Teetan",
+   "trainer": "K W Lui",
+   "race_no": 11
+  },
+  {
+   "horse_no": 7,
+   "horse_name": "JOHANNES BRAHMS",
+   "name_zh": null,
+   "jockey": "C Y Ho",
+   "trainer": "P C Ng",
+   "race_no": 11
+  },
+  {
+   "horse_no": 8,
+   "horse_name": "SON PAK FU",
+   "name_zh": null,
+   "jockey": "P N Wong",
+   "trainer": "A S Cruz",
+   "race_no": 11
+  },
+  {
+   "horse_no": 9,
+   "horse_name": "BLAZING WIND",
+   "name_zh": null,
+   "jockey": "R Kingscote",
+   "trainer": "C S Shum",
+   "race_no": 11
+  },
+  {
+   "horse_no": 10,
+   "horse_name": "BRAVE STAR",
+   "name_zh": null,
+   "jockey": "H Bentley",
+   "trainer": "K W Lui",
+   "race_no": 11
+  },
+  {
+   "horse_no": 11,
+   "horse_name": "JUMBO TREASURE",
+   "name_zh": null,
+   "jockey": "K C Leung",
+   "trainer": "W K Mo",
+   "race_no": 11
+  },
+  {
+   "horse_no": 12,
+   "horse_name": "PAKISTAN LEGACY",
+   "name_zh": null,
+   "jockey": "M Chadwick",
+   "trainer": "W Y So",
+   "race_no": 11
+  }
+ ],
+ "2026-10-04": [
+  {
+   "horse_no": 1,
+   "horse_name": "CHANCHENG GLORY",
+   "name_zh": null,
+   "jockey": "C L Chau",
+   "trainer": "K W Lui",
+   "race_no": 3
+  },
+  {
+   "horse_no": 2,
+   "horse_name": "TALENTS AMBITION",
+   "name_zh": null,
+   "jockey": "Z Purton",
+   "trainer": "M Newnham",
+   "race_no": 3
+  },
+  {
+   "horse_no": 3,
+   "horse_name": "SING DRAGON",
+   "name_zh": null,
+   "jockey": "M Chadwick",
+   "trainer": "W Y So",
+   "race_no": 3
+  },
+  {
+   "horse_no": 4,
+   "horse_name": "GORGEOUS WIN",
+   "name_zh": null,
+   "jockey": "R Kingscote",
+   "trainer": "C S Shum",
+   "race_no": 3
+  },
+  {
+   "horse_no": 5,
+   "horse_name": "AWESOME FLUKE",
+   "name_zh": null,
+   "jockey": "H Y Yuen",
+   "trainer": "P F Yiu",
+   "race_no": 3
+  },
+  {
+   "horse_no": 6,
+   "horse_name": "DEFINITIVE",
+   "name_zh": null,
+   "jockey": "K Teetan",
+   "trainer": "D Eustace",
+   "race_no": 3
+  },
+  {
+   "horse_no": 7,
+   "horse_name": "SKY VINO",
+   "name_zh": null,
+   "jockey": "A Badel",
+   "trainer": "C Fownes",
+   "race_no": 3
+  },
+  {
+   "horse_no": 8,
+   "horse_name": "LOCH TAY",
+   "name_zh": null,
+   "jockey": "H Bentley",
+   "trainer": "D Eustace",
+   "race_no": 3
+  },
+  {
+   "horse_no": 1,
+   "horse_name": "SMART AVENUE",
+   "name_zh": null,
+   "jockey": "H Bentley",
+   "trainer": "C H Yip",
+   "race_no": 8
+  },
+  {
+   "horse_no": 2,
+   "horse_name": "POCKETING",
+   "name_zh": null,
+   "jockey": "B Avdulla",
+   "trainer": "D A Hayes",
+   "race_no": 8
+  },
+  {
+   "horse_no": 3,
+   "horse_name": "CALL ME MAGNIFIQUE",
+   "name_zh": null,
+   "jockey": "M F Poon",
+   "trainer": "C S Shum",
+   "race_no": 8
+  },
+  {
+   "horse_no": 4,
+   "horse_name": "GLITTERING LEGEND",
+   "name_zh": null,
+   "jockey": "C L Chau",
+   "trainer": "D Eustace",
+   "race_no": 8
+  },
+  {
+   "horse_no": 5,
+   "horse_name": "FLOW WATER FLOW",
+   "name_zh": null,
+   "jockey": "Z Purton",
+   "trainer": "J Size",
+   "race_no": 8
+  },
+  {
+   "horse_no": 6,
+   "horse_name": "MIGHTY STRENGTH",
+   "name_zh": null,
+   "jockey": "H T Mo",
+   "trainer": "P F Yiu",
+   "race_no": 8
+  },
+  {
+   "horse_no": 7,
+   "horse_name": "KING EQUINE",
+   "name_zh": null,
+   "jockey": "R Kingscote",
+   "trainer": "C S Shum",
+   "race_no": 8
+  },
+  {
+   "horse_no": 8,
+   "horse_name": "BIG RETURN",
+   "name_zh": null,
+   "jockey": "A Badel",
+   "trainer": "J Richards",
+   "race_no": 8
+  },
+  {
+   "horse_no": 9,
+   "horse_name": "HYMNBOOK",
+   "name_zh": null,
+   "jockey": "C Y Ho",
+   "trainer": "C Fownes",
+   "race_no": 8
+  },
+  {
+   "horse_no": 10,
+   "horse_name": "FOREVER FOLKS",
+   "name_zh": null,
+   "jockey": "A Atzeni",
+   "trainer": "C S Shum",
+   "race_no": 8
+  },
+  {
+   "horse_no": 11,
+   "horse_name": "DREAMING TOGETHER",
+   "name_zh": null,
+   "jockey": "K Teetan",
+   "trainer": "B Crawford",
+   "race_no": 8
+  },
+  {
+   "horse_no": 1,
+   "horse_name": "HORSEPOWER",
+   "name_zh": null,
+   "jockey": "A Atzeni",
+   "trainer": "F C Lor",
+   "race_no": 10
+  },
+  {
+   "horse_no": 2,
+   "horse_name": "ALPHA STRIKE",
+   "name_zh": null,
+   "jockey": "J Orman",
+   "trainer": "C Fownes",
+   "race_no": 10
+  },
+  {
+   "horse_no": 3,
+   "horse_name": "METRO POWER",
+   "name_zh": null,
+   "jockey": "L Hewitson",
+   "trainer": "D A Hayes",
+   "race_no": 10
+  },
+  {
+   "horse_no": 4,
+   "horse_name": "CELESTIAL HERO",
+   "name_zh": null,
+   "jockey": "Z Purton",
+   "trainer": "D J Whyte",
+   "race_no": 10
+  },
+  {
+   "horse_no": 5,
+   "horse_name": "ETERNAL FORTUNE",
+   "name_zh": null,
+   "jockey": "P N Wong",
+   "trainer": "C S Shum",
+   "race_no": 10
+  },
+  {
+   "horse_no": 6,
+   "horse_name": "SMART OINK",
+   "name_zh": null,
+   "jockey": "H Y Yuen",
+   "trainer": "P F Yiu",
+   "race_no": 10
+  },
+  {
+   "horse_no": 7,
+   "horse_name": "CASA OF HONOR",
+   "name_zh": null,
+   "jockey": "M F Poon",
+   "trainer": "C W Chang",
+   "race_no": 10
+  },
+  {
+   "horse_no": 8,
+   "horse_name": "MICKLEY",
+   "name_zh": null,
+   "jockey": "K C Leung",
+   "trainer": "J Size",
+   "race_no": 10
+  },
+  {
+   "horse_no": 9,
+   "horse_name": "CONGHUA GALAXY",
+   "name_zh": null,
+   "jockey": "L Ferraris",
+   "trainer": "B Crawford",
+   "race_no": 10
+  },
+  {
+   "horse_no": 10,
+   "horse_name": "INVINCIBLE STEED",
+   "name_zh": null,
+   "jockey": "C Y Ho",
+   "trainer": "Y S Tsui",
+   "race_no": 10
+  },
+  {
+   "horse_no": 11,
+   "horse_name": "NOTTHESILLYONE",
+   "name_zh": null,
+   "jockey": "R Kingscote",
+   "trainer": "M Newnham",
+   "race_no": 10
+  },
+  {
+   "horse_no": 12,
+   "horse_name": "JIN SHENG",
+   "name_zh": null,
+   "jockey": "C L Chau",
+   "trainer": "K L Man",
+   "race_no": 10
+  },
+  {
+   "horse_no": 13,
+   "horse_name": "LUCKY CANDY",
+   "name_zh": null,
+   "jockey": "K Teetan",
+   "trainer": "W K Mo",
+   "race_no": 10
+  },
+  {
+   "horse_no": 14,
+   "horse_name": "LAHORE",
+   "name_zh": null,
+   "jockey": "A Badel",
+   "trainer": "J Richards",
+   "race_no": 10
+  },
+  {
+   "horse_no": 1,
+   "horse_name": "HELENE SUPAFEELING",
+   "name_zh": null,
+   "jockey": "C L Chau",
+   "trainer": "D Eustace",
+   "race_no": 11
+  },
+  {
+   "horse_no": 2,
+   "horse_name": "SOLID STATE",
+   "name_zh": null,
+   "jockey": "Z Purton",
+   "trainer": "F C Lor",
+   "race_no": 11
+  },
+  {
+   "horse_no": 3,
+   "horse_name": "LUCY IN THE SKY",
+   "name_zh": null,
+   "jockey": "P N Wong",
+   "trainer": "Y S Tsui",
+   "race_no": 11
+  },
+  {
+   "horse_no": 4,
+   "horse_name": "GOLD PATCH",
+   "name_zh": null,
+   "jockey": "C Y Ho",
+   "trainer": "K W Lui",
+   "race_no": 11
+  },
+  {
+   "horse_no": 5,
+   "horse_name": "BUNTA BABY",
+   "name_zh": null,
+   "jockey": "L Ferraris",
+   "trainer": "K L Man",
+   "race_no": 11
+  },
+  {
+   "horse_no": 6,
+   "horse_name": "RADIANT PATH",
+   "name_zh": null,
+   "jockey": "M Chadwick",
+   "trainer": "W K Mo",
+   "race_no": 11
+  },
+  {
+   "horse_no": 7,
+   "horse_name": "GRAND EAGLE",
+   "name_zh": null,
+   "jockey": "A Atzeni",
+   "trainer": "J Cummings",
+   "race_no": 11
+  },
+  {
+   "horse_no": 8,
+   "horse_name": "CITY GOLD BANNER",
+   "name_zh": null,
+   "jockey": "J Orman",
+   "trainer": "J Richards",
+   "race_no": 11
+  },
+  {
+   "horse_no": 9,
+   "horse_name": "ALMIGHTY LIGHTNING",
+   "name_zh": null,
+   "jockey": "K C Leung",
+   "trainer": "K L Man",
+   "race_no": 11
+  },
+  {
+   "horse_no": 10,
+   "horse_name": "PACKING GLORY",
+   "name_zh": null,
+   "jockey": "H Y Yuen",
+   "trainer": "P F Yiu",
+   "race_no": 11
+  },
+  {
+   "horse_no": 11,
+   "horse_name": "SHANGHAI WARRIOR",
+   "name_zh": null,
+   "jockey": "L Hewitson",
+   "trainer": "C S Shum",
+   "race_no": 11
+  },
+  {
+   "horse_no": 12,
+   "horse_name": "VULCANUS",
+   "name_zh": null,
+   "jockey": "H T Mo",
+   "trainer": "Y S Tsui",
+   "race_no": 11
+  },
+  {
+   "horse_no": 13,
+   "horse_name": "LIFELINE EXPRESS",
+   "name_zh": null,
+   "jockey": "H Bentley",
+   "trainer": "J Size",
+   "race_no": 11
+  },
+  {
+   "horse_no": 14,
+   "horse_name": "MASTER PAYMENT",
+   "name_zh": null,
+   "jockey": "A Badel",
+   "trainer": "C H Yip",
+   "race_no": 11
   }
  ]
 }
