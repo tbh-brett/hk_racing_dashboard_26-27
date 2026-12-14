@@ -1462,3 +1462,85 @@ every trip uses the one chain. Watch it as HV sprints accumulate.
   them as "if it settles on the rail: rail 31%, one off 33%, ...".
 - `score_lanes` will not score from a fit of another version. It says so in the report, and the
   card keeps its lanes until `scrape_aerial --fit` stores a 2.0 fit.
+
+---
+
+## The draw at Happy Valley doubles a horse's chance, and the market already knows
+
+First re-measurement from the owner's 25-26 Roster Audit Vault, per
+`docs/vault-inventory.md` §3.3. The gate block was chosen first because gate is
+assigned by random ballot: a deviation is track and pace bias, not horse
+quality, which makes it the only block in the vault where a finding is close to
+causal.
+
+**The vault's arithmetic is right.** Re-run against `hkrd.db` over the vault's
+own window (2025-09-07 → 2026-07-15), de-vigged per race, with the vault's own
+definitions (place = finishing 1/2/3; ST/HV/ST AWT as separate courses):
+
+| cell | vault Win A/E / IV | archive Win A/E / IV | n |
+|---|---|---|---|
+| HV gate 1 | 1.25 / 2.01 | 1.26 / 2.02 | 318 (vault 319) |
+| HV gate 8 | 0.78 / 0.62 | 0.78 / 0.62 | 319 |
+| HV gate 11 | 0.77 / 0.50 | 0.77 / 0.50 | 303 (vault 304) |
+| HV gate 12 | 0.91 / 0.56 | 0.91 / 0.56 | 290 |
+| ST gate 2 | 1.09 / 1.37 | 1.09 / 1.36 | 457 |
+| ST gate 3 | 1.17 / 1.34 | 1.17 / 1.33 | 457 |
+| ST gate 5 | 0.76 / 0.83 | 0.76 / 0.82 | 456 |
+| ST gate 9 | 1.31 / 1.11 | 1.31 / 1.11 | 443 |
+| ST AWT gate 3 | 1.89 / 2.24 | 1.89 / 2.23 | 84 |
+
+Two independent pipelines over two databases agree to two decimals. Course
+aggregates land at A/E 1.00 / 1.01 / 1.00, which is the de-vig working.
+
+**The conclusion those figures support is much weaker than the figures look.**
+Testing all 40 gate cells, three ways:
+
+| what is being asked | cells clearing at 95% | expected by chance |
+|---|---|---|
+| Does this gate win at a different **rate** than its course? (IV, Wilson) | **8 of 40** | 2.0 |
+| Does this gate beat the **price** to win? (A/E, Poisson) | 2 of 40 | 2.0 |
+| Does this gate beat the **price** to place? (A/E) | **0 of 40** | 2.0 |
+
+The frequency effect is real and large — eight cells at four times the chance
+rate. The pricing effect is indistinguishable from noise on the win and absent
+on the place. The gate matters enormously to who wins and not at all to whether
+the bet is good.
+
+HV gate 1 is the whole story in one row. It wins **17.3% [13.5%, 21.8%]**
+against an HV baseline of 8.6% — an interval nowhere near baseline, on 318
+runs. Its A/E is 1.26 **[0.93, 1.59]**, which contains 1.00. The rail at Happy
+Valley roughly doubles a horse's chance of winning, and the market has that
+priced. The same holds inverted at HV gates 8, 11 and 12 (IV 0.62, 0.50, 0.56,
+every one clearing; A/E 0.78, 0.77, 0.91, not one of them clearing).
+
+The two A/E cells that do clear are ST AWT gate 8 (0.34, n=84) and gate 12
+(0.20, n=79) — the smallest samples on the board, both saying a gate loses
+rather than that one wins. Against 2.0 expected by chance from 40 cells, they
+are what chance looks like.
+
+This is exactly the reading rule the vault's own methodology note writes down:
+*high IV with A/E near 1 means a real effect the market has already priced in.*
+The framework was right. What does not survive is reading the A/E column as an
+edge.
+
+**Decisions.**
+
+- **Nothing is built for this.** `slices.DIMENSIONS` already has `draw`, and
+  `pivot("draw", "venue")` reproduces the entire block. The honest outcome is a
+  saved Lookup view, per the brief's §2.2.
+- **No staking rule, and HV gate 1 in particular is not one.** `docs/start-here.md`
+  §8 and the Model Analysis page already say the model does not beat the market;
+  a gate that wins twice as often at a correct price does not change that. The
+  temptation here is unusually strong because the IV is so large and so real.
+- **Gate belongs on a page as a handicapping fact, not a value signal.** If it
+  surfaces anywhere it should carry the IV, because that is the column with
+  something in it, and its A/E beside it saying the price is fair.
+- **Season phase is not needed to answer this**, so the phase dimension
+  (`vault-inventory.md` M6) is not blocked behind it.
+
+**One schema trap, found the hard way.** `races.course` is the *rail position*
+(A, A+3, B, B+2, C, C+3, AWT), which is what the vault calls "rail" and what
+`DIMENSIONS["course"]` exposes. Aliasing a computed venue/surface label as
+`course` in a query silently binds `GROUP BY course` to the real column, so the
+rows come back grouped by rail with a plausible-looking label attached, and
+Happy Valley disappears into Sha Tin. Name the alias anything else.
