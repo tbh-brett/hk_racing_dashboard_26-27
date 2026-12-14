@@ -2,7 +2,8 @@
 
 HKJC publishes a race's still about a week after the meeting. Every night this looks for the
 stills of races at least MIN_AGE days old that it has not read: one request a race, a pause
-between them, a still not there yet looked for again the next night. Each still read is stored
+between them, a still not there yet looked for again the next night. An all-weather still read
+before ingest/aerial's AWT_FROM is read again (the 1.0 reader missed that track's rail). Each still read is stored
 as its discs (aerial_disc) and matched to the runners (aerial_position) at once.
 
     python -m hkrd.jobs.scrape_aerial [--db PATH] [--since YYYY-MM-DD]
@@ -70,7 +71,8 @@ def run(db: Path | None = None, *, today: Date | None = None, since: str | None 
         init_db(conn)
         races = store.to_look_for(conn, since=since or _season_start(today),
                                   until=(today - timedelta(days=MIN_AGE)).isoformat(),
-                                  retry_before=(now - RETRY).isoformat(timespec="seconds"))
+                                  retry_before=(now - RETRY).isoformat(timespec="seconds"),
+                                  awt_from=ingest_aerial.AWT_FROM)
         for k, r in enumerate(races):
             if k and pause:
                 time.sleep(pause)
@@ -79,7 +81,8 @@ def run(db: Path | None = None, *, today: Date | None = None, since: str | None 
             try:
                 image = ingest_aerial.fetch(r["race_date"], r["race_no"], session=s)
                 read = None if image is None else ingest_aerial.read(
-                    image, r["venue"], straight=(r["venue"] == "ST" and r["surface"] == "Turf" and r["distance"] == 1000))
+                    image, r["venue"], straight=(r["venue"] == "ST" and r["surface"] == "Turf" and r["distance"] == 1000),
+                    awt=r["surface"] != "Turf")
             except (requests.RequestException, ValueError, OSError) as e:
                 rep.errors.append(f"{label}: {e}")
                 continue

@@ -52,6 +52,40 @@ def test_the_reader_finds_every_disc_the_rail_and_the_numbers() -> None:
     assert len(read["panels"][3]["discs"]) == 11
 
 
+AWT_STILL = Path(__file__).parent / "fixtures" / "aerial" / "20260927R1_Aerial_L.jpg"   # 27 Sep 2026, all-weather 1200
+
+
+def test_the_all_weather_rail_is_read_from_its_band() -> None:
+    old = ingest_aerial.read(AWT_STILL.read_bytes(), "ST")
+    new = ingest_aerial.read(AWT_STILL.read_bytes(), "ST", awt=True)
+    # the 1.0 reader measured from the next rail out: nobody within 80 px of "the rail"
+    assert min(d["lateral_px"] for d in old["panels"][0]["discs"]) > 80
+    # read from the band, the horses on the fence are where turf horses on the fence are
+    for p in new["panels"]:
+        lat = sorted(d["lateral_px"] for d in p["discs"])
+        assert 18 < lat[0] < 40, (p["panel"], lat[:4])
+    # 800 m out: 9, 6 and 3 run along the band (by eye)
+    on_rail = {d["digit"] for d in new["panels"][0]["discs"] if d["lateral_px"] < 50}
+    assert {9, 6, 3} <= on_rail
+    assert new["version"] == ingest_aerial.READ_VERSION >= ingest_aerial.AWT_FROM
+
+
+def test_an_all_weather_still_read_by_the_old_reader_is_read_again(db) -> None:
+    conn = get_conn(db)
+    try:
+        with transaction(conn):
+            conn.execute("INSERT INTO aerial_read (race_date, race_no, status, read_version, looked_at) "
+                         "VALUES ('2026-12-06', 3, 'read', 'aerial-1.0', '2026-12-10T00:00:00+00:00')")
+        args = dict(since="2026-12-01", until="2026-12-17", retry_before="2026-12-19T00:00:00+00:00")
+        assert [r["race_no"] for r in store.to_look_for(conn, **args, awt_from=ingest_aerial.AWT_FROM)] == [4]  # turf: kept
+        with transaction(conn):
+            conn.execute("UPDATE races SET surface = 'AWT' WHERE race_date = '2026-12-06' AND race_no = 3")
+        assert [r["race_no"] for r in store.to_look_for(conn, **args, awt_from=ingest_aerial.AWT_FROM)] == [3, 4]
+        assert [r["race_no"] for r in store.to_look_for(conn, **args)] == [4]
+    finally:
+        conn.close()
+
+
 def test_a_half_size_still_is_read_on_the_same_scale() -> None:
     im = Image.open(STILL).resize((400, 900))
     buf = io.BytesIO()
