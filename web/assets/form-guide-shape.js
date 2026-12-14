@@ -1,7 +1,7 @@
 /* form-guide-shape.js — the race shape drawn bird's-eye on the Form Guide's pace map, from the
  * `shape` block of /api/pacemap (query/pace_view, model/race_shape).
  *
- * Two frames: SETTLED (the first timed mark at least 350 m from the start) and the HOME TURN (the
+ * Two frames: SETTLED (the mark 800 m from home, HKJC's first aerial view) and the HOME TURN (the
  * mark 400 m from home). Across: lengths behind the leader, the leader on the right -- running to
  * the right, as the side camera sees it. Up: rail, one off, wide (three wide or wider).
  *

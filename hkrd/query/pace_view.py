@@ -101,7 +101,7 @@ def _shape(race: dict[str, Any], cv: dict[str, Any] | None, card: list[dict[str,
     """The bird's-eye frames and every runner's spot in them, predicted and, once run, actual."""
     if cv is None:
         return None
-    frames = [{"name": "settle", "label": f"{cv['marks']['settle_m']} m from the start"}]
+    frames = [{"name": "settle", "label": f"{race['distance'] - cv['marks']['settle_m']} m from home"}]
     if cv["marks"]["turn"] is not None and rs.has_turn(race["venue"], race["surface"], race["distance"]):
         frames.append({"name": "turn", "label": "400 m from home"})
     placed = [r for r in card if r.get("settle_rank")]

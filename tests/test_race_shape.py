@@ -19,13 +19,17 @@ from hkrd.store.connect import get_conn, transaction
 from tests.test_pace_view import DATE, db  # noqa: F401  (the pace map's card, reused)
 
 
-def test_the_settled_frame_is_the_first_mark_far_enough_from_the_start() -> None:
-    # HKJC times every section but the first over 400 m
+def test_the_settled_frame_is_800_m_from_home_where_hkjcs_first_aerial_view_is() -> None:
+    # HKJC times every section but the first over 400 m: every trip from 1200 m has a mark 800 m out
     assert rs.marks(1200, 3) == {"settle": 0, "settle_m": 400, "turn": 1}
-    assert rs.marks(1650, 4) == {"settle": 0, "settle_m": 450, "turn": 2}
-    # a 200 m first section is too early to have settled: the next mark is used
+    assert rs.marks(1400, 4) == {"settle": 1, "settle_m": 600, "turn": 2}
+    assert rs.marks(1650, 4) == {"settle": 1, "settle_m": 850, "turn": 2}
+    assert rs.marks(1800, 5) == {"settle": 2, "settle_m": 1000, "turn": 3}
+    assert rs.marks(2400, 6) == {"settle": 3, "settle_m": 1600, "turn": 4}
+    for d, n in ((1200, 3), (1400, 4), (1600, 4), (1650, 4), (1800, 5), (2000, 5), (2200, 6), (2400, 6)):
+        assert d - rs.marks(d, n)["settle_m"] == 800
+    # at 1000 m the 800 m mark is 200 m from the start, too early: the next mark is used
     assert rs.marks(1000, 3) == {"settle": 1, "settle_m": 600, "turn": 1}
-    assert rs.marks(1800, 5) == {"settle": 1, "settle_m": 600, "turn": 3}
     assert rs.marks(1200, 2)["turn"] is None
 
 
@@ -117,7 +121,7 @@ def test_the_map_draws_each_runner_where_it_settles_and_where_it_ran(db) -> None
         conn.close()
     s = view["shape"]
     assert s["key"] == "HV_Turf_1200" and [f["name"] for f in s["frames"]] == ["settle", "turn"]
-    assert s["frames"][0]["label"] == "400 m from the start" and s["lengths"]["settle"]["Fast"][-1] == 9.0
+    assert s["frames"][0]["label"] == "800 m from home" and s["lengths"]["settle"]["Fast"][-1] == 9.0
     by = {r["horse_name"]: r["shape"] for r in view["runners"]}
     # the pace map's own order, as a share of the way back; the lane rounded to a row
     assert by["LEADER"]["share"] == 0.0 and by["DEBUTANT"]["share"] == 1.0
