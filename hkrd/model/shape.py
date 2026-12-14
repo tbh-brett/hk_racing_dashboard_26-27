@@ -26,6 +26,15 @@ runners' by ~0.1, in both directions of an era split; docs/racesim.md has this c
 The lab's inputs stay as `LAB_RUNNER`: a model fitted on them is still scored on them (`predict`
 reads each booster's own inputs), and the parity check fits on them.
 
+BREAK SPEED (shape-1.2, Dec 2026). Brett: how quickly a horse begins decides who settles in front
+of a rival that usually sits in the same place, and with the gate who crosses whom. The early model
+read where a horse had been at the first call, its slow-start comments and its trial's break word,
+but not its early sectionals. It now reads `derive/features`' own break speed -- esz5, the early
+sectional against the race's median over the last five runs that have one, its rank in today's
+field and its gap to the quickest -- and how many quicker beginners are drawn inside it. On the
+2026/27 aerial stills, of two horses expected to settle together the quicker beginner was in front
+at 780 m 61% of the time (69% with a wide gap); who took the rail followed the gate instead.
+
 Pure: frames in, boosters and predictions out. LightGBM is imported here and by the jobs that fit and
 score; never in a request.
 """
@@ -38,12 +47,13 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
+from hkrd.derive import features as derive_features
 from hkrd.derive import trial_inputs
 
-__all__ = ["VERSION", "KINDS", "SEEDS", "RUNNER", "LAB_RUNNER", "TRIAL_RUNNER", "features",
+__all__ = ["VERSION", "KINDS", "SEEDS", "RUNNER", "LAB_RUNNER", "TRIAL_RUNNER", "EARLY_RUNNER", "features",
            "card_rows", "fit_rounds", "fit_final", "predict", "checks", "first_time_gear"]
 
-VERSION = "shape-1.1"           # 1.1: the latest trial (TRIAL_RUNNER), Nov 2026
+VERSION = "shape-1.2"           # 1.1: the latest trial (TRIAL_RUNNER), Nov 2026; 1.2: break speed (EARLY_RUNNER)
 KINDS = ("early", "lead", "lane", "nocover")
 SEEDS = (7, 11, 23, 42, 99)
 FIRST_SEASON = 2020
@@ -63,7 +73,9 @@ LAB_RUNNER = ["hab_early", "hab_mid", "l1_early_frac", "l1_mid_frac", "hab_wide3
               "vsd", "course"]
 # The latest trial since the last start, after the lab's inputs so theirs keep their positions.
 TRIAL_RUNNER = ["tr_early", "tr_break", "tr_days", "tr_n", "tr_rivals_led"]
-RUNNER = LAB_RUNNER + TRIAL_RUNNER
+# Break speed, after the trial's: derive/features' esz5 and where it puts the horse today.
+EARLY_RUNNER = ["esz5", "esz_rank_frac", "esz_gap_to_best", "esz_quicker_inside"]
+RUNNER = LAB_RUNNER + TRIAL_RUNNER + EARLY_RUNNER
 
 
 # ── features: previous meetings only ──────────────────────────────────────────────────────────
@@ -116,6 +128,8 @@ def features(trip: pd.DataFrame, *, trials: pd.DataFrame) -> pd.DataFrame:
         d[f"hab_{c}"] = pd.concat([g[c].shift(k) for k in (1, 2, 3)], axis=1).mean(axis=1)
     d["hab_lane"] = pd.concat([g["lane_max_pre"].shift(k).astype(float) for k in (1, 2, 3)], axis=1).mean(axis=1)
     d["hab_slow"] = pd.concat([g["slow_bad"].shift(k) for k in (1, 2, 3)], axis=1).mean(axis=1)
+    early_dev = d["early_dev"] if "early_dev" in d else pd.Series(np.nan, index=d.index)
+    d["esz5"] = derive_features.last_known(early_dev.astype(float), d.horse_name, 5)
     gear = d.gear.map(first_time_gear)
     d["gear_first"] = gear.map(lambda t: t[0])
     d["gear_bv_first"] = gear.map(lambda t: t[1])
@@ -157,6 +171,13 @@ def features(trip: pd.DataFrame, *, trials: pd.DataFrame) -> pd.DataFrame:
         h, dr = gr.hab_early.values, gr.draw.values
         return pd.Series([np.nansum((dr < dr[i]) & (h < h[i])) for i in range(len(gr))], index=gr.index)
     d["quicker_inside"] = d.groupby(key, group_keys=False)[["hab_early", "draw"]].apply(inside)
+    d["esz_rank_frac"] = d.groupby(key).esz5.rank(method="average") / d.field
+    d["esz_gap_to_best"] = d.esz5 - d.groupby(key).esz5.transform("min")
+
+    def quicker_away_inside(gr: pd.DataFrame) -> pd.Series:   # quicker beginners drawn inside this one
+        e, dr = gr.esz5.values, gr.draw.values
+        return pd.Series([np.nansum((dr < dr[i]) & (e < e[i])) for i in range(len(gr))], index=gr.index)
+    d["esz_quicker_inside"] = d.groupby(key, group_keys=False)[["esz5", "draw"]].apply(quicker_away_inside)
     d["race_hab_mean"] = d.groupby(key).hab_early.transform("mean")
     d["race_top2_early"] = d.groupby(key).hab_early.transform(lambda s: s.nsmallest(2).mean())
     trial_led = (d.tr_early == 0).astype(float)

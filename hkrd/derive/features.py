@@ -37,7 +37,7 @@ from hkrd.derive import trial_inputs
 
 __all__ = ["DERIVE_VERSION", "FEATURES", "CATEGORICAL", "GROUPS", "TIME", "FACTS",
            "LAB_FEATURES", "EARLY_SPEED", "build", "season_of", "class_num", "reads_trials",
-           "time_inputs"]
+           "time_inputs", "last_known"]
 
 # feat-1.1 (Nov 2026): the trial inputs (`derive/trial_inputs`), after the lab's.
 # feat-1.2 (Dec 2026): the runner's early speed (`EARLY_SPEED`), after those.
@@ -183,6 +183,12 @@ def _last_known(s: pd.Series, horse: pd.Series, n: int) -> pd.Series:
     # then taken one run back
     through = through.reindex(s.index).groupby(horse, sort=False).ffill()
     return through.groupby(horse, sort=False).shift(1)
+
+
+def last_known(s: pd.Series, horse: pd.Series, n: int) -> pd.Series:
+    """`_last_known` for model/shape, so the shape model's break speed (esz5) is this module's,
+    not a second definition of it."""
+    return _last_known(s, horse, n)
 
 
 def _add(r: pd.DataFrame, cols: dict[str, object]) -> pd.DataFrame:
