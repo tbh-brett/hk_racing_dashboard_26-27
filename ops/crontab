@@ -41,6 +41,40 @@
 45 22 * * *   nice -n 19 python -m hkrd.jobs.nightly --db /data/hkrd.db
 45 23 * * *   nice -n 19 python -m hkrd.jobs.nightly --db /data/hkrd.db
 
+# Monday and Thursday, 09:15: the meeting just run read again in full, and the
+# next card fetched as soon as HKJC has it.
+#
+# These replace two buttons. From September to November, on most Monday and
+# Thursday mornings between 10:00 and 11:30, Results was pressed by hand for
+# the meeting just run and Card for the next one (job_runs on production).
+#
+#   reread_meetings   the Results button: card, results with the stewards'
+#                     report, comments on running, dividends and vet records,
+#                     then the derive. `nightly` stops reading the results page
+#                     once a meeting's results are in, so it never does this.
+#   nightly           the Card button. It already looks four days ahead on
+#                     every run, but the first run after 07:00 is 13:00, so a
+#                     card posted mid-morning waited until then. This extra run
+#                     reaches Wednesday's card from Monday and a Saturday or
+#                     Sunday card from Thursday.
+#
+# A weekday pattern here, which the note at the top warns against, because these
+# are the mornings the cards are wanted. Neither job relies on the weekday. Both
+# read the database, so a meeting on another day still gets read.
+# --back is set per day so that each day of the week is read once: Monday covers
+# Thursday to Sunday, Thursday covers Monday to Wednesday.
+#
+# The two jobs run in sequence on one line, not side by side. Both write and
+# both derive, and on one CPU they would only take turns anyway. `;` rather than
+# `&&`, so that a failed re-read does not stop the card from being fetched.
+#
+# 09:15 MAY BE BEFORE HKJC PUBLISHES THE CARD. On Monday 7 Sep the Card button
+# found nothing at 10:10 and 93 runners at 10:57, and the earliest it has ever
+# found a card is 09:55. A card that is not up yet costs a few requests and
+# writes nothing, and the 13:00 run fetches it, as it does today.
+15 9 * * 1   nice -n 19 python -m hkrd.jobs.reread_meetings --back 4 --db /data/hkrd.db; nice -n 19 python -m hkrd.jobs.nightly --db /data/hkrd.db
+15 9 * * 4   nice -n 19 python -m hkrd.jobs.reread_meetings --back 3 --db /data/hkrd.db; nice -n 19 python -m hkrd.jobs.nightly --db /data/hkrd.db
+
 # The pre-race speed map. Its own line rather than a step inside `nightly`,
 # for the reason the trials line gives: a projection that fails must not take
 # the race-day scrape down with it, and the two have nothing to say to each
