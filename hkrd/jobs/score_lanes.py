@@ -5,8 +5,9 @@ A job and not a request: pages never load LightGBM (gbm-SPEC section 6), so the 
 what this stores. jobs/score_shape calls it for every meeting it scores, so the lanes follow the
 shape scores within its ten-minute tick, and a lane refit (jobs/scrape_aerial) reaches every card
 the same way: the stored rows name the fit and the scores they came from, and a change to either
-scores the card again. Both lanes come from model/aerial_lane's chain (the settled lane, then the
-measured moves from it), each with the chance of every lane. A 1000 m race settles at the turn's mark;
+scores the card again. The settled lanes are each race's field drawn as a field (model/aerial_lane:
+a horse drawn one off takes the rail when it is free), stored with each horse's own chance of
+every lane; the turn is the measured move from the lane drawn. A 1000 m race settles at the turn's mark;
 the Sha Tin straight has no rail to count lanes from and is left to the comment-trained lane.
 """
 from __future__ import annotations
@@ -26,7 +27,7 @@ __all__ = ["score"]
 
 def score(conn: Connection, date: str) -> str | None:
     """Score a meeting's unrun races; a line for the report, or None when nothing needed doing."""
-    models = store.latest_lane_models(conn)
+    models = {k: m for k, m in store.latest_lane_models(conn).items() if k in aerial_lane.FRAMES}
     if not models:
         return None
     have = sorted({m["version"] for m in models.values()})
@@ -46,8 +47,8 @@ def score(conn: Connection, date: str) -> str | None:
     if store.lane_keys(conn, date, unrun) == {key}:
         return None
     f = aerial_lane.features(rows)
-    ps = aerial_lane.settle_probs(aerial_lane.booster(models["settle"]["model_text"]), f)
-    s_lane, _ = aerial_lane.most_likely(ps)
+    ps = aerial_lane.settle_probs(aerial_lane.booster(models["settle"]["model_text"]), f)   # each horse's own
+    s_lane = aerial_lane.draw_field(ps, f)                                                     # the field's
     pt = aerial_lane.turn_probs(aerial_lane.booster(models["turn"]["model_text"]), f, s_lane)
     t_lane, _ = aerial_lane.most_likely(pt)
     out: list[dict[str, Any]] = []

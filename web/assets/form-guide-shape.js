@@ -91,13 +91,16 @@ function laneLine(runner, frame, run) {
   const way = frame === 'turn' && sh.way && !probs
     ? ` · the simulation sends it round ${Math.round((sh.way.round ?? 0) * 100)}%, through ${Math.round((sh.way.through ?? 0) * 100)}%`
     : '';
-  // the chance of every lane, so a horse that will either stay in or swing wide says so
+  // the chance of every lane, so a horse that will either stay in or swing wide says so. Settled,
+  // the row is the field drawn as a field and the chances are the horse's own; at the turn both
+  // follow from where it was drawn settled.
   const split = probs
-    ? ` · ${frame === 'turn' && sh.row != null ? `if it settles ${ROW_WORD[sh.row]}: ` : ''}`
+    ? ` · ${frame === 'turn' && sh.row != null ? `if it settles ${ROW_WORD[sh.row]}: ` : 'on its own: '}`
       + `${probs.map((p, i) => `${ROWS[i][1]} ${Math.round(p * 100)}%`).join(', ')} (HKJC's aerial view)`
     : '';
+  const drawn = probs && frame === 'settle' ? `drawn ${ROW_WORD[r]}, the field drawn front to back` : `most likely ${ROW_WORD[r]}`;
   const exp = (r == null ? 'no lane expected (no shape score)'
-    : `most likely ${ROW_WORD[r]}${!probs && frame === 'settle' ? ` (lane ${sh.exp_lane.toFixed(1)})` : ''}`) + split + way;
+    : `${drawn}${!probs && frame === 'settle' ? ` (lane ${sh.exp_lane.toFixed(1)})` : ''}`) + split + way;
   if (!run) return exp;
   const a = sh.run?.[frame];
   if (!a) return `${exp} · no call recorded`;
@@ -196,7 +199,7 @@ export function renderShape(view, opts) {
   const races = view.shape.races;
   const key = opts.lens === 'run'
     ? 'AS RUN · the race at its own gaps (sectional times) at both marks; lanes from HKJC\'s aerial view where it covers the mark, else its comments; a faint ring is where each horse was expected · dashed: lane not known yet'
-    : `Leader on the right · ${view.shape.lane_model ? 'each horse in its most likely lane, learned from HKJC\'s aerial view; at the turn from where it settled' : 'lanes as the shape model expects them'} · spaced by `
+    : `Leader on the right · ${view.shape.lane_model ? 'the field drawn front to back from HKJC\'s aerial view: a horse takes the rail when it is free beside it; at the turn from where it settled' : 'lanes as the shape model expects them'} · spaced by `
       + `${opts.scenario ? `${opts.scenario.toLowerCase()}-run` : 'all'} races of the course and trip `
       + `(${(opts.scenario ? races[opts.scenario] : races.Fast + races.Even + races.Slow).toLocaleString()}) · `
       + 'at the turn the order usually holds';

@@ -104,9 +104,9 @@ def run(db: Path | None = None, *, today: Date | None = None, since: str | None 
 
 
 def fit_lanes(conn, rep: Report) -> None:
-    """Fit the lane models (model/aerial_lane) on every pair of aerial lanes read so far -- where a
-    runner was settled (800 m out) and at the home turn (400 m out) -- with their walk-forward
-    record. Races of 1000 m are left out: their 800 m panel is barely 200 m from the start. Short of
+    """Fit the lane models (model/aerial_lane) on every aerial lane read so far -- where a runner
+    was settled (800 m out) and at the home turn (400 m out) -- with their walk-forward record.
+    Races of 1000 m are left out: their 800 m panel is barely 200 m from the start. Short of
     MIN_MEETINGS meetings or MIN_RUNS runners nothing is fitted, and the report says so."""
     rows = store.lane_training_rows(conn)
     if rows.empty:
@@ -126,6 +126,10 @@ def fit_lanes(conn, rep: Report) -> None:
         rep.lanes.append(f"{frame}: {r['runners']:,} runners; walk-forward right lane {r['right_lane']:.1%} against "
                          f"{r['right_lane_comment_model']:.1%} for the comment-trained lane; drawn "
                          f"{'/'.join(f'{v:.0%}' for v in r['drawn_mix'])}, actual {'/'.join(f'{v:.0%}' for v in r['actual_mix'])}")
+    s = rec["settle"]
+    rep.lanes.append(f"the field drawn as a field: 4+ horses in a row off the rail in {s['off_rail_4_drawn']:.0%} of races "
+                     f"(stills {s['off_rail_4_stills']:.0%}, each horse's own likeliest lane {s['off_rail_4_own']:.0%}; "
+                     f"right lane {s['right_lane']:.1%} against {s['right_lane_own']:.1%} on its own)")
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     with transaction(conn):
         store.save_lane_models(conn, fitted_at=now, through=str(rows.race_date.max()), version=aerial_lane.VERSION,

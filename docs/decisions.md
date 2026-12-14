@@ -1544,3 +1544,84 @@ edge.
 `course` in a query silently binds `GROUP BY course` to the real column, so the
 rows come back grouped by rail with a plausible-looking label attached, and
 Happy Valley disappears into Sha Tin. Name the alias anything else.
+
+## The race shape is drawn at HKJC's 780 m view, as a field, with the break in the early order
+
+14 Dec 2026. Brett, on the 16 Dec Happy Valley card: the settled frame showed a line of horses one
+off. Jockeys put a horse on the rail when it's free, a quick beginner gets in front of a rival
+that usually settles in the same place, and the 780 m view shows the race best.
+
+**Why the line.** The map drew each horse's single likeliest lane. Nothing in the model knew
+whether the rail beside a horse was free. One off is the commonest lane at 780 m (Happy Valley
+1650–1800: about 42% rail, 42% one off), and the model can't tell which mid-field horse finds the
+rail. So each got a 25–33% chance of the rail, and none was drawn there.
+
+The chances added up right: 4.0 on the rail per Happy Valley race, against 4.0 on the stills. The
+picture didn't. Four or more horses in a row off the rail appeared in 83% of drawn races, against
+24% on the stills.
+
+What the stills show:
+- A horse with the rail free beside it is on it 69% of the time at Happy Valley and 82% at Sha Tin.
+- A one-off horse has a horse on the rail beside it 81% / 91% of the time.
+
+**What changed.**
+
+1. **All-weather stills (aerial-1.1).** HKJC draws the all-weather rail as a thick band. The 1.0
+   reader skipped it and measured all 31 all-weather races from the next rail out, so every
+   runner read three wide or wider. The band is now read as the rail. The nightly job re-reads an
+   all-weather still read by 1.0. Turf reads are unchanged.
+2. **The settled frame is 800 m from home** (`race_shape.marks`), where HKJC's first aerial view
+   is and where the lane model learns. It used to be 1200 m out for 1600–1800 m races and 1600 m
+   out for 2000–2200 m. 1000 m keeps the turn's mark.
+3. **The field is drawn as a field (aerial-lane-3.0).** Front to back, in the expected order,
+   each horse sits in its own likeliest lane, with two exceptions:
+   - a horse drawn one off with neither of the two horses ahead on the rail takes the rail if its
+     own chance of the rail is 20% or more;
+   - the horse expected in front takes the rail whenever it's drawn one off. On the stills the
+     horse in front is on the rail 64% of the time.
+
+   The hover keeps each horse's own chances.
+4. **Lane inputs** are draw, expected settle rank, field size, venue, trip and surface. The
+   comment-trained scores made the settled lane worse (log loss 1.138 with them, 1.117 without).
+5. **Break speed (shape-1.2).** The early model reads `derive/features`' esz5, its rank and gap
+   in today's field, and how many quicker beginners are drawn inside.
+
+**Measured, walk-forward.**
+
+Rail-if-free (`claude/tools/aerial-lab/fill_lab.py`, every 2026/27 race with a still):
+
+| | Right lane | Rail / one off / 3+ per race | 4+ off the rail in a row |
+|---|---|---|---|
+| HV stills | | 4.0 / 4.7 / 2.7 | 24% |
+| HV, own likeliest lane | 50.3% | 3.5 / 5.7 / 2.2 | 83% |
+| HV, rail if free | 49.0% | 4.8 / 4.4 / 2.2 | 25% |
+| ST stills | | 4.2 / 4.3 / 2.9 | 25% |
+| ST, own likeliest lane | 49.2% | 3.7 / 5.4 / 2.4 | 70% |
+| ST, rail if free | 47.8% | 4.9 / 4.2 / 2.4 | 25% |
+
+On the 603 runners scored live before the off, rail if free gets 47.3% right against 48.6% for each
+horse's own lane, and 50.4% for the old comment-trained lane. The comment-trained lane is right more
+often because it puts almost everyone on the rail or one off, which is where most horses are; it
+draws no field. Four or more off the rail in a row: 36% of races, against 62% for each horse's own
+lane (stills 21%).
+
+Tried and not used: a learned formation, each lane given the two horses ahead and drawn as the
+most likely sequence for the race. It matched the stills' shape on the larger sample (46.8%
+right). On the data production holds it got only 39.0% right and could run away wide: one 13 Dec
+race had five back-markers in a row five wide.
+
+Break speed (fresh check fits for shape-1.1 and shape-1.2 on the same copy, trained to 2025 and
+scored on 2026/27):
+- First call off by 2.148 → 2.124 places on 3,275 runners: a 0.024 ± 0.008 gain per race (t 3.0),
+  better in 60% of races.
+- The lead model's log loss fell from 0.2121 to 0.2103.
+- By 780 m out it no longer matters: rank correlation with the stills' order is 0.615 → 0.616.
+
+Of two horses expected to settle together, the quicker beginner was in front at 780 m 61% of the
+time. Who took the rail followed the gate: the inside-drawn horse in 76–79% of such pairs.
+
+**In production.**
+- `fit_shape` fits shape-1.2's check and card models at its next run (a new version means a new
+  check fit, about 3.5 min here) and re-scores every card.
+- `scrape_aerial` re-reads the all-weather stills and refits the lane models.
+- `score_lanes` draws each field at the next tick.
