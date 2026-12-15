@@ -17,7 +17,7 @@ __all__ = ["known", "queue", "sendable", "mark_sent", "mark_failed",
            "live_put", "live_open", "live_edited", "live_context", "live_error",
            "live_close", "sent_id", "key_for_message", "buttons_put", "buttons_get",
            "prompt_put", "prompt_get", "pref_get", "pref_set", "draft_get", "draft_put",
-           "answer_put", "answer_get", "answers", "live_contexts", "prompt_latest", "prompts_open",
+           "answer_put", "answer_get", "answers", "live_contexts", "prompt_latest", "prompts_since",
            "prompt_answered", "skip"]
 
 # A send that fails is retried each minute until it expires or has failed
@@ -277,11 +277,11 @@ def prompt_latest(conn: Connection, *, since: str) -> dict[str, Any] | None:
     return prompt_get(conn, row[0]) if row else None
 
 
-def prompts_open(conn: Connection, *, since: str) -> list[dict[str, Any]]:
-    """Every question still unanswered, asked since `since` (UTC ISO), oldest first."""
+def prompts_since(conn: Connection, *, since: str) -> list[dict[str, Any]]:
+    """Every question asked since `since` (UTC ISO), answered or not, oldest first."""
     return [dict(r) for r in conn.execute(
-        "SELECT message_id, kind, created_at FROM notify_prompts WHERE answered_at IS NULL"
-        " AND created_at >= ? ORDER BY created_at, rowid", (since,))]
+        "SELECT message_id, kind, created_at, answered_at FROM notify_prompts"
+        " WHERE created_at >= ? ORDER BY created_at, rowid", (since,))]
 
 
 def prompt_answered(conn: Connection, message_id: str, *, at: str | None = None) -> None:

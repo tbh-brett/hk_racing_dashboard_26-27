@@ -288,10 +288,17 @@ filed as that horse's note.
 - **A reply to a question already answered is never saved over the answer.** If it
   reads as a question, it is answered as one.
 - **The old force-reply questions were taken down once** by the minute job
-  (`jobs/notify_unstick`, remembered in `notify_prefs.force_reply_cleared`). It deleted
-  the unanswered ones from the last 48 hours, which is as far back as Telegram lets a
-  bot delete. The question rows stay open, so an answer typed straight after still
-  finds its question.
+  (`jobs/notify_unstick`, remembered in `notify_prefs.force_reply_cleared`).
+  Answering one on one device did not clear it on the others: the stuck CASA ROCHESTER
+  question had been answered the night before. So the job did two things, because
+  neither alone is sure on every Telegram app:
+  - it deleted every question message from the last 48 hours, answered or not, which
+    is as far back as Telegram lets a bot delete;
+  - it sent one silent "the reply box no longer opens by itself" to the private chat
+    and the group, with Telegram's remove-keyboard markup.
+
+  The question rows and the notes are untouched, so an open question still takes the
+  next message.
 
 ## Any horse, any time, and keeping the book tidy
 

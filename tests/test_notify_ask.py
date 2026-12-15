@@ -220,27 +220,48 @@ def test_a_reply_to_an_answered_question_is_not_saved_over_it(db, tg, monkeypatc
 
 
 def test_the_old_force_replies_are_taken_down_once(db, monkeypatch):
-    from hkrd.jobs import notify_unstick
-    for mid, at, answered in (("101", "2026-12-11T02:00:00+00:00", None),      # open, fresh
-                              ("-1001/102", "2026-12-10T08:00:00+00:00", None),  # open, group
+    """The stuck one on 15 Dec had been ANSWERED the night before, on another
+    device: answered questions are taken down too, and each chat is told to
+    drop its reply box. The notes and the question rows are left as they were."""
+    from hkrd.jobs import notify_topics, notify_unstick
+    for mid, at, answered in (("101", "2026-12-11T02:00:00+00:00", None),      # open
+                              ("-1001/102", "2026-12-10T08:00:00+00:00", None),  # group, gone
                               ("103", "2026-12-11T01:00:00+00:00", "x"),       # answered
                               ("104", "2026-12-08T01:00:00+00:00", None)):     # past 48 h
         outbox.prompt_put(db, mid, "run_note", "2026-11-25", 3, 1, {"horse_name": "CASA ROCHESTER"},
                           at=at)
         if answered:
             outbox.prompt_answered(db, mid, at=at)
+    outbox.pref_set(db, notify_topics.GROUP, "-1001", at="2026-12-10T00:00:00+00:00")
     db.commit()
-    asked: list[str] = []
+    deleted: list[str] = []
+    cleared: list = []
 
     def delete(ref):
-        asked.append(str(ref))
+        deleted.append(str(ref))
         if ref == "-1001/102":
             raise telegram.TelegramError("deleteMessage: 400 message to delete not found")
 
     monkeypatch.setattr(telegram, "delete", delete)
-    gone, missed = notify_unstick.unstick_once(db, NOW)
-    assert asked == ["-1001/102", "101"]
-    assert gone == ["101 run_note"] and missed[0].startswith("-1001/102 run_note: deleteMessage")
-    # The question is still open: an answer typed now still finds it.
+    monkeypatch.setattr(telegram, "clear_reply_box",
+                        lambda text, to=None: cleared.append(to) or f"9{len(cleared)}")
+    done, missed = notify_unstick.unstick_once(db, NOW)
+    assert deleted == ["-1001/102", "103", "101"]
+    assert done[:2] == ["103 run_note deleted", "101 run_note deleted"]
+    assert missed[0].startswith("-1001/102 run_note: deleteMessage")
+    assert cleared == [None, ("-1001", None)]            # the private chat and the group
+    # Nothing about the questions themselves changed.
     assert outbox.prompt_get(db, "101")["answered_at"] is None
-    assert notify_unstick.unstick_once(db, NOW) == ([], []) and len(asked) == 2
+    assert outbox.prompt_get(db, "103")["answered_at"] == "2026-12-11T01:00:00+00:00"
+    assert notify_unstick.unstick_once(db, NOW) == ([], []) and len(deleted) == 3
+
+
+def test_the_reply_box_reset_is_a_silent_remove_keyboard(monkeypatch):
+    calls = []
+    monkeypatch.setattr(telegram, "_call", lambda m, p: calls.append((m, p)) or
+                        {"message_id": 5, "chat": {"id": int(OWNER)}})
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", OWNER)
+    telegram.clear_reply_box("✓ fixed", to=("-1001", 7))
+    method, payload = calls[0]
+    assert method == "sendMessage" and payload["reply_markup"] == {"remove_keyboard": True}
+    assert payload["disable_notification"] is True and payload["message_thread_id"] == 7

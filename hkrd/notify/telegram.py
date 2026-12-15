@@ -31,7 +31,8 @@ from hkrd.notify import SendError, setting as _setting, visible
 
 __all__ = ["TelegramError", "configured", "send", "edit", "edit_buttons", "answer",
            "set_webhook", "delete_webhook", "find_chats", "MAX_TEXT", "conversation",
-           "ref_of", "create_topic", "delete"]
+           "ref_of", "create_topic", "delete",
+           "clear_reply_box"]
 
 API = "https://api.telegram.org/bot{token}/{method}"
 TIMEOUT_S = 5.0
@@ -185,6 +186,18 @@ def edit_buttons(message_id: int | str, buttons: list[list[dict[str, str]]] | No
     chat, mid = _split(message_id)
     _call("editMessageReplyMarkup", {"chat_id": chat, "message_id": mid,
                                      "reply_markup": _markup(buttons)})
+
+
+def clear_reply_box(text: str, *, to: tuple[str, int | None] | None = None) -> str:
+    """A silent message that tells Telegram to drop any reply box or keyboard a
+    bot message left open in this chat (ReplyKeyboardRemove)."""
+    chat, thread = to or _here.get() or (_chat(), None)
+    payload: dict[str, Any] = {"chat_id": chat, "text": text, "parse_mode": "HTML",
+                               "disable_notification": True,
+                               "reply_markup": {"remove_keyboard": True}}
+    if thread:
+        payload["message_thread_id"] = thread
+    return ref_of(_call("sendMessage", payload))
 
 
 def delete(message_id: int | str) -> None:
