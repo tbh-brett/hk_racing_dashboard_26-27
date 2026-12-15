@@ -23,6 +23,7 @@ from pathlib import Path
 import lightgbm as lgb
 import pandas as pd
 
+from hkrd.jobs import score_lanes
 from hkrd.model import shape, shape_frame, sim_tables
 from hkrd.store import gbm as gbm_store
 from hkrd.store import shape as store
@@ -51,9 +52,12 @@ class ScoreReport:
         return "\n".join(lines) or "  shape: no card waiting to be scored"
 
 
-def _key(card: pd.DataFrame, version: str) -> str:
+def _key(card: pd.DataFrame, version: str, fitted_at: str | None = None) -> str:
+    """What a card's scores were made from: the card, the fit's version AND when that fit was made.
+    A refit keeps its version when it is trained through the same meeting (11 Dec 2026: after the
+    trips since 19 Oct were re-read), and keyed on the version alone the cards never saw it."""
     facts = card[list(_FACTS)].astype(object).where(card[list(_FACTS)].notna(), None).values.tolist()
-    blob = json.dumps([version, facts], sort_keys=True, default=str)
+    blob = json.dumps([version, fitted_at, facts], sort_keys=True, default=str)
     return hashlib.sha1(blob.encode("utf-8")).hexdigest()
 
 
@@ -67,7 +71,7 @@ def _score(conn: Connection, date: str, report: ScoreReport) -> None:
     card = card[card.race_no.isin(unrun)].reset_index(drop=True)
     if card.empty:
         return
-    key = _key(card, version)
+    key = _key(card, version, store.shape_fitted_at(conn, version))
     if store.shape_keys(conn, date) == {key}:
         report.unchanged.append(date)
         return
@@ -101,6 +105,9 @@ def score(date: str, db: Path | None = None) -> ScoreReport:
     try:
         init_db(conn)
         _score(conn, date, report)
+        lanes = score_lanes.score(conn, date)  # the aerial lane models, on the scores just made
+        if lanes:
+            report.scored.append(lanes)
     except Exception as exc:                   # noqa: BLE001 - recorded, per date
         report.errors.append(f"{date}: {type(exc).__name__}: {exc}")
     finally:

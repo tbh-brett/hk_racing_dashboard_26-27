@@ -1075,6 +1075,81 @@ CREATE TABLE IF NOT EXISTS day_bias_record (
   record_json TEXT NOT NULL
 );
 
+-- ---- HKJC's aerial view of a race (ingest/aerial, derive/aerial, jobs/scrape_aerial). ----
+-- Since 2026/27 HKJC publishes, about a week after a meeting, a still per race: four bird's-eye
+-- panels (about 800 m out, 400 m out, 210 m out, the finish), every horse a numbered disc. Its
+-- positions come from a third party's tracking and HKJC warns mobile phones can disturb them.
+-- RAW: whether the still was there when looked for, and every disc it shows as read.
+CREATE TABLE IF NOT EXISTS aerial_read (
+  race_date    TEXT    NOT NULL,
+  race_no      INTEGER NOT NULL,
+  status       TEXT    NOT NULL CHECK (status IN ('read', 'missing')),
+  read_version TEXT,
+  looked_at    TEXT    NOT NULL,
+  PRIMARY KEY (race_date, race_no)
+);
+CREATE TABLE IF NOT EXISTS aerial_disc (
+  race_date    TEXT    NOT NULL,
+  race_no      INTEGER NOT NULL,
+  panel        INTEGER NOT NULL,        -- 1-4 down the still
+  disc         INTEGER NOT NULL,        -- 1 = furthest ahead in the panel
+  to_finish_m  INTEGER NOT NULL,        -- metres from home, as the panel is labelled
+  x            REAL    NOT NULL,
+  y            REAL    NOT NULL,
+  along_px     REAL    NOT NULL,        -- along the course, larger = further ahead
+  lateral_px   REAL,                    -- shortest distance to the inner rail; NULL = no rail read
+  blob_n       INTEGER NOT NULL,        -- discs in the blob it was found in (touching discs merge)
+  digit        INTEGER,                 -- the saddle number it reads as; NULL = not read
+  digit_margin REAL,                    -- how far that number beat the next likeliest
+  PRIMARY KEY (race_date, race_no, panel, disc)
+);
+-- DERIVED (derive/aerial): which runner each disc is -- matched on the order its sectional times
+-- give at that point and on the number read -- and the lane that puts it in. Safe to DROP.
+CREATE TABLE IF NOT EXISTS aerial_position (
+  race_date      TEXT    NOT NULL,
+  race_no        INTEGER NOT NULL,
+  horse_no       INTEGER NOT NULL,
+  panel          INTEGER NOT NULL,
+  to_finish_m    INTEGER NOT NULL,
+  disc           INTEGER NOT NULL,
+  lane           INTEGER,                -- 1 the rail, 2 one off, ...; NULL where no rail was read
+  lateral_px     REAL,
+  by_number      INTEGER NOT NULL,       -- 1 when the number read agreed with the match
+  cost           REAL    NOT NULL,       -- the match's cost: 0 a perfect fit
+  derive_version TEXT    NOT NULL,
+  PRIMARY KEY (race_date, race_no, horse_no, panel)
+);
+
+-- The two lane models learned from the stills (model/aerial_lane, fitted by jobs/scrape_aerial):
+-- where a runner should be across the track once settled (the 800 m-out panel) and at the home
+-- turn (400 m out), from the shape scores it had before the off. One row per frame per fit, with
+-- its walk-forward record; the pace map reads the newest.
+CREATE TABLE IF NOT EXISTS aerial_lane_model (
+  fitted_at   TEXT NOT NULL,
+  frame       TEXT NOT NULL CHECK (frame IN ('settle', 'turn')),
+  version     TEXT NOT NULL,
+  through     TEXT NOT NULL,
+  model_text  TEXT NOT NULL,
+  record_json TEXT,
+  PRIMARY KEY (fitted_at, frame)
+);
+
+-- DERIVED (jobs/score_lanes): each unrun runner's lane once settled and at the home turn from
+-- the newest lane models. Scored by a job so no page loads LightGBM; inputs_key says what from.
+CREATE TABLE IF NOT EXISTS runner_lane (
+  race_date   TEXT    NOT NULL,
+  race_no     INTEGER NOT NULL,
+  horse_no    INTEGER NOT NULL,
+  lane_settle REAL,
+  lane_turn   REAL,
+  settle_probs TEXT,                 -- JSON: the chance of rail, one off, 3, 4, 5+ wide once settled
+  turn_probs   TEXT,                 -- and at the home turn (aerial-lane-2.0)
+  fitted_at   TEXT    NOT NULL,
+  inputs_key  TEXT    NOT NULL,
+  scored_at   TEXT    NOT NULL,
+  PRIMARY KEY (race_date, race_no, horse_no)
+);
+
 -- ---- The Form Guide's pace map (model/pace_view, jobs/fit_pace_view). ----
 -- What each early third of the field has done under each pace, against the
 -- price, and the projection of a field's pace with its walk-forward record.

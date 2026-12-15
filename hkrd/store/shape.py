@@ -17,7 +17,7 @@ import pandas as pd
 
 from .connect import Connection, transaction
 
-__all__ = ["TRIP_COLUMNS", "trip_races", "trip_runners", "trip_comments", "write_trip", "load_runs",
+__all__ = ["TRIP_COLUMNS", "trip_races", "trip_runners", "trip_comments", "write_trip", "trip_unread", "load_runs",
            "TRIP_COVERAGE_MIN", "trip_coverage", "trip_gap", "card_runs", "speed_map", "save_shape_models", "latest_shape_version", "shape_models",
            "write_shape_scores", "shape_keys"]
 
@@ -78,16 +78,37 @@ def write_trip(conn: Connection, runs: Sequence[tuple], races: Iterable[tuple], 
                          "VALUES (?,?,?,?)", list(races))
 
 
+def trip_unread(conn: Connection) -> list[tuple[str, str | None]]:
+    """(race_date, Comments on Running) for every run whose trip was read WITHOUT a comment --
+    `has_comment` 0, or no trip row at all -- though a comment row is stored for it now.
+
+    HKJC writes the comments up five to eight days after a meeting, so a meeting's trips are first
+    read from its placeholder, on results night. Most of these rows are still that placeholder,
+    which is no comment; which of them now hold real text is `derive/trip.is_comment`'s question,
+    so the rule that writes `has_comment` is the one that reads it back. The same runs and races
+    `trip_races` and `trip_runners` read, over the whole archive: ~0.2 s on 75,000 comments."""
+    return [(r[0], r[1]) for r in conn.execute("""
+        SELECT c.race_date, c.comment_text FROM runner_comments c
+          JOIN runners u USING (race_date, race_no, horse_no)
+          JOIN races a USING (race_date, race_no)
+          LEFT JOIN runner_trip t USING (race_date, race_no, horse_no)
+         WHERE c.source = 'corunning' AND (u.win_odds > 0 OR u.place > 0)
+           AND a.distance IS NOT NULL AND coalesce(t.has_comment, 0) = 0
+           AND EXISTS (SELECT 1 FROM runners x WHERE x.race_date = c.race_date
+                          AND x.race_no = c.race_no AND x.place IS NOT NULL)""")]
+
+
 # ── the runs every shape model and table is fitted on ─────────────────────────────────────────
 _RUNS_SQL = """
 SELECT u.race_date, u.race_no, u.horse_no, u.horse_name, u.place, u.dead_heat, u.finish_time,
        u.lengths_behind, u.draw, u.jockey, u.trainer, u.actual_weight, u.gear, u.win_odds,
        u.section_times, u.running_positions,
        a.venue, a.course, a.surface, a.going, a.distance, a.race_class,
-       t.early_dev AS tempo_dev, t.band AS tempo_band,
+       t.early_dev AS tempo_dev, t.band AS tempo_band, rp.early_dev AS early_dev,
        {trip}
   FROM runners u JOIN races a USING (race_date, race_no)
   LEFT JOIN race_tempo t USING (race_date, race_no)
+  LEFT JOIN runner_pace rp USING (race_date, race_no, horse_no)
   LEFT JOIN runner_trip p USING (race_date, race_no, horse_no)
  WHERE u.win_odds > 0 AND u.race_date < ?
    AND EXISTS (SELECT 1 FROM runners x WHERE x.race_date = u.race_date AND x.race_no = u.race_no
@@ -173,6 +194,13 @@ def latest_shape_version(conn: Connection) -> str | None:
     """The newest card fit's version, without its boosters."""
     r = conn.execute("SELECT version FROM shape_models WHERE version NOT LIKE '%+check-%' "
                      "ORDER BY created_at DESC, version DESC LIMIT 1").fetchone()
+    return None if r is None else r[0]
+
+
+def shape_fitted_at(conn: Connection, version: str) -> str | None:
+    """When a fit was made. A refit can keep its version -- the same models trained through the
+    same meeting again, after the trips they read were repaired -- and only this tells them apart."""
+    r = conn.execute("SELECT max(created_at) FROM shape_models WHERE version = ?", (version,)).fetchone()
     return None if r is None else r[0]
 
 

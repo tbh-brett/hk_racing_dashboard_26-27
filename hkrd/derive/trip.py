@@ -20,7 +20,7 @@ from collections.abc import Sequence
 from hkrd.derive import contacts as contacts_d
 from hkrd.derive import lateral, runway
 
-__all__ = ["DERIVE_VERSION", "COLUMNS", "positions", "run_row", "race_events"]
+__all__ = ["DERIVE_VERSION", "COLUMNS", "positions", "is_comment", "run_row", "race_events"]
 
 DERIVE_VERSION = lateral.DERIVE_VERSION
 
@@ -39,6 +39,12 @@ def positions(running_positions: str | None) -> list[int]:
 
 def _text(t: str | None) -> str | None:
     return None if not t or not t.strip() or lateral.is_placeholder(t) else t
+
+
+def is_comment(text: str | None) -> bool:
+    """Whether a run with this Comments on Running gets `has_comment` 1: the one rule, for the
+    job that asks which trips were read before their comments landed (jobs/derive_all)."""
+    return _text(text) is not None
 
 
 def run_row(corunning: str | None, incident: str | None, *, distance: int, venue: str | None,

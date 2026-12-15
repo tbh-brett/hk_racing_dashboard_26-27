@@ -372,7 +372,10 @@ one failure that would otherwise look like success forever.
 ### The schedule
 
 `ops/crontab`, in Hong Kong time. Five `nightly` runs a day (07:00, 13:00,
-19:00, 22:45, 23:45) and two trial runs (12:00, 20:00). No race calendar is
+19:00, 22:45, 23:45) and two trial runs (12:00, 20:00). On Monday and Thursday
+at 09:15, `reread_meetings` reads the meetings just run again in full, with the
+stewards' report, and then an extra `nightly` run fetches the next card, which
+is what the Results and Card buttons were pressed for. No race calendar is
 encoded anywhere: the job reads the database, works out what is outstanding,
 and asks HKJC only about dates it cannot already answer. A quiet night is a
 handful of requests and no writes, and it does not even run the derive pass.

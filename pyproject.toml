@@ -9,6 +9,8 @@ dependencies = [
     "pandas>=2.0",
     "numpy>=1.24",
     "scipy>=1.11",
+    # Pillow reads HKJC's aerial stills (ingest/aerial) -- asked for 11 Dec 2026.
+    "pillow>=10",
     "requests>=2.31",
     "beautifulsoup4>=4.12",
     "fastapi>=0.110",

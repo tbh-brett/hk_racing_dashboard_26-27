@@ -113,6 +113,48 @@ def _existing_ids(conn) -> dict[tuple[str, str, str], str]:
                 "WHERE bookie_ref IS NOT NULL")}
 
 
+def _adopt_retyped(records: list[dict],
+                   known: dict[tuple[str, str, str], str],
+                   dead_refs: set[tuple[str, str, str]]) -> set[str]:
+    """Bets a statement now files under a different type, kept under their id.
+
+    The id is minted from (reference, date, type), so when a fix to the parser
+    re-reads a block as a different pool -- 27 Sep ref 3779, a Quinella-Place
+    once filed as a Quinella -- the corrected record would mint a NEW id and
+    sit beside the old one: the same $40 counted twice. Where a block holds
+    exactly one type the statement no longer produces and gains exactly one it
+    did not have, the new reading takes the old id and `known` says so.
+
+    A deletion follows the bet the same way. 19 Oct ref 4149 was deleted by
+    hand while it read as OTHER; it now reads as a Forecast, and matched on
+    the old type it would be written straight back. Its new type joins
+    `dead_refs`. Anything less clear-cut is left alone rather than guessed.
+    """
+    held: dict[tuple[str, str], dict[str, str | None]] = {}
+    for (ref, date, btype), bid in known.items():
+        held.setdefault((ref, date), {})[btype] = bid
+    for ref, date, btype in dead_refs:
+        held.setdefault((ref, date), {}).setdefault(btype, None)
+    read: dict[tuple[str, str], set[str]] = {}
+    for rec in records:
+        date = _race_date(rec["meeting_date"])
+        if date:
+            read.setdefault((rec["bookie_ref"], date), set()).add(rec["bet_type"])
+    adopted: set[str] = set()
+    for (ref, date), types in read.items():
+        had = held.get((ref, date)) or {}
+        stale = [t for t in had if t not in types]
+        fresh = [t for t in types if t not in had]
+        if len(stale) == 1 and len(fresh) == 1:
+            old = had[stale[0]]
+            if old is None:                     # deleted under its old type
+                dead_refs.add((ref, date, fresh[0]))
+            else:
+                known[(ref, date, fresh[0])] = old
+                adopted.add(old)
+    return adopted
+
+
 def _race_date(compact: str) -> str | None:
     return to_date(f"{compact[:4]}-{compact[4:6]}-{compact[6:]}"
                    if len(compact) == 8 and compact.isdigit() else compact)
@@ -153,6 +195,7 @@ def _run(files: list[tuple[str, str]], *, db: Path | None = None,
         bets: list[tuple] = []
         sels: list[tuple] = []
         seen: list[tuple] = []          # what each statement actually covered
+        retyped: set[str] = set()       # bets this read files under a new type
         stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
         for name, text in files:
@@ -164,6 +207,8 @@ def _run(files: list[tuple[str, str]], *, db: Path | None = None,
             report.files += 1
             report.cash_movements += parsed.cash_movements
             report.unparsed += [f"{name}: {u}" for u in parsed.unparsed]
+
+            retyped |= _adopt_retyped(records, known, dead_refs)
 
             for rec in records:
                 date = _race_date(rec["meeting_date"])
@@ -234,13 +279,14 @@ def _run(files: list[tuple[str, str]], *, db: Path | None = None,
                 if is_all_up:
                     for i, leg in enumerate(legs, start=1):
                         picks = list(leg.get("selections") or [])
-                        leg_banker = leg.get("banker")
-                        if leg_banker is not None and leg_banker not in picks:
-                            picks.append(leg_banker)
+                        bankers = list(leg.get("bankers") or (
+                            [leg["banker"]] if leg.get("banker") is not None
+                            else []))
+                        picks += [b for b in bankers if b not in picks]
                         for horse in picks:
                             sels.append((bet_id, int(leg["race_number"]),
                                          int(horse), i,
-                                         1 if leg_banker == horse else 0))
+                                         1 if horse in bankers else 0))
                 else:
                     banker = rec.get("banker")
                     picks = list(rec["selections"])
@@ -252,6 +298,11 @@ def _run(files: list[tuple[str, str]], *, db: Path | None = None,
 
         before = conn.execute("SELECT count(*) FROM bets").fetchone()[0]
         with transaction(conn):
+            # A re-typed bet's horses were read under the old shape -- a Triple
+            # Trio's three races filed as one -- so they are replaced, not
+            # merged into.
+            conn.executemany("DELETE FROM bet_selections WHERE bet_id = ?",
+                             [(b,) for b in retyped])
             conn.executemany(
                 "INSERT INTO bets (bet_id, bookie_ref, account, race_date, venue, "
                 "race_no, bet_type, all_up_formula, stake, returned, pnl, status, "
@@ -274,6 +325,10 @@ def _run(files: list[tuple[str, str]], *, db: Path | None = None,
                     f"{col} = coalesce(excluded.{col}, bets.{col})"
                     for col in ("returned", "pnl", "status", "hit",
                                 "settle_method")), bets)
+            conn.executemany(
+                "UPDATE bets SET bet_type = ?, race_no = ?, all_up_formula = ? "
+                "WHERE bet_id = ?",
+                [(b[6], b[5], b[7], b[0]) for b in bets if b[0] in retyped])
             conn.executemany(
                 "INSERT INTO bet_selections (bet_id, race_no, horse_no, leg_no, "
                 "is_banker) VALUES (?, ?, ?, ?, ?) "

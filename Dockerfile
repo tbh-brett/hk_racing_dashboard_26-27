@@ -96,7 +96,7 @@ WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY hkrd/__init__.py hkrd/__init__.py
 RUN pip install --no-cache-dir . \
-    && python -c "import lightgbm; print('lightgbm', lightgbm.__version__)"
+    && python -c "import lightgbm, PIL; print('lightgbm', lightgbm.__version__, 'pillow', PIL.__version__)"
 
 COPY hkrd/ hkrd/
 COPY web/ web/

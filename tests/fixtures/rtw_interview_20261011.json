@@ -1,0 +1,909 @@
+{
+ "_fixture_note": "The harvested record for https://www.youtube.com/watch?v=PsRRqOhXK9o ([Racing To Win Interviews]: Season 26/27 | Meeting 10 | 11 Oct), fetched 2026-10-09, whole. Description verbatim to the end of its index. The recogniser heard KING'S ARROW as 'L Kingso' and TITAN PEGASUS as 'David Totten Pegs'; JUMBO TREASURE's question is not in the video at all.",
+ "video_id": "PsRRqOhXK9o",
+ "title": "[Racing To Win Interviews]: Season 26/27 | Meeting 10 | 11 Oct",
+ "kind": "interview",
+ "race_date": "2026-10-11",
+ "published": "2026-10-09T02:07:34-07:00",
+ "caption_lang": "en",
+ "caption_kind": "asr",
+ "description": "[Racing To Win Interviews]\n\nRace 3\nInterview : David Eustace (4. MIGHTY PROFIT)\n                                                            \nRace 4\nInterview : Brenton Avdulla (2. BUSTLING CITY)\n \nRace 5\nInterview : Lyle Hewitson (11. KING'S ARROW)\n\nRace 10\nInterview : David Eustace (2.TITAN PEGASUS)\n\nRace 11\nInterview : Derek Leung(11.JUMBO TREASURE)\n",
+ "segments": [
+  {
+   "t": 0.48,
+   "text": "David Mighty Profit returns at Chartin"
+  },
+  {
+   "t": 2.48,
+   "text": "on Sunday after a very promising debut"
+  },
+  {
+   "t": 4.24,
+   "text": "last season."
+  },
+  {
+   "t": 5.04,
+   "text": ">> Yeah, he did. I suppose he he showed um"
+  },
+  {
+   "t": 8.0,
+   "text": "some ability. Um but he also sort of"
+  },
+  {
+   "t": 10.96,
+   "text": "showed he got a few quirks and and needs"
+  },
+  {
+   "t": 13.84,
+   "text": "to iron them out. Um which I don't think"
+  },
+  {
+   "t": 16.16,
+   "text": "he sort of fully has yet. Um he's missed"
+  },
+  {
+   "t": 18.96,
+   "text": "a start, wasn't able to sort of travel"
+  },
+  {
+   "t": 21.12,
+   "text": "and then finish the race off well. But"
+  },
+  {
+   "t": 22.96,
+   "text": "um yeah, looking forward to getting him"
+  },
+  {
+   "t": 24.8,
+   "text": "back to the races. I'm sure it'll be a"
+  },
+  {
+   "t": 26.48,
+   "text": "needed experience again."
+  },
+  {
+   "t": 27.92,
+   "text": ">> He's had a couple of trials recently. I"
+  },
+  {
+   "t": 29.36,
+   "text": "imagine you were pleased with that"
+  },
+  {
+   "t": 30.32,
+   "text": "latest one."
+  },
+  {
+   "t": 30.96,
+   "text": ">> Charles been good, but again, he he's"
+  },
+  {
+   "t": 32.8,
+   "text": "shown a sort of lack of gate speed and"
+  },
+  {
+   "t": 34.48,
+   "text": "and the ability to um or the the"
+  },
+  {
+   "t": 38.72,
+   "text": "inability to travel um at a good tempo."
+  },
+  {
+   "t": 41.28,
+   "text": "So, um that'll be key to him sort of"
+  },
+  {
+   "t": 44.24,
+   "text": "progressing is is learning that and I"
+  },
+  {
+   "t": 46.88,
+   "text": "think the only way to do it is now on"
+  },
+  {
+   "t": 48.32,
+   "text": "the track."
+  },
+  {
+   "t": 49.04,
+   "text": ">> With that in mind, he starts off again"
+  },
+  {
+   "t": 50.48,
+   "text": "over the 1200. Do you think he'll be"
+  },
+  {
+   "t": 51.84,
+   "text": "able to further in time?"
+  },
+  {
+   "t": 53.04,
+   "text": ">> Yeah, I think so. He's got a good action"
+  },
+  {
+   "t": 55.12,
+   "text": "and um yeah, it's reasonably relaxed. So"
+  },
+  {
+   "t": 59.36,
+   "text": "I'd expect him certainly to be 14 and"
+  },
+  {
+   "t": 62.32,
+   "text": "and hopefully 1600 in time."
+  },
+  {
+   "t": 65.84,
+   "text": ">> Brenton Bustling City returns to Chartin"
+  },
+  {
+   "t": 68.0,
+   "text": "after what can only be described as an"
+  },
+  {
+   "t": 69.36,
+   "text": "absolute demolition last time out."
+  },
+  {
+   "t": 71.04,
+   "text": ">> Yeah, he won well, didn't he? He um he's"
+  },
+  {
+   "t": 73.04,
+   "text": "a horse who since he's been switched"
+  },
+  {
+   "t": 74.48,
+   "text": "over to the all weatherer, he's he's"
+  },
+  {
+   "t": 76.08,
+   "text": "found the new gear and um yeah, both"
+  },
+  {
+   "t": 78.16,
+   "text": "wins have been solid. So uh looking to"
+  },
+  {
+   "t": 80.4,
+   "text": "see what he can do on on the weekend."
+  },
+  {
+   "t": 81.84,
+   "text": ">> As you say, those two starts on on dirt"
+  },
+  {
+   "t": 83.84,
+   "text": "over 11 lengths cumulative wins. Has"
+  },
+  {
+   "t": 86.0,
+   "text": "that taken you and the and the stable by"
+  },
+  {
+   "t": 87.68,
+   "text": "surprise? He's a horse who's always"
+  },
+  {
+   "t": 89.6,
+   "text": "trled well. Um so we've always"
+  },
+  {
+   "t": 91.6,
+   "text": "understood that he's handled the you"
+  },
+  {
+   "t": 93.2,
+   "text": "know the the track but he was always"
+  },
+  {
+   "t": 95.36,
+   "text": "racing a little bit aggressive. Um so"
+  },
+  {
+   "t": 97.28,
+   "text": "hence we kept him short but uh it was"
+  },
+  {
+   "t": 99.84,
+   "text": "time to change him to 1200 and um once"
+  },
+  {
+   "t": 102.08,
+   "text": "David David and have done that he's"
+  },
+  {
+   "t": 103.68,
+   "text": "raced really well. So not surprised that"
+  },
+  {
+   "t": 105.84,
+   "text": "he won but probably surprised the way"
+  },
+  {
+   "t": 107.36,
+   "text": "he's done it."
+  },
+  {
+   "t": 108.08,
+   "text": ">> And he's had a couple of gallops since."
+  },
+  {
+   "t": 109.44,
+   "text": "How's he felt since then?"
+  },
+  {
+   "t": 110.72,
+   "text": ">> Yeah look he doesn't need any"
+  },
+  {
+   "t": 112.16,
+   "text": "encouragement to go faster. Uh it's all"
+  },
+  {
+   "t": 113.92,
+   "text": "about trying to harness him. So he's not"
+  },
+  {
+   "t": 115.84,
+   "text": "the easiest, but um he seems to be going"
+  },
+  {
+   "t": 117.92,
+   "text": "well. Um you know, it's only a twoe"
+  },
+  {
+   "t": 119.76,
+   "text": "turnaround. So the perfect race is there"
+  },
+  {
+   "t": 121.92,
+   "text": "for him to go back again. And um you got"
+  },
+  {
+   "t": 123.76,
+   "text": "to take take these chances, you know, as"
+  },
+  {
+   "t": 125.76,
+   "text": "much as you can on the weather."
+  },
+  {
+   "t": 127.44,
+   "text": ">> From your perspective, there's other"
+  },
+  {
+   "t": 128.72,
+   "text": "pace in the race as well, Lucy in the"
+  },
+  {
+   "t": 130.08,
+   "text": "sky. But I take it they'll be have to be"
+  },
+  {
+   "t": 131.6,
+   "text": "going quick enough to be putting up with"
+  },
+  {
+   "t": 132.8,
+   "text": "your lad."
+  },
+  {
+   "t": 133.52,
+   "text": ">> Well, if Britney decides to try and take"
+  },
+  {
+   "t": 136.0,
+   "text": "me on on busing City, I'm tipping will"
+  },
+  {
+   "t": 137.92,
+   "text": "be two seconds inside standard. So uh"
+  },
+  {
+   "t": 140.08,
+   "text": "look, my horse, he's a fast horse, will"
+  },
+  {
+   "t": 141.84,
+   "text": "be galloping. Um so like that's his best"
+  },
+  {
+   "t": 144.48,
+   "text": "asset is his pace. So he's drawn low"
+  },
+  {
+   "t": 146.8,
+   "text": "inside and that if he steps cleanly on"
+  },
+  {
+   "t": 148.24,
+   "text": "I'm tipping he'll be leading and he'll"
+  },
+  {
+   "t": 149.92,
+   "text": "um yeah hopefully he can keep running"
+  },
+  {
+   "t": 152.16,
+   "text": "for me."
+  },
+  {
+   "t": 152.88,
+   "text": ">> Look it's a little bit easy to get ahead"
+  },
+  {
+   "t": 154.16,
+   "text": "of yourself after he has been so"
+  },
+  {
+   "t": 155.36,
+   "text": "impressive last time out but from what"
+  },
+  {
+   "t": 157.04,
+   "text": "you've felt from what you've seen as"
+  },
+  {
+   "t": 158.16,
+   "text": "well how high do you think he can go?"
+  },
+  {
+   "t": 160.4,
+   "text": ">> It's hard to get a guide. Look he's been"
+  },
+  {
+   "t": 161.68,
+   "text": "under no pressure sort of both runs as"
+  },
+  {
+   "t": 164.72,
+   "text": "you he's a high cruising horse. So how"
+  },
+  {
+   "t": 167.12,
+   "text": "much more is there when I really give it"
+  },
+  {
+   "t": 169.28,
+   "text": "to him? I'm not sure, but he seems to be"
+  },
+  {
+   "t": 170.8,
+   "text": "handling the conditions really well."
+  },
+  {
+   "t": 172.4,
+   "text": "He's obviously getting up in the weights"
+  },
+  {
+   "t": 173.84,
+   "text": "now and it's going to get, you know, a"
+  },
+  {
+   "t": 175.28,
+   "text": "bit tougher, but um yeah, I don't know."
+  },
+  {
+   "t": 177.52,
+   "text": "Look, he's he's it' be interesting to"
+  },
+  {
+   "t": 179.36,
+   "text": "see when we switch him back to the grass"
+  },
+  {
+   "t": 180.8,
+   "text": "how how he reacts now that he's got the"
+  },
+  {
+   "t": 182.64,
+   "text": "1200. Um but look, we'll get over on"
+  },
+  {
+   "t": 185.36,
+   "text": "Sunday first and we'll we'll see how we"
+  },
+  {
+   "t": 186.8,
+   "text": "end up."
+  },
+  {
+   "t": 188.56,
+   "text": ">> L Kingso steps onto the dirt for the"
+  },
+  {
+   "t": 190.56,
+   "text": "first time on race day on Sunday. I can"
+  },
+  {
+   "t": 192.24,
+   "text": "imagine you're pretty confident about"
+  },
+  {
+   "t": 193.36,
+   "text": "that after his recent trial."
+  },
+  {
+   "t": 194.88,
+   "text": ">> Yeah. Um he had shown quite a bit"
+  },
+  {
+   "t": 196.72,
+   "text": "leading up to his first race uh on the"
+  },
+  {
+   "t": 198.8,
+   "text": "turf. Probably just wasn't letting down"
+  },
+  {
+   "t": 201.2,
+   "text": "as much as we expected, but he he's a"
+  },
+  {
+   "t": 203.2,
+   "text": "young horse, so we knew with last season"
+  },
+  {
+   "t": 205.52,
+   "text": "each run was just going to bring him on"
+  },
+  {
+   "t": 206.88,
+   "text": "and uh time was going to do him well."
+  },
+  {
+   "t": 209.36,
+   "text": "And uh and then trled him on the dirt"
+  },
+  {
+   "t": 211.28,
+   "text": "this season and he he went really really"
+  },
+  {
+   "t": 213.68,
+   "text": "well. It was run slow early and um he"
+  },
+  {
+   "t": 216.16,
+   "text": "sort of had all favors, but he felt like"
+  },
+  {
+   "t": 218.08,
+   "text": "he enjoyed it and he and he let down"
+  },
+  {
+   "t": 219.52,
+   "text": "when I asked him. So that was very"
+  },
+  {
+   "t": 221.12,
+   "text": "promising. Um, but he had a small"
+  },
+  {
+   "t": 223.52,
+   "text": "setback after the trial. Um, he's just"
+  },
+  {
+   "t": 225.6,
+   "text": "got a few niggles that we have to keep"
+  },
+  {
+   "t": 226.8,
+   "text": "on top of. Um, so he missed his race,"
+  },
+  {
+   "t": 229.68,
+   "text": "but I don't think it's affected his"
+  },
+  {
+   "t": 231.84,
+   "text": "fitness. He he galloped again this"
+  },
+  {
+   "t": 233.52,
+   "text": "morning and he felt really good. So, uh,"
+  },
+  {
+   "t": 235.76,
+   "text": "I think that although it's been slightly"
+  },
+  {
+   "t": 238.08,
+   "text": "stop start preparation, uh, he's still"
+  },
+  {
+   "t": 240.32,
+   "text": "in really good order and I'm interested"
+  },
+  {
+   "t": 242.24,
+   "text": "to see how he goes. I do have time for"
+  },
+  {
+   "t": 243.92,
+   "text": "the sauce."
+  },
+  {
+   "t": 244.56,
+   "text": ">> Of course, dropped a few points in the"
+  },
+  {
+   "t": 245.84,
+   "text": "ratings as well over the summer. From"
+  },
+  {
+   "t": 247.36,
+   "text": "those three starts, do you think there's"
+  },
+  {
+   "t": 248.48,
+   "text": "definitely glimpse of ability there on"
+  },
+  {
+   "t": 250.0,
+   "text": "on turf and on turf? Yeah, I think so."
+  },
+  {
+   "t": 252.16,
+   "text": "Uh, his breeding suggests as well that"
+  },
+  {
+   "t": 253.92,
+   "text": "he he should like the dirt and like I"
+  },
+  {
+   "t": 255.92,
+   "text": "said, what we felt in the trial, his"
+  },
+  {
+   "t": 258.24,
+   "text": "morning track work. So, that's that's"
+  },
+  {
+   "t": 259.84,
+   "text": "all leaning towards a positive"
+  },
+  {
+   "t": 261.52,
+   "text": "introduction to to a dirt race. But, uh,"
+  },
+  {
+   "t": 264.24,
+   "text": "I think when there's a bit of sting out"
+  },
+  {
+   "t": 266.0,
+   "text": "the ground on the turf, I think he'll be"
+  },
+  {
+   "t": 267.28,
+   "text": "able to manage that, too. So, um, yeah,"
+  },
+  {
+   "t": 269.44,
+   "text": "I think he's a he's a nice prospect and"
+  },
+  {
+   "t": 271.52,
+   "text": "hopefully he can just stay on top of"
+  },
+  {
+   "t": 273.44,
+   "text": "things and and reach the potential which"
+  },
+  {
+   "t": 275.2,
+   "text": "we believe he has. And over the summer"
+  },
+  {
+   "t": 277.28,
+   "text": "as well, of course, with the with that"
+  },
+  {
+   "t": 278.56,
+   "text": "break, do you think he's matured or or"
+  },
+  {
+   "t": 280.4,
+   "text": "physically come on a bit or was he"
+  },
+  {
+   "t": 281.76,
+   "text": "already the finished article?"
+  },
+  {
+   "t": 283.12,
+   "text": ">> Uh, yeah. No, he's certainly come on."
+  },
+  {
+   "t": 284.88,
+   "text": "Um, he's he's a lovely moving horse, but"
+  },
+  {
+   "t": 287.44,
+   "text": "he was a bit sort of gangly still, and I"
+  },
+  {
+   "t": 290.08,
+   "text": "feel like he's just tightened up and got"
+  },
+  {
+   "t": 291.44,
+   "text": "a bit stronger, more balanced in"
+  },
+  {
+   "t": 292.96,
+   "text": "himself, and I think we've seen that in"
+  },
+  {
+   "t": 294.8,
+   "text": "in his preparation."
+  },
+  {
+   "t": 297.44,
+   "text": ">> David Totten Pegs just begins his"
+  },
+  {
+   "t": 298.96,
+   "text": "four-year-old campaign on the back of"
+  },
+  {
+   "t": 300.16,
+   "text": "what was a very pleasing trial."
+  },
+  {
+   "t": 302.16,
+   "text": ">> He's trled well. Um he's always"
+  },
+  {
+   "t": 305.52,
+   "text": "appreciated the dirt. Um which is sort"
+  },
+  {
+   "t": 308.24,
+   "text": "of yeah very typical of the breed. Um so"
+  },
+  {
+   "t": 312.0,
+   "text": "that that sort of yeah doesn't surprise"
+  },
+  {
+   "t": 313.92,
+   "text": "too much but um he looks have returned"
+  },
+  {
+   "t": 316.48,
+   "text": "pretty well."
+  },
+  {
+   "t": 317.28,
+   "text": ">> Like he was still acclimatizing those"
+  },
+  {
+   "t": 318.88,
+   "text": "first couple of runs but his latest one"
+  },
+  {
+   "t": 320.64,
+   "text": "he really flashed his ability there"
+  },
+  {
+   "t": 321.84,
+   "text": "didn't he?"
+  },
+  {
+   "t": 322.32,
+   "text": ">> Yeah he did. I mean I thought he got all"
+  },
+  {
+   "t": 324.0,
+   "text": "the favors to run well. They went very"
+  },
+  {
+   "t": 325.84,
+   "text": "fast. He got to the outside and um was"
+  },
+  {
+   "t": 328.48,
+   "text": "able to run on strong. So, um, you know,"
+  },
+  {
+   "t": 332.72,
+   "text": "I'm I'll reserve judgment. Um, he's"
+  },
+  {
+   "t": 335.44,
+   "text": "going to be in amongst them on Sunday,"
+  },
+  {
+   "t": 337.68,
+   "text": "which is not something that he really"
+  },
+  {
+   "t": 339.6,
+   "text": "enjoys. Um, so I I I want to see him"
+  },
+  {
+   "t": 342.64,
+   "text": "travel kindly and and be able to handle"
+  },
+  {
+   "t": 345.36,
+   "text": "the hell to skelter of racing in Hong"
+  },
+  {
+   "t": 348.16,
+   "text": "Kong cuz he he didn't really have to um"
+  },
+  {
+   "t": 351.92,
+   "text": "do that in his last run when he when he"
+  },
+  {
+   "t": 354.0,
+   "text": "quickened up well. So, um, yeah, he's"
+  },
+  {
+   "t": 356.24,
+   "text": "going to have to be able to use a good"
+  },
+  {
+   "t": 357.28,
+   "text": "gate being amongst and and hopefully he"
+  },
+  {
+   "t": 359.28,
+   "text": "can handle that pressure. A"
+  },
+  {
+   "t": 360.72,
+   "text": ">> group three winner of course over 1100"
+  },
+  {
+   "t": 362.4,
+   "text": "meters at Cfield, sixth in the blue"
+  },
+  {
+   "t": 364.08,
+   "text": "diamond. Tripwise, what do you think"
+  },
+  {
+   "t": 365.84,
+   "text": "might be his best in time?"
+  },
+  {
+   "t": 367.04,
+   "text": ">> I think he'll get a mile no problem. Um,"
+  },
+  {
+   "t": 370.0,
+   "text": "you know, he ran well at 14 finding the"
+  },
+  {
+   "t": 372.4,
+   "text": "line and um, yeah, hopefully he does"
+  },
+  {
+   "t": 376.0,
+   "text": "does handle 1600, which which I think he"
+  },
+  {
+   "t": 378.32,
+   "text": "will. Um, 2-year-old racing back in"
+  },
+  {
+   "t": 381.36,
+   "text": "Australia when he was running well. So"
+  },
+  {
+   "t": 382.96,
+   "text": "obviously a lot change has changed since"
+  },
+  {
+   "t": 384.72,
+   "text": "then."
+  },
+  {
+   "t": 385.2,
+   "text": ">> I can imagine all being well. The"
+  },
+  {
+   "t": 386.24,
+   "text": "four-year-old series is hopefully part"
+  },
+  {
+   "t": 387.6,
+   "text": "of the plan."
+  },
+  {
+   "t": 388.24,
+   "text": ">> Well, I hope so. Yeah, naturally these"
+  },
+  {
+   "t": 390.32,
+   "text": "are they're trained for it and and"
+  },
+  {
+   "t": 392.0,
+   "text": "they've then got to prove it. So his"
+  },
+  {
+   "t": 394.24,
+   "text": "rating he's got to win. He's got to get"
+  },
+  {
+   "t": 395.92,
+   "text": "his rating up. But um that's certainly"
+  },
+  {
+   "t": 398.0,
+   "text": "the plan. Yeah,"
+  },
+  {
+   "t": 401.52,
+   "text": ">> it's lucky we can get a good draw"
+  },
+  {
+   "t": 403.12,
+   "text": "finally and he's up to class two"
+  },
+  {
+   "t": 406.24,
+   "text": "lightweight and we try him last week. He"
+  },
+  {
+   "t": 410.16,
+   "text": "performs good and the horse slightly"
+  },
+  {
+   "t": 413.84,
+   "text": "improvement this season. I think Cody"
+  },
+  {
+   "t": 415.76,
+   "text": "did a great great job and now he have a"
+  },
+  {
+   "t": 418.88,
+   "text": "good natural speed but doesn't have to"
+  },
+  {
+   "t": 420.88,
+   "text": "be lit. So we will see the pace and we"
+  },
+  {
+   "t": 424.32,
+   "text": "try to hang out like lead or behind so"
+  },
+  {
+   "t": 427.92,
+   "text": "it's fine for him"
+  },
+  {
+   "t": 428.8,
+   "text": ">> and he's going for a hattick of wins."
+  },
+  {
+   "t": 430.48,
+   "text": "Has he surprised you how quickly he's"
+  },
+  {
+   "t": 432.08,
+   "text": "managed to to climb up the the board"
+  },
+  {
+   "t": 433.84,
+   "text": "like that? Yeah. Well, I know how the"
+  },
+  {
+   "t": 436.8,
+   "text": "Cody did a good job, but everything goes"
+  },
+  {
+   "t": 439.84,
+   "text": "smooth and we are happy with the horse."
+  }
+ ]
+}
