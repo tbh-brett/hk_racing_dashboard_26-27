@@ -3,7 +3,8 @@
 jobs/sim_card with node stubbed out: the fingerprint ignores a v2 move under 0.01 and catches a
 scratching or a new rider; `--next` never touches a race that has gone off, and a simulation that
 finishes after the off is not kept; a tick while Fly throttles the machine (CPU steal) does nothing
-and says so; tables a simulation names are never rewritten. query/shape_record: the record row is the last one before the off.
+and says so; tables a simulation names are never rewritten. query/shape_record: the record row is the last one before the off,
+both on one clock; horses level at the first call share the lead, and a still taken at that call splits them.
 jobs/import_sim_record: running it twice changes nothing. The card assembly (query/shape_sim)
 round-trips the lab's 25 Oct card.
 """
@@ -238,9 +239,11 @@ def test_tables_a_simulation_names_are_never_rewritten(env: SimpleNamespace) -> 
 
 
 # ── the record (§9.3) ────────────────────────────────────────────────────────────────────────
-def test_the_record_is_the_last_simulation_before_the_off(env: SimpleNamespace) -> None:
+def _record_of(env: SimpleNamespace, sims: tuple[tuple[str, float], ...], closed_at: str) -> dict:
+    """R1 simulated at each (simulated_at, horse 1's chance to lead), run with horse 1 leading at
+    every call, its pool shut at `closed_at`: the meeting's record."""
     conn = get_conn(env.db)
-    for at, p in (("2026-10-24T01:00:00+00:00", 0.9), ("2026-10-25T04:41:00+00:00", 0.1)):
+    for at, p in sims:
         race = next(r for r in _card()["races"] if r["no"] == 1)
         res = json.loads(_fake_result(race))
         for s in res["summary"]["runners"]:
@@ -252,16 +255,107 @@ def test_the_record_is_the_last_simulation_before_the_off(env: SimpleNamespace) 
                                        settings_json=SETTINGS, cpu_seconds=1.0),
                             dict(card=dict(races=[race])), json.dumps(res), rows)
     with transaction(conn):
-        upsert.upsert_market_close(conn, [dict(race_date=DATE, race_no=1, closed_at="2026-10-25T04:40:00+00:00")])
+        upsert.upsert_market_close(conn, [dict(race_date=DATE, race_no=1, closed_at=closed_at)])
         upsert.upsert_runners(conn, [dict(race_date=DATE, race_no=1, horse_no=h["no"], horse_name=h["name"],
                                           place=str(i + 1), win_odds=5.0, running_positions=f"{i + 1} {i + 1} {i + 1}")
                                      for i, h in enumerate(race["runners"])])
     got = shape_record.record(conn=conn)
     conn.close()
+    return got["meetings"][0]
+
+
+def test_the_record_is_the_last_simulation_before_the_off(env: SimpleNamespace) -> None:
+    rows = _record_of(env, (("2026-10-24T01:00:00+00:00", 0.9), ("2026-10-25T04:41:00+00:00", 0.1)),
+                      closed_at="2026-10-25T04:40:00+00:00")
     # horse 1 led; the record row gave it 90% to lead, the row after the off 10%
-    rows = got["meetings"][0]
     assert rows["races"] == 1 and rows["p_lead"]["calibration"][-1]["led"] == 1
     assert rows["p_lead"]["log_loss"] == pytest.approx(-math.log(0.9), abs=1e-3)
+
+
+def test_the_close_is_hong_kong_time_and_the_simulation_utc(env: SimpleNamespace) -> None:
+    """jobs/scrape_odds stamps the close on the machine's clock, Hong Kong (20:11:00 for a 20:10 off),
+    and race_sim.simulated_at is UTC. Compared as written, a close at 12:40 HKT let a simulation made
+    ten minutes after the off (04:50Z) pass as made before it, and become the record row."""
+    rows = _record_of(env, (("2026-10-25T04:00:00+00:00", 0.9), ("2026-10-25T04:50:00+00:00", 0.1)),
+                      closed_at="2026-10-25T12:40:00")
+    assert rows["p_lead"]["log_loss"] == pytest.approx(-math.log(0.9), abs=1e-3)
+    off = "2026-12-02T12:10:00+00:00"
+    for closed_at, off_time in (("2026-12-02T20:10:00", "20:00"), (off, "20:00"), (None, "20:10")):
+        assert shape_record._off(dict(race_date="2026-12-02", closed_at=closed_at, off_time=off_time)) == off
+    assert shape_record._off(dict(race_date="2026-12-02", closed_at=None, off_time=None)) is None
+
+
+def _lead_race(p_lead: list[float], first_times: list[float | None], still: int | None = None) -> dict[str, list]:
+    """A four-horse race, listed 1-2-3-4 at the first call, scored on who led."""
+    sim = dict(pace={}, runners=[
+        dict(no=n, name=f"H{n}", p_lead=p, sim_win=.25, v2_win=.25, sim_top3=.75, v2_place=.75, first_call_pos=float(n),
+             p_front_third=.3, p_back_third=.3, p_nocover=.1, p_wide3=.2, p_held=.05, first_call_dist=None, speed_map=None)
+        for n, p in enumerate(p_lead, start=1)])
+    ran = [dict(no=n, name=f"H{n}", first=n, first_time=t, place=n, comment=False, wide3=0, nocover=0, held=0,
+                still_first=n == still) for n, t in enumerate(first_times, start=1)]
+    return shape_record.score_race(sim, ran, base=dict(wide3=.2, nocover=.1, held=.05), band=None, band_base={},
+                                   straight_course=False)
+
+
+def test_horses_level_at_the_first_call_share_the_lead() -> None:
+    """2 Dec 2026 Happy Valley R7: MASK WARRIOR and PARENTS' LOVE both clocked 12.62 to the first call,
+    HKJC listed MASK WARRIOR, and the record marked the simulation's pick, PARENTS' LOVE, a miss."""
+    p = [0.1, 0.6, 0.2, 0.1]
+    rows = _lead_race(p, [12.62, 12.62, 12.80, 13.00])
+    # the chance given to either, against a guess's two in four; the top pick led
+    assert rows["lead_ll"] == pytest.approx([-math.log(0.7)]) and rows["lead_u"] == pytest.approx([math.log(2)])
+    assert rows["top_led"] == [1] and [y for _, y in rows["lead_rows"]] == [1, 1, 0, 0]
+    # a hundredth apart is not level, and a field without times is HKJC's call alone
+    for times in ([12.62, 12.63, 12.80, 13.00], [None, None, None, None]):
+        rows = _lead_race(p, times)
+        assert rows["lead_ll"] == pytest.approx([-math.log(0.1)]) and rows["lead_u"] == pytest.approx([math.log(4)])
+        assert rows["top_led"] == [0]
+    # the still at the call splits the tie; a still that shows a horse not level with the leader changes nothing
+    rows = _lead_race(p, [12.62, 12.62, 12.80, 13.00], still=2)
+    assert rows["lead_ll"] == pytest.approx([-math.log(0.6)]) and rows["lead_u"] == pytest.approx([math.log(4)])
+    assert _lead_race(p, [12.62, 12.62, 12.80, 13.00], still=3)["lead_ll"] == pytest.approx([-math.log(0.7)])
+    assert _lead_race(p, [12.62, 12.80, 12.90, 13.00], still=2)["lead_ll"] == pytest.approx([-math.log(0.1)])
+
+
+def test_the_still_splits_a_tie_only_where_it_was_taken_at_the_first_call(tmp_path: Path) -> None:
+    from hkrd.store import aerial as aerial_store
+    date = "2026-12-02"
+    cases = {   # race: (distance, the horse on the first panel's leading disc, its number read as, margin)
+        1: (1000, None),
+        2: (1000, (2, 2, 0.122)),       # read clearly: horse 2 was in front
+        3: (1000, (2, 2, 0.02)),        # a number not read clearly
+        4: (1000, (2, 7, 0.20)),        # read clearly as a number that is not the horse it was matched to
+        5: (1800, (2, 2, 0.122)),       # the first panel 780 m out is 800 m past this race's first call
+    }
+    secs = {1000: ("12.62; 21.61; 24.21", "12.62; 21.37; 24.35", "12.90; 21.50; 23.90"),
+            1800: ("13.61; 22.61; 24.64; 25.33; 28.32", "13.61; 22.40; 24.50; 25.10; 24.30",
+                   "13.90; 22.50; 24.60; 25.20; 24.40")}
+    conn = get_conn(tmp_path / "a.db")
+    init_db(conn)
+    with transaction(conn):
+        for no, (dist, still) in cases.items():
+            upsert.upsert_races(conn, [dict(race_date=date, race_no=no, venue="HV", surface="Turf", distance=dist,
+                                            race_class="3", course="A")])
+            calls = len(secs[dist][0].split(";"))
+            upsert.upsert_runners(conn, [dict(race_date=date, race_no=no, horse_no=h, horse_name=f"H{h}", place=str(h),
+                                              win_odds=4.0, section_times=secs[dist][h - 1],
+                                              running_positions=" ".join([str(h)] * calls)) for h in (1, 2, 3)])
+            if still is None:
+                continue
+            front, digit, margin = still
+            order = [front] + [h for h in (1, 2, 3) if h != front]
+            aerial_store.save_read(conn, date, no, looked_at="2026-12-11T00:00:00+00:00", read=dict(
+                version="aerial-1.1", panels=[dict(panel=1, to_finish_m=780, direction=1, discs=[
+                    dict(disc=i, x=480.0 - 20 * i, y=250.0, lateral_px=30.0 + 36 * (i - 1), blob_n=1,
+                         digit=digit if i == 1 else h, digit_score=margin if i == 1 else 0.2)
+                    for i, h in enumerate(order, start=1)])]))
+            aerial_store.save_positions(conn, date, no, [
+                dict(horse_no=h, panel=1, to_finish_m=780, disc=i, lane=i, lateral_px=30.0 + 36 * (i - 1),
+                     by_number=int((digit if i == 1 else h) == h), cost=0.0, derive_version="aerial-1.1")
+                for i, h in enumerate(order, start=1)])
+    got = {no: shape_record.led(shape_record._ran(conn, date, no)) for no in cases}
+    conn.close()
+    assert got == {1: {1, 2}, 2: {2}, 3: {1, 2}, 4: {1, 2}, 5: {1, 2}}
 
 
 def test_importing_the_19_oct_record_twice_changes_nothing(tmp_path: Path) -> None:

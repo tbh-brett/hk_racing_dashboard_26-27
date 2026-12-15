@@ -53,6 +53,12 @@ was withheld since the last tick. Its reading is in each `sim_card` row of `job_
 - 19 Oct's record: P(lead) log loss 1.213 against 2.554 for a guess; first call missed by 18.7% of
   the field; win and top 3 tie v2. No skill yet on 3+ wide, no cover or held up (none clear of the
   season-before rate by twice its standard error).
+- Who led is a set (15 Dec). Horses that clocked the same first section as HKJC's listed leader
+  share the lead: the measure is the chance given to any of them, against k in the field for a
+  guess. HKJC's aerial still splits the tie where its first panel was taken at the call (1000 m and
+  1200 m) and the leading disc's number was read clearly. 20 of the 140 races simulated to 6 Dec
+  had a two-way tie. On the 7 Dec copy the season reads 1.644 against 2.418 for a guess; the
+  listed horse alone read 1.774 against 2.517. The off is read on UTC, as `simulated_at` is.
 
 ## On the day: the scenario and today's races (built 24 Oct)
 
