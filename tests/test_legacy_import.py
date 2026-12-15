@@ -163,6 +163,35 @@ def test_rebuild_does_not_delete_lane_tags_it_did_not_create(reports, tmp_path):
     assert kept == 1
 
 
+def test_lane_tags_are_read_again_from_the_stored_running_comment(reports, tmp_path):
+    """The scrape never re-reads a meeting it has, so a lane reader that
+    changes is caught up here, from the text the scrape stored. The old reader
+    made this rail trip `lane:wide` off the gate; the rebuild replaces it,
+    and the run with no stored text keeps what it has."""
+    db = tmp_path / "t.db"
+    importer.run(reports, db=db)
+    conn = get_conn(db)
+    conn.execute("INSERT INTO runner_comments VALUES ('2026-07-15', 1, 5, "
+                 "'Taken back from a wide draw, settled in rear on the rail.', "
+                 "'corunning')")
+    conn.execute("INSERT INTO runner_tags VALUES ('2026-07-15', 1, 5, 'lane:wide', 1.0)")
+    conn.execute("INSERT INTO runner_tags VALUES ('2026-07-15', 1, 3, 'lane:rail', 1.0)")
+    conn.close()
+
+    report = rebuild_tags.rebuild(db)
+
+    conn = get_conn(db)
+    lanes = {(r[0], r[1]) for r in conn.execute(
+        "SELECT horse_no, tag FROM runner_tags WHERE tag LIKE 'lane:%'")}
+    steward = {r[0] for r in conn.execute(
+        "SELECT tag FROM runner_tags WHERE race_date = '2026-07-15' AND race_no = 1 "
+        "AND horse_no = 5")}
+    conn.close()
+    assert lanes == {(5, "lane:rail"), (3, "lane:rail")}
+    assert report.lane_tags == 1
+    assert "wide" not in steward
+
+
 def test_routine_and_trouble_are_counted_separately(reports, tmp_path):
     db = tmp_path / "t.db"
     importer.run(reports, db=db)

@@ -31,6 +31,35 @@ def test_trip_trouble_is_recognised(text, expected):
     assert expected <= names(text)
 
 
+# The model counts `wide` (store/gbm WIDE_TAGS). Measured on Fly's copy of
+# 7 Dec, 3,282 of the 31,962 runs it counted as wide said "wide" only about
+# the gate, or in "to avoid being caught wide".
+@pytest.mark.parametrize("text", [
+    "Taken back from a wide draw, raced at rear on rail, saved ground on turn.",
+    "Driven forward from a wide barrier to share pace into back straight.",
+    "Held up from wide gate. Made ground widest off bend.",
+    "Ridden forward from its wide barrier to avoid being caught wide.",
+])
+def test_the_gate_is_not_a_wide_trip(text):
+    assert "wide" not in names(text)
+
+
+@pytest.mark.parametrize("text", [
+    "Taken back from a wide draw, raced wide without cover throughout.",
+    "From the wide barrier was trapped deep throughout.",
+    "Raced wide.",
+])
+def test_a_wide_trip_beside_a_gate_phrase_is_still_wide(text):
+    assert "wide" in names(text)
+
+
+def test_only_the_lane_rule_skips_the_gate_phrases():
+    """Every other rule reads the whole text: 'checked inside the final 200M'
+    is still `checked`."""
+    assert {"checked"} <= names("Checked inside the final 200 Metres.")
+    assert {"steadied"} <= names("Steadied from the wide draw.")
+
+
 @pytest.mark.parametrize("text", [
     # LUCKY BALERION, 2026-10-19 ST 1800: tagged `jumped_fairly` alone, so
     # the page drew a clean trip.

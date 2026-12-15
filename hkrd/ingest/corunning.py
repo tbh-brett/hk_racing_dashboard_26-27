@@ -31,6 +31,7 @@ from typing import Any
 
 from bs4 import BeautifulSoup
 
+from hkrd.ingest import lane_words
 from hkrd.ingest._client import NotFound, fetch_html, urls
 
 __all__ = ["CoRunningError", "parse_corunning", "url_for", "extract_lane_notes",
@@ -152,10 +153,16 @@ def extract_lane_notes(comment: str) -> tuple[str, ...]:
     Deliberately literal: it reports what the text says, not an inferred lane
     number. An inferred number would carry false precision, which is the fault
     the OCR approach had.
+
+    Literal about the lane, so not about the gate or the post: "from a wide
+    draw" and "inside final 200M" are blanked out first (`lane_words`, the
+    trip table's own pattern). Read whole, the first made a rail trip `wide`
+    -- which the model counts -- and the second put 3,814 of 10,785 `inside`
+    tags on horses the text never placed there (Fly's copy of 7 Dec).
     """
     if not comment:
         return ()
-    text = comment.lower()
+    text = lane_words.strip(comment.lower())
     return tuple(tag for tag, pat in _LANE_PATTERNS if re.search(pat, text))
 
 

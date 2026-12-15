@@ -18,11 +18,14 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from hkrd.ingest import lane_words
+
 __all__ = ["DERIVE_VERSION", "Tag", "TAG_RULES", "NAMED_VET", "VET_TAGS",
            "VET_CATEGORY", "tag_comment", "tag_rows"]
 
-DERIVE_VERSION = "tags-1.2"      # 1.1: `disappointing`
+DERIVE_VERSION = "tags-1.3"      # 1.1: `disappointing`
 #                                  1.2: `no_clear_running`
+#                                  1.3: `wide` not read off the gate
 
 
 @dataclass(frozen=True)
@@ -142,6 +145,15 @@ TAG_RULES: tuple[tuple[str, str, int, str], ...] = (
 
 _COMPILED = tuple((n, k, p, re.compile(pat, re.I)) for n, k, p, pat in TAG_RULES)
 
+# The rules that read a lane, and so are read with the gate and "inside 200M"
+# blanked out (`ingest/lane_words`, the trip table's own pattern). "Taken back
+# from a wide draw, raced at rear on rail" is a rail trip; read whole it was
+# `wide`, and the model counts `wide`. Measured on Fly's copy of 7 Dec: 3,282
+# of the 31,962 runs it counted as wide (10.3%) said "wide" only about the
+# gate, or in "to avoid being caught wide" (found by the race reconstructions
+# of 15 Dec 2026). Only `wide`: no other rule's words are in the pattern.
+_LANE_RULES = frozenset({"wide"})
+
 # The findings the vocabulary can name. `vet_finding` is the fallback for one
 # it cannot, which is what tells you the vocabulary has a gap rather than the
 # horse being fine.
@@ -192,8 +204,9 @@ def tag_comment(text: str | None) -> tuple[Tag, ...]:
     if not text or not text.strip():
         return ()
     found: list[Tag] = []
+    lane_text = lane_words.strip(text)
     for name, kind, polarity, pattern in _COMPILED:
-        if pattern.search(text):
+        if pattern.search(lane_text if name in _LANE_RULES else text):
             found.append(Tag(name=name, kind=kind, polarity=polarity, confidence=0.9))
     names = {t.name for t in found}
     # A significant vet finding supersedes the routine tag on the same text: a

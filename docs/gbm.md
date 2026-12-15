@@ -454,3 +454,44 @@ only the columns it was fitted on). The first fit after it, by hand or after the
 meeting, rebuilds the record and faces the gate against what the page showed. Until a gbm-1.4 fit
 is live the MODEL view names only the time inputs the live model reads (`features.time_inputs`);
 esz5, its rank and its gap join the list with it.
+
+## The gate out of the wide count: tested, not adopted (15 Dec 2026)
+
+The race reconstructions of 15 Dec found the wide-trip input (`l1_n_wide`, the last run's count of
+`store/gbm.WIDE_TAGS`) reading the gate as a trip: "taken back from a wide draw, raced at rear on
+rail" was `wide` from the stewards' tagger and `lane:wide` from the Comments on Running. On Fly's 7
+Dec copy 3,282 of the 31,962 runs counted wide (10.3%) said "wide" only about the gate or in "to
+avoid being caught wide", and 3,814 of 10,785 `lane:inside` tags said "inside" only about a distance
+("inside final 200M") or the gate -- 1,774 of them with no rail or inside wording at all. Branch
+`claude/suspicious-gates-6127f8` reads both taggers with the trip table's own pattern
+(`derive/lateral._STRIP`, moved unchanged to `ingest/lane_words`), and `jobs/rebuild_tags` now
+re-reads the lane tags from the stored running comments. Rebuilt on a copy: `wide` -3,319,
+`lane:wide` -2,486, `lane:inside` -3,814, `lane:outside` -176, nothing else; 3,282 runs leave the
+count, 138 more count lower, none join. 1,096 last runs lose their only tag, which `load_runs` then
+reads as "no report" (all six counts blank), the meaning the model was trained on.
+
+Walk-forward on that copy, gbm-1.4 unchanged and fitted on the stored tags and on the rebuilt ones,
+three seed pairs (7, 8), (11, 12), (23, 24) averaged, place % as Race Day shows it. The rule, fixed
+before any result: adopted if better pooled with t > 1.28 in 3 of 5 seasons, 2026-27 not worse by
+one SE and place not worse beyond chance; or, as a correction alone, win and place not worse beyond
+chance (t > -1.28).
+
+| Gain a race, rebuilt over stored | 2021-22 | 2022-23 | 2023-24 | 2024-25 | 2025-26 | Pooled, 4,148 races | 2026-27 to 6 Dec, 256 |
+|---|---|---|---|---|---|---|---|
+| win, six seeds averaged | -0.0040 | -0.0031 | +0.0012 | +0.0012 | +0.0010 | -0.0007 +/- 0.0006 (t -1.20) | +0.0003 +/- 0.0025 |
+| win, pair (7, 8) | +0.0000 | -0.0039 | -0.0002 | -0.0009 | +0.0024 | -0.0005 +/- 0.0009 (t -0.57) | +0.0011 +/- 0.0045 |
+| place % shown, seeds averaged | -0.0022 | -0.0030 | -0.0013 | -0.0024 | -0.0002 | -0.0018 +/- 0.0009 (t -1.91) | +0.0019 +/- 0.0036 |
+
+Neither bar is met: no gain, and the place % is a little worse. Read it honestly: pairs of seeds of
+the same recipe on the same tags differ by 0.004 a race (t 2.6), ten times the win effect, and the
+place loss is larger in the 2,105 races where no runner's input changed (-0.0024 +/- 0.0012) than
+in the 2,043 where one did (-0.0012 +/- 0.0014), so most of it is the refit moving, not the tags. What the cleaned
+input did to the 3,024 runners it touched: they won 238 where the stored-tags model expected 234.6
+and the rebuilt 227.0 -- "from a wide draw" on a beaten run is an excuse, and the model was using
+it -- and placed 710 against 723.3 and 701.8. R2 0.1352 -> 0.1349 (price 0.1915). The gate on the
+copy, by `jobs/fit_gbm`: both fits PROMOTED against what the page showed for the eight meetings to 6
+Dec (stored +0.017 a race t 1.17, rebuilt +0.0002 t 0.01), too few races to separate them.
+
+Not on main, nothing deployed. The tags are wrong as the page shows them; the model is no better for
+their being right. Deploying the branch changes both, so the choice is whether the page's fix is
+worth a model input that measured no better.
