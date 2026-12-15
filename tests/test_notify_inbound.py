@@ -154,7 +154,7 @@ def test_banker_how_sure_who_reasons_then_a_reason(db, tg, desk):
     assert tg["edit"][-1]["buttons"][0][0]["callback_data"] == "k|20261209|6|4"
     assert outbox.answer_get(db, DAY, 6)["answer"] == "banker"
     ask = tg["send"][-1]
-    assert ask["force_reply"] and "Why #4" in ask["text"]
+    assert not ask["force_reply"] and "Why #4" in ask["text"]
     inbound.handle(say("Drawn 1 and the only speed", reply_to=str(100 + len(tg["send"]))),
                    now=at("20:33"))
     last = desk["decide"][-1]
@@ -204,7 +204,7 @@ def test_a_desk_refusal_comes_back_as_a_sentence(db, tg, monkeypatch):
 def test_other_asks_for_a_number_and_checks_it(db, tg, desk):
     inbound.handle(tap("o|20261209|6"), now=at("20:30"))
     ask = tg["send"][-1]
-    assert ask["force_reply"] and "number" in ask["text"]
+    assert not ask["force_reply"] and "number" in ask["text"]
     inbound.handle(say("9", reply_to="101"), now=at("20:31"))
     assert "#9 is not running" in tg["send"][-1]["text"]
     inbound.handle(say("#7", reply_to="101"), now=at("20:31"))

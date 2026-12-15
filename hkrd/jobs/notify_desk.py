@@ -110,8 +110,8 @@ def tap(conn: Connection, data: list[str], cq: dict[str, Any], db: Path | None,
         telegram.answer(cq["id"], f"Passed R{race_no}.")
         return "pass"
     if kind == "o":
-        sent = telegram.send(f"R{race_no}: reply with your banker's number.", ping=False,
-                             reply_to=mid, force_reply=True)
+        sent = telegram.send(f"R{race_no}: send your banker's number.", ping=False,
+                             reply_to=mid)
         with transaction(conn):
             outbox.prompt_put(conn, sent, "other", date, race_no, None, {}, at=at)
         telegram.answer(cq["id"])
@@ -164,15 +164,15 @@ def tap(conn: Connection, data: list[str], cq: dict[str, Any], db: Path | None,
             outbox.answer_put(conn, date, race_no, "banker", horse, at=at)
         telegram.edit(mid, _summary(draft, name, got), buttons=[[
             {"text": "Change partners", "callback_data": f"k|{d}|{race_no}|{horse}"}]])
-        asked = telegram.send(f"Why #{horse}? Reply here with one line (or leave it).",
-                              ping=False, reply_to=mid, force_reply=True)
+        asked = telegram.send(f"Why #{horse}? Send one line (or leave it).",
+                              ping=False, reply_to=mid)
         with transaction(conn):
             outbox.prompt_put(conn, asked, "reason", date, race_no, horse, {}, at=at)
         telegram.answer(cq["id"], f"Taken: banker #{horse}")
         return "taken"
     if kind == "k":
-        asked = telegram.send(f"R{race_no} #{horse}: reply with your partners, like 2 7 9.",
-                              ping=False, reply_to=mid, force_reply=True)
+        asked = telegram.send(f"R{race_no} #{horse}: send your partners, like 2 7 9.",
+                              ping=False, reply_to=mid)
         with transaction(conn):
             outbox.prompt_put(conn, asked, "partners", date, race_no, horse, {}, at=at)
         telegram.answer(cq["id"])

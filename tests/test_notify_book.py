@@ -142,7 +142,7 @@ def test_book_a_horse_from_the_result(db, tg, writes):
     assert picker == ["1. #4 HORSE 4", "2. #7 HORSE 7", "3. #1 HORSE 1", "#9 HORSE 9"]
     inbound.handle(tap("bb|20261209|6|7"), now=at("21:20"))
     ask = tg["send"][-1]
-    assert ask["force_reply"] and "why book it" in ask["text"]
+    assert not ask["force_reply"] and "why book it" in ask["text"]
     inbound.handle(say("Held up, flew late; next time in clear running",
                        reply_to=str(200 + len(tg["send"]))), now=at("21:21"))
     tags = tg["send"][-1]

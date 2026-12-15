@@ -128,7 +128,7 @@ def test_note_offers_the_trial_when_it_is_newer(db, tg):
     data = [b["callback_data"] for row in tg["send"][-1]["buttons"] for b in row]
     assert data == ["n|20261207|1|JIN SHENG", "nr|20261206|4|1"]
     inbound.handle(say("/note golden ace"), now=NOW)
-    assert tg["send"][-1]["force_reply"] and "2026-12-06 R4" in tg["send"][-1]["text"]
+    assert not tg["send"][-1]["force_reply"] and "2026-12-06 R4" in tg["send"][-1]["text"]
 
 
 # ── adopt, drop, keep, retire ────────────────────────────────────────────────

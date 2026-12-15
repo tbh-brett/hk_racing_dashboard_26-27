@@ -194,3 +194,53 @@ def test_each_run_carries_its_tags_from_the_results(db, tg):
     text = tg[-1]["text"]
     assert "Run Run Smart <b>2nd</b>\n     🩺 <b>bled</b>\n     ⚑ held up" in text
     assert "Meowth <b>5th</b>\n     ⚑ steadied" in text
+
+
+# ── 15 Dec: no force reply, and nothing saved over an answer ─────────────────
+def test_the_bot_never_asks_with_a_force_reply():
+    """A force reply stays attached to whatever is typed next, on every device,
+    until answered: one unanswered ✎ rode along on every message sent."""
+    import inspect
+    assert "force_reply" not in inspect.signature(telegram.send).parameters
+
+
+def test_a_reply_to_an_answered_question_is_not_saved_over_it(db, tg, monkeypatch):
+    outbox.prompt_put(db, "88", "run_note", "2026-11-15", 2, 3,
+                      {"horse_name": "RUN RUN SMART"}, at="2026-12-11T03:50:00+00:00")
+    outbox.prompt_answered(db, "88", at="2026-12-11T03:51:00+00:00")
+    db.commit()
+    got = []
+    monkeypatch.setattr(inbound, "_reply", lambda *a, **k: got.append(1) or "run note saved")
+    out = inbound.handle(say("Majestic Delight looked big", reply_to=88), now=NOW)
+    assert out["did"] == "reply to an answered question: not saved" and got == []
+    assert "not saved over it" in tg[-1]["text"]
+    # A question with the old reply attached is still answered as a question.
+    out = inbound.handle(say("show me meowth record", reply_to=88), now=NOW)
+    assert out["did"] == "ask stats: MEOWTH" and got == []
+
+
+def test_the_old_force_replies_are_taken_down_once(db, monkeypatch):
+    from hkrd.jobs import notify_unstick
+    for mid, at, answered in (("101", "2026-12-11T02:00:00+00:00", None),      # open, fresh
+                              ("-1001/102", "2026-12-10T08:00:00+00:00", None),  # open, group
+                              ("103", "2026-12-11T01:00:00+00:00", "x"),       # answered
+                              ("104", "2026-12-08T01:00:00+00:00", None)):     # past 48 h
+        outbox.prompt_put(db, mid, "run_note", "2026-11-25", 3, 1, {"horse_name": "CASA ROCHESTER"},
+                          at=at)
+        if answered:
+            outbox.prompt_answered(db, mid, at=at)
+    db.commit()
+    asked: list[str] = []
+
+    def delete(ref):
+        asked.append(str(ref))
+        if ref == "-1001/102":
+            raise telegram.TelegramError("deleteMessage: 400 message to delete not found")
+
+    monkeypatch.setattr(telegram, "delete", delete)
+    gone, missed = notify_unstick.unstick_once(db, NOW)
+    assert asked == ["-1001/102", "101"]
+    assert gone == ["101 run_note"] and missed[0].startswith("-1001/102 run_note: deleteMessage")
+    # The question is still open: an answer typed now still finds it.
+    assert outbox.prompt_get(db, "101")["answered_at"] is None
+    assert notify_unstick.unstick_once(db, NOW) == ([], []) and len(asked) == 2

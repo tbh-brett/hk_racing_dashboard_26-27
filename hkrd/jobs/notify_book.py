@@ -98,7 +98,7 @@ def _tag_buttons(d: str, race_no: int, horse_no: int, mask: int) -> list[list[di
 
 def _ask(conn: Connection, kind: str, text: str, date: str, race_no: int, horse_no: int,
          payload: dict[str, Any], reply_to: Any, now: dt.datetime) -> None:
-    asked = telegram.send(text, ping=False, reply_to=reply_to, force_reply=True)
+    asked = telegram.send(text, ping=False, reply_to=reply_to)
     with transaction(conn):
         outbox.prompt_put(conn, asked, kind, date, race_no, horse_no, payload, at=stamp(now))
 
@@ -107,7 +107,7 @@ def ask_run_note(conn: Connection, date: str, race_no: int, horse_no: int, name:
                  reply_to: Any, now: dt.datetime) -> None:
     video = play(race_replay(date, race_no), "▶ watch it")
     _ask(conn, "run_note", f"✎ {e(name)}, {date} R{race_no}:"
-                           f"{video + ', then' if video else ''} reply with your note on the run.",
+                           f"{video + ', then' if video else ''} send your note on the run.",
          date, race_no, horse_no, {"horse_name": name}, reply_to, now)
 
 
@@ -118,7 +118,7 @@ def ask_book(conn: Connection, date: str, race_no: int, horse_no: int, name: str
     entry = _booked(conn, name)
     if entry and not trial:
         _ask(conn, "run_note", f"{e(name)} is already in your book (since {entry['added_date']}). "
-                               f"Reply with a line and it is kept as a run note on its "
+                               f"Send a line and it is kept as a run note on its "
                                f"{date} R{race_no} run.", date, race_no, horse_no,
              {"horse_name": name}, reply_to, now)
         return "already booked: run note asked"
@@ -133,7 +133,7 @@ def ask_book(conn: Connection, date: str, race_no: int, horse_no: int, name: str
         video = play(trial_replay(date, race_no, venue["venue"] if venue else None))
     else:
         video = play(race_replay(date, race_no))
-    _ask(conn, "book_line", f"📓 {e(name)} (from {where}{video}): why book it? Reply with one line.",
+    _ask(conn, "book_line", f"📓 {e(name)} (from {where}{video}): why book it? Send one line.",
          date, race_no, horse_no, {"horse_name": name, "trial": trial}, reply_to, now)
     return "book asked"
 

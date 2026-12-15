@@ -102,8 +102,8 @@ def tap(conn: Connection, data: list[str], cq: dict[str, Any], db: Path | None,
 
 def ask_night_note(conn: Connection, race_date: str, reply_to: Any, now: dt.datetime) -> None:
     """Under the night's summary: the question his night note answers."""
-    asked = telegram.send("A line on the night? Reply here (or leave it).", ping=False,
-                          reply_to=reply_to, force_reply=True)
+    asked = telegram.send("A line on the night? Send it (or leave it).", ping=False,
+                          reply_to=reply_to)
     with transaction(conn):
         outbox.prompt_put(conn, asked, "night", race_date, 0, None, {}, at=stamp(now))
 

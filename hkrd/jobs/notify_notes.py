@@ -33,8 +33,8 @@ def tap(conn: Connection, data: list[str], cq: dict[str, Any], now: dt.datetime)
     d = dt.date.fromisoformat(trial_date)
     video = play(trial_replay(trial_date, trial_no, known["venue"]), "▶ watch it")
     asked = telegram.send(f"✎ {e(horse)}, trial {d.day} {d.strftime('%b')} batch {trial_no}:"
-                          f"{video + ', then' if video else ''} reply with your note.",
-                          ping=False, reply_to=mid, force_reply=True)
+                          f"{video + ', then' if video else ''} send your note.",
+                          ping=False, reply_to=mid)
     with transaction(conn):
         outbox.prompt_put(conn, asked, "trial_note", trial_date, trial_no, None,
                           {"horse_name": horse}, at=stamp(now))

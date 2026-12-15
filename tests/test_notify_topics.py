@@ -221,7 +221,7 @@ def test_only_the_owner_and_only_his_chats(env, api):
 def test_a_reply_in_the_group_finds_its_question(env, api, monkeypatch):
     inbound.handle(_say("/setup"), now=NOW)
     with telegram.conversation(GROUP, 103):
-        asked = telegram.send("✎ reply with your note", force_reply=True)
+        asked = telegram.send("✎ send your note")
     outbox.prompt_put(env, asked, "trial_note", "2026-12-08", 3, None,
                       {"horse_name": "CLASS"}, at="2026-12-10T04:00:00+00:00")
     env.commit()

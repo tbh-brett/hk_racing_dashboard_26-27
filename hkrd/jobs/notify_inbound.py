@@ -235,6 +235,18 @@ def _dispatch(conn, cq: dict[str, Any] | None, msg: dict[str, Any], db: Path | N
     # note typed without pressing reply at all is just as clear in intent.
     reply = msg.get("reply_to_message") or {}
     prompt = outbox.prompt_get(conn, telegram.ref_of(reply)) if reply else None
+    if prompt is not None and prompt.get("answered_at"):
+        # A reply to a question already answered is never saved over the answer.
+        # Until 15 Dec every question was a force reply, which Telegram keeps
+        # attached to whatever is typed next: a stuck one would have filed every
+        # later message as that horse's note.
+        q = ask.parse(conn, text) if text else {"question": False}
+        if q["question"]:
+            return notify_ask.answer(conn, q, now, text=text)
+        telegram.send("That question was answered already, so this was not saved over it. "
+                      "Tap ✎ again (or /note NAME) to change a note.", ping=False,
+                      reply_to=msg.get("message_id"))
+        return "reply to an answered question: not saved"
     if prompt is None and text:
         # Not a reply to one of the bot's questions: a question of his own, if
         # it reads as one and names a horse (11 Dec: "show me the replay of

@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from hkrd.jobs import notify_meeting, notify_race, notify_topics
+from hkrd.jobs import notify_meeting, notify_race, notify_topics, notify_unstick
 from hkrd.notify import SendError, compose, telegram, transport
 from hkrd.query import alerts as alerts_q
 from hkrd.store import job_log
@@ -55,13 +55,14 @@ class NotifyReport:
     expired: int = 0
     edited: list[str] = field(default_factory=list)
     edit_errors: list[str] = field(default_factory=list)   # retried next minute
+    unstuck: list[str] = field(default_factory=list)       # old force replies taken down
     errors: list[str] = field(default_factory=list)     # race messages not built
     skipped: str = ""                       # why nothing was sent at all
 
     @property
     def idle(self) -> bool:
         return not (self.queued or self.sent or self.failed or self.expired
-                    or self.edited or self.errors or self.edit_errors)
+                    or self.edited or self.errors or self.edit_errors or self.unstuck)
 
     def render(self) -> str:
         line = (f"notify: {self.alerts} alert(s) true · {len(self.queued)} new · "
@@ -74,6 +75,7 @@ class NotifyReport:
         lines += [f"  FAILED  {k}" for k in self.failed]
         lines += [f"  edit    {k} (retried next minute)" for k in self.edit_errors]
         lines += [f"  ERROR   {k}" for k in self.errors]
+        lines += [f"  unstuck {k}" for k in self.unstuck]
         return "\n".join(lines)
 
 
@@ -171,6 +173,9 @@ def run(db: Path | None = None, *, now: dt.datetime | None = None,
         # run. On 9 Dec five one-minute edit hiccups each buzzed "notify failed"
         # and then "working again": ten messages for nothing.
         report.edited, report.edit_errors = notify_race.edit(conn, channel, now=now)
+        if via == "telegram":
+            gone, missed = notify_unstick.unstick_once(conn, now)
+            report.unstuck = gone + [f"not deleted {m}" for m in missed]
         if not report.idle:
             # Recorded only when something happened: an idle minute writing a
             # row would be 1,440 rows a day saying nothing. A race message that
@@ -179,7 +184,7 @@ def run(db: Path | None = None, *, now: dt.datetime | None = None,
                 job_log.record_source(conn, JOB, ok=not (report.failed or report.errors),
                                       detail="; ".join([report.render().split("\n")[0]]
                                                        + report.errors + report.edit_errors
-                                                       )[:2000], at=stamp)
+                                                       + report.unstuck)[:2000], at=stamp)
         return report
     finally:
         conn.close()

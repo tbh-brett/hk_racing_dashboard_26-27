@@ -31,7 +31,7 @@ from hkrd.notify import SendError, setting as _setting, visible
 
 __all__ = ["TelegramError", "configured", "send", "edit", "edit_buttons", "answer",
            "set_webhook", "delete_webhook", "find_chats", "MAX_TEXT", "conversation",
-           "ref_of", "create_topic"]
+           "ref_of", "create_topic", "delete"]
 
 API = "https://api.telegram.org/bot{token}/{method}"
 TIMEOUT_S = 5.0
@@ -128,14 +128,19 @@ def _markup(buttons: list[list[dict[str, str]]] | None) -> dict[str, Any]:
 
 def send(text: str, *, ping: bool = True,
          buttons: list[list[dict[str, str]]] | None = None,
-         reply_to: int | str | None = None, force_reply: bool = False,
+         reply_to: int | str | None = None,
          to: tuple[str, int | None] | None = None) -> str:
     """Send `text` (Telegram HTML) to the owner; returns the message's reference.
 
     `ping=False` delivers silently. `buttons` is an inline keyboard, rows of
     {"text", "callback_data"}; a tap reaches `jobs/notify_inbound` through the
-    webhook. `force_reply` opens the reply box under the message, which is how
-    the bot asks for a line of text; `reply_to` threads it under another.
+    webhook. `reply_to` threads it under another message.
+
+    No force reply, ever (15 Dec 2026). It was how the bot asked for a line of
+    text, and Telegram keeps a force reply attached to whatever is typed next,
+    in every chat and on every device, until that question is answered: one
+    unanswered ✎ on CASA ROCHESTER rode along on every message the owner sent.
+    His next message is the answer anyway (jobs/notify_inbound).
     `to` is (chat, topic) -- a topic of the owner's group; without it the
     message goes to the conversation, or else the private chat.
     """
@@ -150,9 +155,7 @@ def send(text: str, *, ping: bool = True,
     }
     if thread:
         payload["message_thread_id"] = thread
-    if force_reply:
-        payload["reply_markup"] = {"force_reply": True}
-    elif buttons:
+    if buttons:
         payload["reply_markup"] = _markup(buttons)
     if reply_to is not None:
         rchat, rmid = _split(reply_to)
@@ -182,6 +185,12 @@ def edit_buttons(message_id: int | str, buttons: list[list[dict[str, str]]] | No
     chat, mid = _split(message_id)
     _call("editMessageReplyMarkup", {"chat_id": chat, "message_id": mid,
                                      "reply_markup": _markup(buttons)})
+
+
+def delete(message_id: int | str) -> None:
+    """Delete one of the bot's own messages (Telegram allows it for 48 hours)."""
+    chat, mid = _split(message_id)
+    _call("deleteMessage", {"chat_id": chat, "message_id": mid})
 
 
 def create_topic(chat: str, name: str, color: int) -> int:

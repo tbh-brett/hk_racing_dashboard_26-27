@@ -261,7 +261,7 @@ Built 8 Dec 2026 (`jobs/notify_book.py`).
 
 **Under every result:**
 - **📓 Book a horse:** shows the field in finishing order. Pick a horse, then:
-  1. "why book it?" asks for one line by reply, which becomes the thesis;
+  1. "why book it?" asks for one line, which becomes the thesis;
   2. the blackbook's own tags appear, with what the stewards' report names already
      ticked;
   3. **Book it** books the horse through `write_book.promote_to_blackbook`, the
@@ -269,7 +269,7 @@ Built 8 Dec 2026 (`jobs/notify_book.py`).
 
   A horse already in the book is not booked twice: the line is kept as a run note on
   this run.
-- **✎ Note a run:** pick a horse, then the note by reply (`write_notes.save_note`, the
+- **✎ Note a run:** pick a horse, then send the note (`write_notes.save_note`, the
   Form Guide's own write).
 
 **Replies find their question.** A text that replies to none of the bot's questions goes
@@ -278,6 +278,20 @@ which are open; `store/connect` adds the column to the live table. On 8 Dec the 
 trial note from the phone replied to the trials list rather than to the question under
 it, and was not saved; this is why. A text that answers nothing is told so in one line,
 not with the help list.
+
+**No force reply (15 Dec).** Every question used to be sent as a Telegram force reply.
+Telegram keeps a force reply attached to whatever is typed next, in every chat and on
+every device, until the question is answered. One unanswered ✎ on CASA ROCHESTER rode
+along on every message sent, and any plain line sent with it attached would have been
+filed as that horse's note.
+- **Questions are plain messages now.** Your next message is the answer, as above.
+- **A reply to a question already answered is never saved over the answer.** If it
+  reads as a question, it is answered as one.
+- **The old force-reply questions were taken down once** by the minute job
+  (`jobs/notify_unstick`, remembered in `notify_prefs.force_reply_cleared`). It deleted
+  the unanswered ones from the last 48 hours, which is as far back as Telegram lets a
+  bot delete. The question rows stay open, so an answer typed straight after still
+  finds its question.
 
 ## Any horse, any time, and keeping the book tidy
 
@@ -333,7 +347,7 @@ an `<a>`, so Telegram links it as a plain link. Checked on 11 Dec: Telegram retu
 | card out | each trial to watch |
 | book horses trialled / standout trials | each trial |
 | comments on running | each run |
-| the ✎ and 📓 questions | "▶ watch it, then reply with your note" |
+| the ✎ and 📓 questions | "▶ watch it, then send your note" |
 
 **Sections, and detail behind a tap.** Each message has headed sections (📓 Your book,
 📊 Screen four, 🏆 Winners and so on). Secondary detail sits in a collapsed block that
