@@ -30,6 +30,7 @@ from __future__ import annotations
 import functools
 from typing import Any
 
+from hkrd.derive.tags import shown
 from hkrd.derive.trial_quality import BANDS, rate as _rate
 from hkrd.query import book_state, trial_finish
 from hkrd.query.types import format_race_time
@@ -173,7 +174,8 @@ def _next_starts(conn: Connection, pairs: list[tuple[str, str]]
             t["tag"] for t in conn.execute(
                 "SELECT tag FROM runner_tags WHERE race_date = ? AND race_no = ? "
                 "AND horse_no = ? ORDER BY tag",
-                (row["race_date"], row["race_no"], row["horse_no"]))]
+                (row["race_date"], row["race_no"], row["horse_no"]))
+            if shown(t["tag"])]
         # The stewards' account first, as everywhere a single comment stands
         # for a run (`query/race`), and never HKJC's "not written up yet"
         # sentence. With no order this took whichever row came back first --

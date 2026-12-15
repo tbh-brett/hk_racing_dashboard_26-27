@@ -455,7 +455,7 @@ meeting, rebuilds the record and faces the gate against what the page showed. Un
 is live the MODEL view names only the time inputs the live model reads (`features.time_inputs`);
 esz5, its rank and its gap join the list with it.
 
-## The gate out of the wide count: tested, not adopted (15 Dec 2026)
+## The gate out of the wide count: tested, not adopted for the model (15 Dec 2026)
 
 The race reconstructions of 15 Dec found the wide-trip input (`l1_n_wide`, the last run's count of
 `store/gbm.WIDE_TAGS`) reading the gate as a trip: "taken back from a wide draw, raced at rear on
@@ -492,6 +492,12 @@ it -- and placed 710 against 723.3 and 701.8. R2 0.1352 -> 0.1349 (price 0.1915)
 copy, by `jobs/fit_gbm`: both fits PROMOTED against what the page showed for the eight meetings to 6
 Dec (stored +0.017 a race t 1.17, rebuilt +0.0002 t 0.01), too few races to separate them.
 
-Not on main, nothing deployed. The tags are wrong as the page shows them; the model is no better for
-their being right. Deploying the branch changes both, so the choice is whether the page's fix is
-worth a model input that measured no better.
+So the pages get the fact and the models keep what they were measured on, as with
+`no_clear_running`: a tag the old reading gave and the new one does not is still written, under its
+old name behind `gate:` (`gate:wide`, `gate:lane:wide`, `gate:lane:inside`; 9,795 on the copy, one
+for each tag dropped). `WIDE_TAGS` counts the `gate:` forms, and the Screen's `prev_wide` reads
+`gate:wide` with its reason given as "wide (gate)". Every page reader drops them (`derive/tags.shown`).
+Rebuilt that way, the copy's feature frame equals the stored tags' column for column (73,626 rows,
+116 columns), as does the Screen's wide input (31,962 runs), so nothing needs refitting; the pages
+show 3,282 fewer wide trips and 3,814 fewer inside ones. Not on main, nothing deployed; after a
+deploy, `jobs/rebuild_tags` (or `derive_all` with tags) re-reads the stored comments once.

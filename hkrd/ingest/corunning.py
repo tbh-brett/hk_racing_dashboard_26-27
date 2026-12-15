@@ -35,7 +35,7 @@ from hkrd.ingest import lane_words
 from hkrd.ingest._client import NotFound, fetch_html, urls
 
 __all__ = ["CoRunningError", "parse_corunning", "url_for", "extract_lane_notes",
-           "fetch", "fetch_meeting", "comment_rows", "lane_tag_rows"]
+           "gate_lane_notes", "fetch", "fetch_meeting", "comment_rows", "lane_tag_rows"]
 
 CORUNNING_URL = urls.corunning
 
@@ -166,6 +166,19 @@ def extract_lane_notes(comment: str) -> tuple[str, ...]:
     return tuple(tag for tag, pat in _LANE_PATTERNS if re.search(pat, text))
 
 
+def gate_lane_notes(comment: str) -> tuple[str, ...]:
+    """The descriptors this comment gives only through the gate or the distance
+    to the post: what the reading before 15 Dec 2026 tagged and
+    `extract_lane_notes` no longer does. Kept for the models measured with
+    them (`lane_words.GATE`), never shown."""
+    if not comment:
+        return ()
+    whole = comment.lower()
+    kept = set(extract_lane_notes(comment))
+    return tuple(tag for tag, pat in _LANE_PATTERNS
+                 if tag not in kept and re.search(pat, whole))
+
+
 # ── fetching ─────────────────────────────────────────────────────────────────
 #
 # There is no HKJC API; this is HTML scraping against the public site. These
@@ -239,8 +252,12 @@ def lane_tag_rows(date: str, race_no: int,
     for r in rows:
         if not r.get("horse_no"):
             continue
-        for tag in extract_lane_notes(r.get("comment", "")):
+        comment = r.get("comment", "")
+        tags = [f"lane:{t}" for t in extract_lane_notes(comment)]
+        # What the gate alone gave, for the models measured with it.
+        tags += [f"{lane_words.GATE}lane:{t}" for t in gate_lane_notes(comment)]
+        for tag in tags:
             out.append({"race_date": date, "race_no": race_no,
-                        "horse_no": r["horse_no"], "tag": f"lane:{tag}",
+                        "horse_no": r["horse_no"], "tag": tag,
                         "confidence": 1.0})
     return out

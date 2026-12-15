@@ -190,6 +190,72 @@ def test_lane_tags_are_read_again_from_the_stored_running_comment(reports, tmp_p
     assert lanes == {(5, "lane:rail"), (3, "lane:rail")}
     assert report.lane_tags == 1
     assert "wide" not in steward
+    # ... and what the gate alone gave stays, for the models measured with it
+    assert {"gate:wide", "gate:lane:wide"} <= steward
+
+
+def _wide_count(db, horse_no: int) -> int:
+    from hkrd.store.gbm import _TAGS_SQL
+    conn = get_conn(db)
+    got = {(r["race_date"], r["race_no"], r["horse_no"]): r["n_wide"]
+           for r in conn.execute(_TAGS_SQL, ("9999-12-31",))}
+    conn.close()
+    return got[("2026-07-15", 1, horse_no)]
+
+
+def test_the_models_wide_count_is_what_it_was_before_the_fix(reports, tmp_path):
+    """Per run, the way the table always counted: a gate-only "wide" in the
+    running comment beside a real one in the stewards' report is one `wide`,
+    as it was, and the lane tag the gate gave counts as `lane:wide` did."""
+    db = tmp_path / "t.db"
+    importer.run(reports, db=db)
+    conn = get_conn(db)
+    conn.execute("INSERT INTO runner_comments VALUES ('2026-07-15', 1, 5, "
+                 "'Taken back from a wide draw, settled in rear on the rail.', 'corunning')")
+    conn.execute("INSERT INTO runner_comments VALUES ('2026-07-15', 1, 6, "
+                 "'Taken back from a wide draw, settled in rear on the rail.', 'corunning')")
+    conn.execute("INSERT INTO runner_comments VALUES ('2026-07-15', 1, 6, "
+                 "'Raced wide throughout.', 'incident')")
+    conn.close()
+    rebuild_tags.rebuild(db)
+    # before the fix: `wide` + `lane:wide` on both
+    assert _wide_count(db, 5) == 2
+    assert _wide_count(db, 6) == 2
+    conn = get_conn(db)
+    six = {r[0] for r in conn.execute("SELECT tag FROM runner_tags WHERE race_date = "
+                                      "'2026-07-15' AND race_no = 1 AND horse_no = 6")}
+    conn.close()
+    assert "wide" in six and "gate:wide" not in six and "gate:lane:wide" in six
+
+
+def test_no_page_shows_what_the_gate_alone_gave(reports, tmp_path):
+    """`gate:` tags are the models'. The runner line every page draws, the
+    phone's chips and the outlier panel read the tags the text supports."""
+    from hkrd.query import horses, race, slices
+    db = tmp_path / "t.db"
+    importer.run(reports, db=db)
+    conn = get_conn(db)
+    conn.execute("INSERT INTO runner_comments VALUES ('2026-07-15', 1, 5, "
+                 "'Taken back from a wide draw, settled in rear on the rail, faded inside "
+                 "final 200M.', 'corunning')")
+    conn.close()
+    rebuild_tags.rebuild(db)
+    conn = get_conn(db)
+    try:
+        stored = {r[0] for r in conn.execute(
+            "SELECT tag FROM runner_tags WHERE race_date = '2026-07-15' AND race_no = 1 "
+            "AND horse_no = 5")}
+        assert {"gate:wide", "gate:lane:wide", "gate:lane:inside"} <= stored
+        key = ("2026-07-15", 1, 5)
+        tags, lanes = race._tags(conn, *key)
+        bulk = race.tags_bulk(conn, [key]).get(key, ((), ()))
+        outlier = slices._trip_tags(conn, {"race_date": key[0], "race_no": 1, "horse_no": 5})
+        phone = horses.trip_tags(sorted(stored))
+    finally:
+        conn.close()
+    assert lanes == ("rail",) and bulk[1] == ("rail",)
+    for seen in (tags, bulk[0], outlier, phone["trip"], phone["vet"]):
+        assert not any("gate" in t for t in seen), seen
 
 
 def test_routine_and_trouble_are_counted_separately(reports, tmp_path):

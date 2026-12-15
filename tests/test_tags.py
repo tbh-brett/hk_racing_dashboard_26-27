@@ -53,6 +53,32 @@ def test_a_wide_trip_beside_a_gate_phrase_is_still_wide(text):
     assert "wide" in names(text)
 
 
+def test_what_the_gate_alone_gave_is_kept_for_the_models():
+    """Fitted without it the model was no better (docs/gbm.md, 15 Dec 2026),
+    so the word is still read -- as `gate:wide`, which no page shows."""
+    gate_only = "Taken back from a wide draw, raced at rear on rail."
+    assert tags.gate_reads(gate_only) == {"wide"}
+    assert tags.gate_reads("Raced wide from a wide draw.") == frozenset()
+    assert tags.gate_reads("Raced on the rail.") == frozenset()
+    assert tags.gate_reads(None) == frozenset()
+    assert not tags.shown(tags.GATE + "wide") and tags.shown("wide")
+
+
+def test_the_model_counts_the_gate_reads_as_it_was_fitted():
+    from hkrd.store.gbm import WIDE_TAGS
+    for t in ("wide", "lane:wide", "lane:three_wide", "lane:four_wide",
+              "without_cover", "lane:without_cover"):
+        assert t in WIDE_TAGS and tags.GATE + t in WIDE_TAGS
+
+
+def test_the_screen_reads_the_gate_but_says_so():
+    """The Screen's wide weight was fitted with the gate in; its reason names
+    the gate rather than calling it a wide trip."""
+    from hkrd.model import screen
+    assert tags.GATE + "wide" in screen.WIDE_TAGS
+    assert screen._WIDE_LABEL[tags.GATE + "wide"] == "wide (gate)"
+
+
 def test_only_the_lane_rule_skips_the_gate_phrases():
     """Every other rule reads the whole text: 'checked inside the final 200M'
     is still `checked`."""

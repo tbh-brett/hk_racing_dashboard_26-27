@@ -16,7 +16,7 @@ import difflib
 import re
 from typing import Any
 
-from hkrd.derive.tags import VET_TAGS
+from hkrd.derive.tags import VET_TAGS, shown
 from hkrd.query import book_tier, race as race_q, trials as trials_q
 from hkrd.query.raceday import _ROUTINE as ROUTINE_TAGS     # the page's own filter
 from hkrd.store.connect import Connection
@@ -89,7 +89,8 @@ def trip_tags(tags: Any) -> dict[str, list[str]]:
     read them: the routine ones dropped -- one filter, raceday's -- and the vet
     findings apart, because a horse that bled is a different fact from one that
     met traffic. Labels are spaced, not underscored."""
-    kept = [t for t in tags or () if t not in ROUTINE_TAGS and not t.startswith("lane:")]
+    kept = [t for t in tags or ()
+            if t not in ROUTINE_TAGS and not t.startswith("lane:") and shown(t)]
     return {"vet": [t.replace("_", " ") for t in kept if t in VET_TAGS],
             "trip": [t.replace("_", " ") for t in kept if t not in VET_TAGS]}
 

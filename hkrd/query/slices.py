@@ -22,6 +22,7 @@ from __future__ import annotations
 from typing import Any
 
 from hkrd.derive.probability import actual_over_expected
+from hkrd.derive.tags import shown
 from hkrd.query.lookup import _PACE_BAND, _where
 from hkrd.store.connect import Connection, get_conn
 
@@ -332,7 +333,7 @@ def _trip_tags(conn: Connection, row: dict[str, Any]) -> list[str]:
         "SELECT tag FROM runner_tags WHERE race_date = ? AND race_no = ? "
         "AND horse_no = ? ORDER BY tag",
         (row["race_date"], row["race_no"], row["horse_no"]))
-        if t["tag"] not in routine]
+        if t["tag"] not in routine and shown(t["tag"])]
 
 
 def _why_outlier(row: dict[str, Any]) -> str:

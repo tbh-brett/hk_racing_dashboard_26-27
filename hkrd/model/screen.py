@@ -105,7 +105,12 @@ JOCKEY_REFERENCE = 0.08
 # The stewards' own words for a run that was compromised by others.
 HARD_TROUBLE = frozenset({"held_up", "checked", "hampered", "short_of_room",
                           "crowded", "steadied"})
-WIDE_TAGS = frozenset({"wide", "without_cover"})
+# `gate:wide` is the stewards' "wide" said of the gate ("from a wide draw"),
+# which the pages no longer show as a trip (derive/tags, 15 Dec 2026). The
+# weight below was fitted with it in, so it still counts; its reason says what
+# the word was about.
+WIDE_TAGS = frozenset({"wide", "without_cover", "gate:wide"})
+_WIDE_LABEL = {"gate:wide": "wide (gate)"}
 # Findings about the horse, not about the trip. `bled` is deliberately absent:
 # measured, a bleeder's next run is no worse than its form says (x1.07).
 VET_BAD = frozenset({"roarer", "lame_fore", "lame_hind", "vet_finding",
@@ -346,7 +351,8 @@ def _last_start(v: dict, why: dict, r: Mapping[str, Any],
     wide = sorted(tags & WIDE_TAGS)
     if wide or flags["wide"]:
         v["prev_wide"] = 1.0
-        why["prev_wide"] = ("HKJC: " + ", ".join(t.replace("_", " ") for t in wide)
+        why["prev_wide"] = ("HKJC: " + ", ".join(_WIDE_LABEL.get(t, t.replace("_", " "))
+                                                 for t in wide)
                             if wide else "race call: raced wide")
     vet = sorted(tags & VET_BAD)
     if vet:
