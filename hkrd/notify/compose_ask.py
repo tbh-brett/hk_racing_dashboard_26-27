@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 from typing import Any
 
-from hkrd.notify.compose_horse import _day, run_lines
+from hkrd.notify.compose_horse import _day, run_lines, tag_lines
 from hkrd.notify.links import below, race_replay, trial_replay
 
 __all__ = ["head_to_head", "record", "runs", "conditions", "HOW"]
@@ -51,10 +51,12 @@ def head_to_head(f: dict[str, Any]) -> str:
                      + (f" · {f['trialled']} trial{'s' if f['trialled'] != 1 else ''} too"
                         if f["trialled"] else "") + "</i>")
     for r in f["races"]:
-        lines += ["", _race(r),
-                  f"   {_name(a)} <b>{_finish(r['place_a'], r['code_a'])}</b> · "
-                  f"{_name(b)} <b>{_finish(r['place_b'], r['code_b'])}</b>"
-                  + below(race_replay(r["race_date"], r["race_no"]), indent="  ")]
+        lines += ["", _race(r)]
+        for who, place, code, tags in ((a, r["place_a"], r["code_a"], r.get("tags_a")),
+                                       (b, r["place_b"], r["code_b"], r.get("tags_b"))):
+            lines.append(f"   {_name(who)} <b>{_finish(place, code)}</b>")
+            lines += tag_lines(tags, indent="     ")
+        lines.append(below(race_replay(r["race_date"], r["race_no"]), indent="  ").lstrip("\n"))
     if f["more"]:
         lines.append(f"<i>and {f['more']} older races.</i>")
     if f["trials"]:

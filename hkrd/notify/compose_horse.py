@@ -7,7 +7,7 @@ from typing import Any
 
 from hkrd.notify.links import play, race_replay, trial_replay
 
-__all__ = ["profile", "profile_buttons", "choices", "run_lines"]
+__all__ = ["profile", "profile_buttons", "choices", "run_lines", "tag_lines"]
 
 
 def _e(v: Any) -> str:
@@ -48,10 +48,21 @@ def _top(x: dict[str, Any], own: str) -> str:
     return f"   {x['place']} {name}{price}{_how(x)}"
 
 
+def tag_lines(tags: dict[str, list[str]] | None, indent: str = "   ") -> list[str]:
+    """The run's tags from the results scrape: a vet finding on its own line
+    first (🩺), then the trip (⚑) -- what the Form Guide's chips say."""
+    out = []
+    if tags and tags.get("vet"):
+        out.append(f"{indent}🩺 <b>{_e(' · '.join(tags['vet']))}</b>")
+    if tags and tags.get("trip"):
+        out.append(f"{indent}⚑ {_e(' · '.join(tags['trip']))}")
+    return out
+
+
 def run_lines(r: dict[str, Any], own: str, *, top4: bool = True) -> list[str]:
     """One past run (query/horses.run_detail): the race and how it finished; the
-    rider, gate, weight and running positions; the replay; the first four, one a
-    line; his note. Shared by /horse, /runs and /vs."""
+    rider, gate, weight and running positions; its tags from the results scrape;
+    the replay; the first four, one a line; his note. Shared by /horse and /runs."""
     beaten = (f", {r['lengths_behind']:g}L" if r.get("lengths_behind") and r["place"] != 1 else "")
     track = " AWT" if r.get("surface") == "AWT" else ""
     head = (f"<b>{_day(r['race_date'])}</b> {_e(r['venue'] or '')}{track} {r['distance']}m"
@@ -62,6 +73,7 @@ def run_lines(r: dict[str, Any], own: str, *, top4: bool = True) -> list[str]:
     how = ((_e(r["jockey"]) if r.get("jockey") else "") + _how(r)).lstrip(" ·")
     if how:
         out.append(f"   {how}")
+    out += tag_lines(r.get("tags"))
     video = race_replay(r["race_date"], r["race_no"])
     if video:
         out.append(f"  {play(video).strip()}")

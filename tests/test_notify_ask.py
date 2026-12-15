@@ -111,7 +111,7 @@ def test_head_to_head_counts_who_finished_in_front(db):
     assert h["met"] == 2 and h["ahead"] == {"STORMING DRAGON": 0, "MEOWTH": 2}
     assert h["trialled"] == 1
     text = compose_ask.head_to_head(h)
-    assert "Storming Dragon <b>PU</b> · Meowth <b>5th</b>" in text
+    assert "   Storming Dragon <b>PU</b>\n   Meowth <b>5th</b>\n" in text
     assert "▶ hkrd.fly.dev/v/20261115-2" in text and "▶ hkrd.fly.dev/v/20261120-st3" in text
 
 
@@ -175,3 +175,22 @@ def test_an_open_question_still_gets_its_answer(db, tg, monkeypatch):
     assert inbound.handle(say("show me how it hung right", reply_to=78),
                           now=NOW)["did"] == "trial note saved"
     assert got == ["Held up, never asked", "show me how it hung right"]
+
+
+def test_each_run_carries_its_tags_from_the_results(db, tg):
+    """15 Dec: "add race tags (generated from results scrape) of each race that
+    were looked up". The Form Guide's filter: routine tags dropped, a vet finding
+    apart and first, lanes left to the lane notes."""
+    for no, tag in ((3, "held_up"), (3, "sampling"), (3, "bled"), (3, "lane:wide"),
+                    (2, "steadied")):
+        db.execute("INSERT INTO runner_tags (race_date, race_no, horse_no, tag)"
+                   " VALUES ('2026-11-15', 2, ?, ?)", (no, tag))
+    db.commit()
+    inbound.handle(say("/runs run run smart st turf"), now=NOW)
+    text = tg[-1]["text"]
+    assert "   🩺 <b>bled</b>\n   ⚑ held up\n" in text
+    assert "sampling" not in text and "lane" not in text
+    inbound.handle(say("/vs run run smart, meowth"), now=NOW)
+    text = tg[-1]["text"]
+    assert "Run Run Smart <b>2nd</b>\n     🩺 <b>bled</b>\n     ⚑ held up" in text
+    assert "Meowth <b>5th</b>\n     ⚑ steadied" in text

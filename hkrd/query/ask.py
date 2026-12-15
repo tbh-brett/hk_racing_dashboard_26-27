@@ -149,6 +149,9 @@ def head_to_head(conn: Connection, a: str, b: str, *, limit: int = 8) -> dict[st
         " FROM trials x JOIN trials y ON y.trial_date = x.trial_date AND y.trial_no = x.trial_no"
         " AND y.venue IS x.venue AND y.horse_name = ? WHERE x.horse_name = ?"
         " ORDER BY x.trial_date DESC, x.trial_no DESC", (b, a))]
+    for r in races[:limit]:
+        tags = horses.tags_for(conn, r["race_date"], r["race_no"], [r["no_a"], r["no_b"]])
+        r["tags_a"], r["tags_b"] = tags[r["no_a"]], tags[r["no_b"]]
     ahead = {a: 0, b: 0}
     for r in races:
         if r["place_a"] and r["place_b"]:

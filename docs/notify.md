@@ -327,7 +327,7 @@ an `<a>`, so Telegram links it as a plain link. Checked on 11 Dec: Telegram retu
 
 | Where | The ▶ |
 |---|---|
-| `/horse` | each of the last three runs and the latest trial. Your own run or trial note sits under the run it is about. Each run shows its rider, gate, weight carried and running positions, then the first four one a line, each with its own gate, weight and positions |
+| `/horse` | each of the last three runs and the latest trial. Your own run or trial note sits under the run it is about. Each run shows its rider, gate, weight carried and running positions, its tags from the results scrape (⚑ trip, 🩺 vet findings first; the Form Guide's routine filter), then the first four one a line, each with its own gate, weight and positions |
 | a race call | each book horse's last run (▶ last run), and each trial to watch |
 | a result | the race itself, next to the title |
 | card out | each trial to watch |
@@ -397,7 +397,7 @@ is deterministic, not a language model.
 
 | Ask | Command | Answer |
 |---|---|---|
-| *replay storming dragon vs meowth* | `/vs storming dragon, meowth` | every race and trial the two met in, newest first, who finished in front, a ▶ each |
+| *replay storming dragon vs meowth* | `/vs storming dragon, meowth` | every race and trial the two met in, newest first, who finished in front, each horse's tags in each race, a ▶ each |
 | *stats luck is back* | `/stats luck is back` | its record by class, trip, track and going: runs, wins, first three, and the wins the final win pool expected |
 | *last run run run smart st turf* | `/runs run run smart st turf` | its runs that meet the conditions, laid out as `/horse` lays a run |
 

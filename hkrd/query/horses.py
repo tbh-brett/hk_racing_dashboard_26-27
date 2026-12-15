@@ -16,11 +16,13 @@ import difflib
 import re
 from typing import Any
 
+from hkrd.derive.tags import VET_TAGS
 from hkrd.query import book_tier, race as race_q, trials as trials_q
+from hkrd.query.raceday import _ROUTINE as ROUTINE_TAGS     # the page's own filter
 from hkrd.store.connect import Connection
 
 __all__ = ["find", "close", "names", "squash", "last_run", "last_trial", "profile",
-           "run_detail", "MAX_MATCHES"]
+           "run_detail", "trip_tags", "tags_for", "MAX_MATCHES"]
 
 MAX_MATCHES = 6
 _NAMES = ("SELECT horse_name FROM runners UNION SELECT horse_name FROM trials"
@@ -81,6 +83,29 @@ def last_trial(conn: Connection, name: str) -> dict[str, Any] | None:
     return dict(row) if row else None
 
 
+def trip_tags(tags: Any) -> dict[str, list[str]]:
+    """A run's tags from the results scrape (derive/tags reads them out of the
+    stewards' report and the comments on running), as the Form Guide's chips
+    read them: the routine ones dropped -- one filter, raceday's -- and the vet
+    findings apart, because a horse that bled is a different fact from one that
+    met traffic. Labels are spaced, not underscored."""
+    kept = [t for t in tags or () if t not in ROUTINE_TAGS and not t.startswith("lane:")]
+    return {"vet": [t.replace("_", " ") for t in kept if t in VET_TAGS],
+            "trip": [t.replace("_", " ") for t in kept if t not in VET_TAGS]}
+
+
+def tags_for(conn: Connection, race_date: str, race_no: int,
+             horse_nos: list[int]) -> dict[int, dict[str, list[str]]]:
+    """trip_tags for a few runners of one race, in one read."""
+    marks = ",".join("?" * len(horse_nos))
+    got: dict[int, list[str]] = {}
+    for row in conn.execute(f"SELECT horse_no, tag FROM runner_tags WHERE race_date = ?"
+                            f" AND race_no = ? AND horse_no IN ({marks}) ORDER BY tag",
+                            (race_date, race_no, *horse_nos)):
+        got.setdefault(row["horse_no"], []).append(row["tag"])
+    return {n: trip_tags(got.get(n, ())) for n in horse_nos}
+
+
 def _positions(text: str | None) -> list[int]:
     return [int(x) for x in str(text or "").split() if x.isdigit()]
 
@@ -95,7 +120,8 @@ def run_detail(conn: Connection, r: Any, name: str) -> dict[str, Any]:
            "place_code": r.place_code, "field_size": r.field_size, "win_odds": r.win_odds,
            "lengths_behind": r.lengths_behind, "jockey": r.jockey, "trainer": r.trainer,
            "draw": r.draw, "weight": r.actual_weight,
-           "positions": list(r.running_positions or ())}
+           "positions": list(r.running_positions or ()),
+           "tags": trip_tags(r.tags)}
     # Who it ran against: the race's first four (8 Dec: "I would want to see what
     # the top 4 horses were"), and since 11 Dec where they were drawn, what they
     # carried and where they raced.
