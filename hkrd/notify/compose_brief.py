@@ -7,7 +7,7 @@ import html
 from typing import Any
 
 from hkrd.notify.compose_race import call as race_call, page_link
-from hkrd.notify.links import play, race_replay, trial_replay
+from hkrd.notify.links import below, race_replay, trial_replay
 
 __all__ = ["card_out", "note_buttons", "eve", "eve_race", "morning", "trials_book",
            "trial_buttons", "comments_in", "declared", "auto_added", "sweep", "entry_buttons"]
@@ -88,8 +88,8 @@ def card_out(f: dict[str, Any]) -> str:
             lines.append(f"<b>R{w['race_no']} #{w['horse_no']} {_e(w['horse_name'])}</b>"
                          f"{' 📓' if w['booked'] else ''} · {BAND.get(w['band'], 'trial')} "
                          f"{_day(w['trial_date'])}"
-                         + play(trial_replay(w["trial_date"], w.get("trial_no"), w.get("venue")))
-                         + (f"\n   <i>{_e(_cut(w.get('comment'), 90))}</i>" if w.get("comment") else ""))
+                         + (f"\n   <i>{_e(_cut(w.get('comment'), 90))}</i>" if w.get("comment") else "")
+                         + below(trial_replay(w["trial_date"], w.get("trial_no"), w.get("venue"))))
         lines.append("<i>▶ plays the trial; tap ✎ to write the note (dated now, before the race).</i>")
     lines.append(page_link("trials", f["race_date"], None))
     return "\n".join(lines)
@@ -154,8 +154,8 @@ def _trial_line(r: dict[str, Any]) -> str:
         where += f" {r['margin_display']}"
     return (f"<b>{_e(r['horse_name'])}</b> · batch {r['trial_no']} {_e(r.get('venue') or '')} · "
             f"{where} · {BAND.get(r.get('band'), 'trial')}"
-            + play(trial_replay(r.get("trial_date"), r.get("trial_no"), r.get("venue")))
-            + (f"\n   <i>{_e(_cut(r.get('comment'), 100))}</i>" if r.get("comment") else ""))
+            + (f"\n   <i>{_e(_cut(r.get('comment'), 100))}</i>" if r.get("comment") else "")
+            + below(trial_replay(r.get("trial_date"), r.get("trial_no"), r.get("venue"))))
 
 
 def trials_book(f: dict[str, Any]) -> str:
@@ -182,8 +182,8 @@ def comments_in(f: dict[str, Any]) -> str:
         place = f"{r['place']}th" if r.get("place") and r["place"] > 3 else (
             {1: "won", 2: "2nd", 3: "3rd"}.get(r.get("place"), "–"))
         lines.append(f"<b>R{r['race_no']} #{r['horse_no']} {_e(r['horse_name'])}</b> ({place}){tag}"
-                     + play(race_replay(f["race_date"], r["race_no"]))
-                     + f"\n   <i>{_e(_cut(r['comment'], 110))}</i>")
+                     + f"\n   <i>{_e(_cut(r['comment'], 110))}</i>"
+                     + below(race_replay(f["race_date"], r["race_no"])))
     if f.get("more"):
         lines.append(f"<i>and {f['more']} more book horses: the Results page has them all.</i>")
     if f["added"]:

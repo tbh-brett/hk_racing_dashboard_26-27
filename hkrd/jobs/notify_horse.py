@@ -76,8 +76,11 @@ def command(conn: Connection, word: str, rest: str, now: dt.datetime) -> str:
         return "no name"
     found = horses.find(conn, rest)
     if not found:
-        telegram.send(f"No horse called “{e(rest.strip())}” on record.", ping=False)
-        return "no such horse"
+        near = horses.close(conn, rest)
+        telegram.send(f"No horse called “{e(rest.strip())}” on record."
+                      + (" Did you mean:" if near else ""), ping=False,
+                      buttons=compose_horse.choices(kind, near) if near else None)
+        return "no such horse" + (f": offered {len(near)}" if near else "")
     if len(found) == 1:
         return ACT[kind](conn, found[0], now)
     more = len(found) > horses.MAX_MATCHES

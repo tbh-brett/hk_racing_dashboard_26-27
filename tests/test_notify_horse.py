@@ -218,8 +218,29 @@ def test_a_sweep_with_nothing_in_it_is_remembered(db, monkeypatch):
 
 
 def test_each_past_race_shows_its_first_four(db, tg):
-    db.execute("INSERT INTO runners (race_date, race_no, horse_no, horse_name, place, win_odds)"
-               " VALUES ('2026-12-06', 4, 4, 'KING''S ARROW', 4, 9.5)")
+    """One a line since 11 Dec ("each competitor shown on a new line"), each with
+    its gate, weight and running positions, and the run's replay on its own line."""
+    db.execute("INSERT INTO runners (race_date, race_no, horse_no, horse_name, place, win_odds,"
+               " draw, actual_weight, running_positions)"
+               " VALUES ('2026-12-06', 4, 4, 'KING''S ARROW', 4, 9.5, 3, 126, '2 2 4')")
     inbound.handle(say("/horse jin sheng"), now=NOW)
     text = tg["send"][-1]["text"]
-    assert "1 Jin Ying · 2 <b>Jin Sheng</b> · 3 Golden Ace · 4 King's Arrow 9.5" in text
+    assert ("\n   1 Jin Ying\n   2 <b>Jin Sheng</b>\n   3 Golden Ace\n"
+            "   4 King's Arrow 9.5 · gate 3 · 126lb · ran 2-2-4") in text
+    assert "\n  ▶ hkrd.fly.dev/v/20261206-4\n" in text and "<a href" not in text.split("Last runs")[1]
+
+
+def test_a_name_is_found_however_it_is_typed(db, tg):
+    """10 Dec: the phone's curly apostrophe, and none at all, both missed LET'S
+    HAVE FUN. A typo is offered as "did you mean", never acted on."""
+    db.execute("INSERT INTO races (race_date, race_no, venue, distance) VALUES"
+               " ('2026-11-29', 1, 'ST', 1200)")
+    db.execute("INSERT INTO runners (race_date, race_no, horse_no, horse_name, place)"
+               " VALUES ('2026-11-29', 1, 14, 'LET''S HAVE FUN', 1)")
+    for typed in ("let’s have fun", "lets have fun", "LET'S HAVE-FUN"):
+        inbound.handle(say(f"/horse {typed}"), now=NOW)
+        assert tg["send"][-1]["text"].startswith("🐎 <b>LET'S HAVE FUN</b>"), typed
+    inbound.handle(say("/horse lets hav fun"), now=NOW)
+    sent = tg["send"][-1]
+    assert "Did you mean" in sent["text"]
+    assert sent["buttons"][0][0]["callback_data"] == "hp|LET'S HAVE FUN"

@@ -7,7 +7,7 @@ from typing import Any
 
 from hkrd.notify.links import play, race_replay, trial_replay
 
-__all__ = ["profile", "profile_buttons", "choices"]
+__all__ = ["profile", "profile_buttons", "choices", "run_lines"]
 
 
 def _e(v: Any) -> str:
@@ -23,27 +23,50 @@ def _place(p: Any, field: Any) -> str:
     return f"{p}/{field}" if p else "–"
 
 
-def _top(x: dict[str, Any], own: str) -> str:
-    """One of a race's first four: place, name (the horse itself in bold), price."""
+def _name(name: str) -> str:
     # Word by word: str.title() would write KING'S ARROW as "King'S Arrow".
-    name = _e(" ".join(w.capitalize() for w in x["horse_name"].split()))
-    name = f"<b>{name}</b>" if x["horse_name"] == own else name
+    return _e(" ".join(w.capitalize() for w in name.split()))
+
+
+def _how(x: dict[str, Any]) -> str:
+    """Gate, weight carried and running positions: '· gate 3 · 133lb · ran 2-2-1'."""
+    bits = []
+    if x.get("draw"):
+        bits.append(f"gate {x['draw']}")
+    if x.get("weight"):
+        bits.append(f"{x['weight']}lb")
+    if x.get("positions"):
+        bits.append("ran " + "-".join(str(p) for p in x["positions"]))
+    return "".join(f" · {b}" for b in bits)
+
+
+def _top(x: dict[str, Any], own: str) -> str:
+    """One of a race's first four, on its own line: place, name (the horse itself
+    in bold), price, gate, weight, where it raced."""
+    name = f"<b>{_name(x['horse_name'])}</b>" if x["horse_name"] == own else _name(x["horse_name"])
     price = f" {x['win_odds']:g}" if x.get("win_odds") else ""
-    return f"{x['place']} {name}{price}"
+    return f"   {x['place']} {name}{price}{_how(x)}"
 
 
-def _run(r: dict[str, Any], own: str) -> list[str]:
-    """One past run: where and how it finished, its replay, the first four, his note."""
+def run_lines(r: dict[str, Any], own: str, *, top4: bool = True) -> list[str]:
+    """One past run (query/horses.run_detail): the race and how it finished; the
+    rider, gate, weight and running positions; the replay; the first four, one a
+    line; his note. Shared by /horse, /runs and /vs."""
     beaten = (f", {r['lengths_behind']:g}L" if r.get("lengths_behind") and r["place"] != 1 else "")
-    head = (f"<b>{_day(r['race_date'])}</b> {_e(r['venue'])} {r['distance']}m"
+    track = " AWT" if r.get("surface") == "AWT" else ""
+    head = (f"<b>{_day(r['race_date'])}</b> {_e(r['venue'] or '')}{track} {r['distance']}m"
             + (f" C{_e(r['race_class'])}" if r.get("race_class") else "")
             + f" · <b>{_place(r['place'], r['field_size'])}</b>{beaten}"
-            + (f" at {r['win_odds']:g}" if r.get("win_odds") else "")
-            + (f" · {_e(r['jockey'])}" if r.get("jockey") else "")
-            + play(race_replay(r["race_date"], r["race_no"])))
+            + (f" at {r['win_odds']:g}" if r.get("win_odds") else ""))
     out = [head]
-    if r.get("top4"):
-        out.append("   " + " · ".join(_top(x, own) for x in r["top4"]))
+    how = ((_e(r["jockey"]) if r.get("jockey") else "") + _how(r)).lstrip(" ·")
+    if how:
+        out.append(f"   {how}")
+    video = race_replay(r["race_date"], r["race_no"])
+    if video:
+        out.append(f"  {play(video).strip()}")
+    if top4 and r.get("top4"):
+        out += [_top(x, own) for x in r["top4"]]
     if r.get("note"):
         out.append(f"   ✎ <i>{_e(r['note'])}</i>")
     return out
@@ -67,8 +90,8 @@ def profile(p: dict[str, Any]) -> str:
                      f"{n.get('distance') or ''}m, #{n['horse_no']}")
     lines += ["", "🏇 <b>Last runs</b>"]
     if p["runs"]:
-        for r in p["runs"]:
-            lines += _run(r, p["horse_name"])
+        for i, r in enumerate(p["runs"]):
+            lines += ([""] if i else []) + run_lines(r, p["horse_name"])
     else:
         lines.append("No race run yet.")
     t = p.get("trial")
@@ -77,10 +100,12 @@ def profile(p: dict[str, Any]) -> str:
         lines += ["", "🎬 <b>Latest trial</b>",
                   f"<b>{_day(t['trial_date'])}</b> batch {t['trial_no']} {_e(t.get('venue') or '')} · "
                   f"<b>{_place(t.get('place'), t.get('field_size'))}</b> · "
-                  f"{_e((t.get('quality_band') or 'trial').lower())}"
-                  + play(trial_replay(t["trial_date"], t["trial_no"], t.get("venue")))]
+                  f"{_e((t.get('quality_band') or 'trial').lower())}"]
         if t.get("comment"):
             lines.append(f"   {_e(t['comment'])}")
+        video = trial_replay(t["trial_date"], t["trial_no"], t.get("venue"))
+        if video:
+            lines.append(f"  {play(video).strip()}")
         if note:
             lines.append(f"   ✎ <i>{_e(note)}</i>")
     lines += ["", f"<i>Your notes: {p['notes']} run, {p['trial_notes']} trial · ▶ plays HKJC's replay</i>"]

@@ -77,6 +77,10 @@ _OPEN_PATHS = frozenset({"/api/health", "/login", "/api/login", "/api/logout",
                          "/favicon.svg",
                          "/assets/tokens.css", "/assets/pages.css",
                          "/assets/login.css"})
+# /v/<code> is the phone's short replay address (api/routes/replay): it reads
+# nothing and can only forward to an HKJC replay, so it needs no session --
+# and a phone opening it from Telegram's browser has none.
+_OPEN_PREFIXES = ("/v/",)
 
 # A password is not a rate limiter. Five attempts a minute from one address is
 # far more than a person types and far less than a script needs.
@@ -218,7 +222,7 @@ def install(app) -> None:
     @app.middleware("http")
     async def _require_session(request: Request, call_next):
         path = request.url.path
-        if path in _OPEN_PATHS:
+        if path in _OPEN_PATHS or path.startswith(_OPEN_PREFIXES):
             return await call_next(request)
         if not _open and not _valid(request.cookies.get(COOKIE)):
             return _refuse(path, "not signed in", "")

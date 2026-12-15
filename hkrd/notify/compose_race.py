@@ -14,7 +14,7 @@ import html
 from typing import Any
 
 from hkrd.notify import setting
-from hkrd.notify.links import play, race_replay, trial_replay
+from hkrd.notify.links import below, play, race_replay, trial_replay
 
 __all__ = ["call", "call_buttons", "late_block", "off_stamp", "change", "result",
            "result_buttons", "night", "nudge", "page_link", "VERDICT_BUTTONS"]
@@ -77,19 +77,19 @@ def _book_line(r: dict[str, Any]) -> str:
     state = f" · {_e(b['state_label'])}" if b.get("state_label") else ""
     note = " ✎" if b.get("note") else ""
     last = r.get("last_run") or {}
-    replay = play(race_replay(last.get("race_date"), last.get("race_no")), "▶ last run")
+    replay = below(race_replay(last.get("race_date"), last.get("race_no")), "▶ last run")
     nums = ((f"{_odds(r.get('win_odds')).strip()} · " if r.get("win_odds") else "")
             + f"model {_pct(r.get('model_pct')).strip()}"
             + (f" · place pool {_pct(r.get('pool_place_pct')).strip()}"
                if r.get("pool_place_pct") is not None else ""))
     out = (f"{b['mark']} <b>#{r['horse_no']} {_e(r['horse_name'])}</b>{state}"
-           f"{ORIGIN.get(b['origin'], '')}{note}{replay}\n   {nums}")
+           f"{ORIGIN.get(b['origin'], '')}{note}\n   {nums}")
     rec = b.get("record")
     if b.get("tier"):
         out += (f"\n   <i>{_e(b['tier'])} · {_e(b.get('action') or '')}"
                 + (f" · {rec['won']}/{rec['runs']} won v {rec['expected']} {_e(rec['label'])}"
                    if rec else "") + "</i>")
-    return out
+    return out + replay
 
 
 def call(f: dict[str, Any], *, link: bool = True) -> str:
@@ -132,7 +132,7 @@ def call(f: dict[str, Any], *, link: bool = True) -> str:
         more.append("🎬 <b>Trials to watch</b>")
         more += [f"#{w['horse_no']} {_e(w['horse_name'])} · {w['band'].lower()} "
                  f"{w['trial_date'][8:]}/{w['trial_date'][5:7]}, no note"
-                 + play(trial_replay(w['trial_date'], w.get('trial_no'), w.get('venue')))
+                 + below(trial_replay(w['trial_date'], w.get('trial_no'), w.get('venue')))
                  for w in watch]
     if f.get("money"):
         more.append("💰 <b>Money</b> " + " · ".join(f"{k} {_money(v)}" for k, v in f["money"].items())
@@ -227,8 +227,9 @@ def result(f: dict[str, Any], *, link: bool = True) -> str:
     priced it -- with the replay one tap away."""
     ran = [r for r in f["runners"] if r.get("place")]
     ran.sort(key=lambda r: r["place"])
-    lines = [f"🏁 <b>R{f['race_no']} result</b>"
-             + play(race_replay(f["race_date"], f["race_no"]), "▶ replay")]
+    lines = [f"🏁 <b>R{f['race_no']} result</b>"]
+    if (video := race_replay(f["race_date"], f["race_no"])):
+        lines.append(play(video, "▶ replay").strip())
     for r in ran[:4]:
         who = _who(r)
         lines.append(f"<b>{r['place']}</b> #{r['horse_no']} {_e(r['horse_name'])} "

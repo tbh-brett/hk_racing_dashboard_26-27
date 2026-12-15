@@ -139,7 +139,7 @@ def call(conn: Connection, date: str, race_no: int) -> dict[str, Any]:
     for x in runners:
         # The run a book horse was most likely booked from, for its ▶ replay.
         if x["book"]:
-            x["last_run"] = horses.last_run(conn, x["horse_name"])
+            x["last_run"] = horses.last_run(conn, x["horse_name"], before=date)
     pairs = pools.ranked_pairs(date, race_no, top=2, conn=conn)
     money = (card.get("pool_money") or {}).get("pools") or {}
     interest = sorted({x["horse_no"] for x in runners if x["book"] or x["screen_rank"]})

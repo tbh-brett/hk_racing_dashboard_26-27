@@ -304,8 +304,9 @@ def test_a_call_reads_on_a_phone():
     assert "$" not in text.split("Money")[0]          # no money but pool sizes
     # The book horse's last run and the trial each carry a replay; the detail
     # (said, trials, money) sits in one collapsed block under the numbers.
-    assert "date=20261129&amp;no=05" in text and "▶ last run" in text
-    assert "type=brts&amp;date=20261205&amp;rc=st&amp;no=03" in text
+    # Shown, not hidden: Telegram opens a link that shows its address at once.
+    assert "\n   ▶ last run hkrd.fly.dev/v/20261129-5" in text
+    assert "▶ hkrd.fly.dev/v/20261205-st3" in text and "<a href" not in text.rsplit("\n", 1)[0]
     assert text.count("<blockquote expandable>") == 1
     assert text.index("📊") < text.index("<blockquote expandable>") < text.index("💬")
 
@@ -323,7 +324,7 @@ def test_a_result_names_the_book_and_drops_routine_incidents():
     text = compose_race.result(f)
     assert "<b>2</b> #4 FOUR 6.1 · 🟩 Ran well" in text
     assert "#4: Slow to begin." in text and "sampling" not in text
-    assert "type=replay-full&amp;date=20261209&amp;no=06" in text.splitlines()[0]
+    assert text.splitlines()[1] == "▶ replay hkrd.fly.dev/v/20261209-6"
     assert "R7 as the double pool priced it: #3 24%" in text
 
 

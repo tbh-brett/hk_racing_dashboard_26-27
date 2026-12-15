@@ -1101,7 +1101,24 @@ kept in `notify_prefs`. Two things change underneath:
 
 **Replays are links, not videos.** HKJC streams them, and Telegram plays only files
 sent to it, so a ▶ opens HKJC's player. The addresses are the pages' own (`vocab.js`),
-rebuilt in `notify/links`: nothing is fetched, stored or scraped.
+rebuilt in `query/replays`: nothing is fetched, stored or scraped.
+
+**A replay link shows its address, through one open route** (11 Dec 2026). Telegram
+asked "Open link?" on every hidden ▶. That prompt is its guard against a link's text
+hiding where it goes, and no bot setting removes it. A link whose text is its address
+opens at once, and HKJC's address is 250 characters, so `GET /v/<code>`
+(`api/routes/replay`) forwards a short dashboard address to HKJC. It is the one route
+that answers with a redirect rather than JSON, and the one prefix open past the site
+password (`auth._OPEN_PREFIXES`). It reads nothing from the database and can reach only
+an HKJC replay built from a validated date and number.
+
+**Questions are parsed, not interpreted by a model** (11 Dec 2026). "Replay X vs Y",
+"stats X" and "last run X on ST turf" are three shapes, a few dozen words of
+conditions, and names matched against every horse on record. Reading any phrasing
+would take a language model, and the owner had declined that spend for the tips
+extractor, so it was not added unasked. A line counts as a question only if it reads
+as one and names a horse, so a note typed without pressing reply is never answered as
+a query.
 
 ## The day's track is not one number for the whole race (tempo-2.0). **Settled**
 

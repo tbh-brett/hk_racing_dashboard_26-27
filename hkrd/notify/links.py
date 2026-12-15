@@ -1,46 +1,45 @@
-"""HKJC replay links for the phone: a race, and a barrier trial.
+"""Replays on the phone: a ▶ and the short address that plays the video.
 
-The same addresses the pages build (web/assets/vocab.js `replayUrl` and
-`trialReplayUrl`), so a ▶ in a message plays what the ▶ on the Form Guide plays.
-Nothing is fetched or stored: the race, or the trial's date, batch and course,
-identifies the video. Asked for on 10 Dec 2026: "I can't really remember much
-just from looking at words".
-
-A trial is not a race and its video is not a race replay (vocab.js says why):
-it needs the course, because trials run at Sha Tin, Happy Valley and Conghua,
-and a link to the wrong course's trial plays a different set of horses -- so
-without a course there is no link.
+Since 11 Dec 2026 the address is SHOWN, `▶ hkrd.fly.dev/v/20261014-5`, rather
+than hidden behind the ▶. Telegram asked "Open link?" on every hidden one (the
+owner's screenshot, 10 Dec); a link whose text is its address opens at once.
+The dashboard forwards the short address to HKJC's player (query/replays,
+api/routes/replay). It is left as plain text, not an <a>: Telegram links it
+itself, as a plain link and not a hidden one.
 """
 from __future__ import annotations
 
 import html
 
-__all__ = ["race_replay", "trial_replay", "play"]
+from hkrd.notify import setting
+from hkrd.query import replays
 
-_PLAYER = "https://racing.hkjc.com/contentAsset/videoplayer_v4/video-player-iframe_v4.html"
-_COURSE = {"ST": "st", "HV": "hv", "CH": "ch"}
+__all__ = ["race_replay", "trial_replay", "play", "below"]
+
+BASE_URL = "https://hkrd.fly.dev"
+
+
+def _short(code: str | None) -> str | None:
+    if code is None:
+        return None
+    host = (setting("HKRD_PUBLIC_URL") or BASE_URL).rstrip("/").split("://", 1)[-1]
+    return f"{host}/v/{code}"
 
 
 def race_replay(race_date: str | None, race_no: int | None) -> str | None:
-    if not race_date or not race_no:
-        return None
-    return (f"{_PLAYER}?type=replay-full&date={race_date.replace('-', '')}"
-            f"&no={int(race_no):02d}&lang=eng&noPTbar=false&noLeading=false&videoParam=P")
+    return _short(replays.race_code(race_date, race_no))
 
 
 def trial_replay(trial_date: str | None, trial_no: int | None,
                  venue: str | None) -> str | None:
-    rc = _COURSE.get(str(venue or "").upper())
-    if not trial_date or not trial_no or not rc:
-        return None
-    # The page the player returns to: the archive page, which carries the date.
-    # It is only the back link; the video plays either way.
-    rf = ("http://racing.hkjc.com/en-us/local/information/archive/btresult"
-          f"?Date={trial_date.replace('-', '/')}")
-    return (f"{_PLAYER}?type=brts&date={trial_date.replace('-', '')}&rc={rc}"
-            f"&no={int(trial_no):02d}&lang=eng&rf={rf}&pageid=racing/local")
+    return _short(replays.trial_code(trial_date, trial_no, venue))
 
 
-def play(url: str | None, label: str = "▶") -> str:
-    """A tappable ▶ for Telegram HTML, or nothing when there is no video."""
-    return f' <a href="{html.escape(url, quote=True)}">{label}</a>' if url else ""
+def play(address: str | None, label: str = "▶") -> str:
+    """` ▶ hkrd.fly.dev/v/...` to tap, or nothing when there is no video."""
+    return f" {label} {html.escape(address, quote=False)}" if address else ""
+
+
+def below(address: str | None, label: str = "▶", indent: str = "   ") -> str:
+    """The ▶ on a line of its own under what it plays, or nothing."""
+    return f"\n{indent}{play(address, label).strip()}" if address else ""

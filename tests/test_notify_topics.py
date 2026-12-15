@@ -25,6 +25,7 @@ import pytest
 from hkrd.jobs import notify as job, notify_inbound as inbound, notify_topics
 from hkrd.notify import compose_brief, fit, links, telegram, visible
 from hkrd.notify.topics import TOPICS, topic_for
+from hkrd.query import replays
 from hkrd.store import notify as outbox
 from hkrd.store.connect import get_conn, init_db
 
@@ -67,22 +68,45 @@ def api(monkeypatch):
 
 # ── replays ──────────────────────────────────────────────────────────────────
 def test_replay_links_are_the_ones_the_pages_play():
-    assert links.race_replay("2026-12-09", 8) == (
+    assert replays.race_replay("2026-12-09", 8) == (
         "https://racing.hkjc.com/contentAsset/videoplayer_v4/video-player-iframe_v4.html"
         "?type=replay-full&date=20261209&no=08&lang=eng&noPTbar=false&noLeading=false"
         "&videoParam=P")
-    url = links.trial_replay("2026-12-08", 3, "ST")
+    url = replays.trial_replay("2026-12-08", 3, "ST")
     assert "type=brts&date=20261208&rc=st&no=03" in url and "Date=2026/12/08" in url
-    assert links.trial_replay("2026-12-08", 3, None) is None      # no course, no guess
-    assert links.play(None) == ""
-    assert links.play(url).startswith(' <a href="') and "&amp;rc=st" in links.play(url)
+    assert replays.trial_replay("2026-12-08", 3, None) is None    # no course, no guess
+
+
+def test_the_phone_shows_a_short_address_the_dashboard_forwards():
+    """11 Dec: a ▶ hiding its address made Telegram ask "Open link?" every time.
+    The address is shown now, short, and the dashboard forwards it to HKJC."""
+    assert links.race_replay("2026-12-09", 8) == "hkrd.fly.dev/v/20261209-8"
+    assert links.trial_replay("2026-12-08", 3, "ST") == "hkrd.fly.dev/v/20261208-st3"
+    assert links.trial_replay("2026-12-08", 3, None) is None
+    assert links.play(links.race_replay("2026-12-09", 8)) == " ▶ hkrd.fly.dev/v/20261209-8"
+    assert links.play(None) == "" and links.below(None) == ""
+    assert replays.resolve("20261209-8") == replays.race_replay("2026-12-09", 8)
+    assert replays.resolve("20261208-st3") == replays.trial_replay("2026-12-08", 3, "ST")
+    for bad in ("20261340-1", "20261209", "2026-12-09-8", "20261208-xx3", "../etc"):
+        assert replays.resolve(bad) is None, bad
+
+
+def test_the_short_address_forwards_without_a_session(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    from hkrd.api.app import app
+    client = TestClient(app, follow_redirects=False)
+    r = client.get("/v/20261123-ch8")
+    assert r.status_code == 302 and r.headers["location"] == replays.trial_replay(
+        "2026-11-23", 8, "CH")
+    bad = client.get("/v/20261340-1")
+    assert bad.status_code == 404 and "not a replay" in bad.json()["detail"]
 
 
 def test_length_is_what_telegram_counts():
-    url = links.race_replay("2026-12-09", 1)
-    text = "\n".join(f"<b>R{n}</b> a line{links.play(url)}" for n in range(30))
+    url = replays.race_replay("2026-12-09", 1)
+    text = "\n".join(f'<b>R{n}</b> a line <a href="{url}">▶</a>' for n in range(30))
     assert len(text) > 4096 and visible(text) < 400
-    assert fit(text) == text                                       # links are free
+    assert fit(text) == text                                       # link addresses are free
     assert visible("🏇 &amp;") == 4                                # an emoji is two
     long = "<b>x</b>\n<blockquote expandable>" + "\n".join(
         f"line {n} with words" for n in range(400)) + "</blockquote>"

@@ -26,11 +26,11 @@ import hmac
 from pathlib import Path
 from typing import Any
 
-from hkrd.jobs import (notify_book, notify_desk, notify_horse, notify_notes, notify_review,
-                       notify_topics)
+from hkrd.jobs import (notify_ask, notify_book, notify_desk, notify_horse, notify_notes,
+                       notify_review, notify_topics)
 from hkrd.jobs.notify_common import HK, shut, stamp
 from hkrd.notify import compose_race, setting, telegram
-from hkrd.query import alerts as alerts_q, freshness, race_calls
+from hkrd.query import alerts as alerts_q, ask, freshness, race_calls
 from hkrd.store import job_log
 from hkrd.store import notify as outbox
 from hkrd.store.connect import get_conn, init_db, transaction
@@ -45,6 +45,10 @@ HELP = ("<b>hkrd messenger</b>\n"
         "/horse jin sheng: a horse on one screen\n"
         "/book jin sheng: book it from its last run\n"
         "/note jin sheng: a note on its last run or trial\n"
+        "/vs storming dragon, meowth: every race and trial they met in, with replays\n"
+        "/stats luck is back: its record by class, trip, track and going\n"
+        "/runs run run smart st turf: its runs on a course, trip, class or going\n"
+        "…or just type it: <i>replay storming dragon vs meowth</i>\n"
         "/setup: split the messages into topics in a group (/setup private undoes it)\n"
         "Tap <b>Banker</b> on a race call to take the desk's ticket on it.")
 
@@ -174,6 +178,8 @@ def _command(conn, text: str, now: dt.datetime, msg: dict[str, Any]) -> str:
         return _status(conn, now)
     if word in notify_horse.WORDS:
         return notify_horse.command(conn, word, rest, now)
+    if word in notify_ask.WORDS:
+        return notify_ask.command(conn, word, rest, now)
     telegram.send(HELP, ping=False)
     return "help"
 
@@ -230,6 +236,12 @@ def _dispatch(conn, cq: dict[str, Any] | None, msg: dict[str, Any], db: Path | N
     reply = msg.get("reply_to_message") or {}
     prompt = outbox.prompt_get(conn, telegram.ref_of(reply)) if reply else None
     if prompt is None and text:
+        # Not a reply to one of the bot's questions: a question of his own, if
+        # it reads as one and names a horse (11 Dec: "show me the replay of
+        # Storming Dragon vs Meowth"); otherwise the latest question still open.
+        q = ask.parse(conn, text)
+        if q["question"]:
+            return notify_ask.answer(conn, q, now, text=text)
         prompt = outbox.prompt_latest(conn, since=stamp(now - ANSWER_WINDOW))
     if prompt:
         did = _reply(conn, msg, prompt, db, now)

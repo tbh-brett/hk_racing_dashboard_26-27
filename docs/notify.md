@@ -307,14 +307,27 @@ Asked for because "I can't really remember much just from looking at words", and
 because the messages could look overwhelming.
 
 **▶ plays HKJC's replay.** The links are the ones the dashboard pages build
-(`web/assets/vocab.js`: `replayUrl` for a race, `trialReplayUrl` for a trial). Nothing
-is fetched or stored. A trial without a known course gets no link, because a link to
-the wrong course's trial plays a different set of horses. Telegram can't play HKJC's
-stream inside the chat, so a tap opens HKJC's player.
+(`web/assets/vocab.js`: `replayUrl` for a race, `trialReplayUrl` for a trial), now in
+`query/replays.py`. Nothing is fetched or stored. A trial without a known course gets no
+link, because a link to the wrong course's trial plays a different set of horses.
+Telegram can't play HKJC's stream inside the chat, so a tap opens HKJC's player.
+
+**The address is shown, not hidden (11 Dec).** Telegram asks "Open link?" before any
+link whose text hides its address, and a bot can't switch that off. A link that shows
+its address opens at once. HKJC's address is 250 characters, so the phone shows the
+dashboard's short one, `▶ hkrd.fly.dev/v/20261014-5`, and `api/routes/replay` forwards
+it to HKJC:
+- `20261014-5` is race 5 on 14 Oct;
+- `20261123-ch8` is Conghua trial batch 8 on 23 Nov.
+
+That route is open past the site password. It reads nothing and can only forward to an
+HKJC replay, and Telegram's browser carries no session. The address is plain text, not
+an `<a>`, so Telegram links it as a plain link. Checked on 11 Dec: Telegram returned a
+`url` entity for it, where a hidden ▶ was a `text_link`.
 
 | Where | The ▶ |
 |---|---|
-| `/horse` | each of the last three runs and the latest trial. Your own run or trial note sits under the run it is about |
+| `/horse` | each of the last three runs and the latest trial. Your own run or trial note sits under the run it is about. Each run shows its rider, gate, weight carried and running positions, then the first four one a line, each with its own gate, weight and positions |
 | a race call | each book horse's last run (▶ last run), and each trial to watch |
 | a result | the race itself, next to the title |
 | card out | each trial to watch |
@@ -376,6 +389,40 @@ chat, and the private chat always answers commands.
 - **How a sent message is named:** in the private chat by its bare number, which is
   the form every earlier row has. Anywhere else it is `chat/number`, so edits and
   replies find the right chat.
+
+## Questions about horses
+
+Built 11 Dec 2026 (`query/ask.py`, `notify/compose_ask.py`, `jobs/notify_ask.py`). It
+is deterministic, not a language model.
+
+| Ask | Command | Answer |
+|---|---|---|
+| *replay storming dragon vs meowth* | `/vs storming dragon, meowth` | every race and trial the two met in, newest first, who finished in front, a ▶ each |
+| *stats luck is back* | `/stats luck is back` | its record by class, trip, track and going: runs, wins, first three, and the wins the final win pool expected |
+| *last run run run smart st turf* | `/runs run run smart st turf` | its runs that meet the conditions, laid out as `/horse` lays a run |
+
+**Conditions:**
+- the course, ST or HV;
+- turf or AWT;
+- a trip, like 1200;
+- a class: C3, class 3, G1 or Griffin;
+- the going: good, yielding, wet and so on;
+- how many: "last run", "last 3".
+
+**How a name is found:**
+- **By its letters only.** Apostrophes, spaces and hyphens are ignored, so `let’s have
+  fun` (the phone's curly apostrophe), `lets have fun` and `LET'S HAVE FUN` are one
+  horse. On 10 Dec the first two found nothing.
+- **A typo gets "Did you mean…" buttons** and is never acted on unasked.
+- **In a sentence, names are matched as whole words, longest first.** So RUN RUN SMART
+  is not read as RUN SMART, and "class" is not the horse CLASS when a longer name is
+  there.
+
+**When typed words count as a question:** only when they read as one AND name a horse.
+They must start like a question ("show", "replay", "stats", "last", "how"…), end with
+"?", or set two horses against each other. Anything else, such as a note typed without
+pressing reply, still goes to the bot's open question. A direct reply to one of the
+bot's questions always answers it.
 
 ## How it behaves
 
