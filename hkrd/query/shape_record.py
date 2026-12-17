@@ -2,7 +2,7 @@
 once the race was run. A port of the lab's race-sim/score_19oct.py, reading the tables instead of the
 lab's files.
 
-  P(lead)        log loss of the horse that led at the first call     against 1 in the field
+  P(lead)        log loss of the horse(s) that led at the first call  against k in the field
                  and whose single top pick led                        against the Speed Map's
   first call     mean miss as a share of the field; front and back    against mid-field for everyone,
                  third, Brier; the 80% band's cover                   and the Speed Map's miss
@@ -14,7 +14,20 @@ lab's files.
 
 THE RECORD ROW is the newest simulation made before the race's off (its pool shut, else the card's
 off time): a race is never simulated after its off, so that is its last row. A horse simulated that
-did not run, or a number a different horse ran under, is left out and the rest renormalised.
+did not run, or a number a different horse ran under, is left out and the rest renormalised. The off
+and `race_sim.simulated_at` are compared on one clock, UTC: `market_close.closed_at` and
+`races.off_time` are Hong Kong time with no offset, and read as UTC a simulation made up to eight
+hours after the off passed as made before it.
+
+WHO LED is a set, not always one horse. HKJC lists one horse first at the first call, but that call
+can come 200 m from the start, and two horses that clocked the same first section were level as far
+as the timing can tell: on 2 Dec 2026 Happy Valley R7 (12.62 each) and R9 (13.61 each) the listed
+leader was the one the simulation did not pick. Every horse level with the listed leader on time
+led, and the measure is the chance given to any of them, against a guess's k in the field. Where
+HKJC's aerial still was taken at that call (its first panel within STILL_AT_CALL_M of it: 1000 m
+and 1200 m) and the leading disc on it carries a number read clearly, the still says which of the
+level horses was in front. It only splits a tie: a still never overrides HKJC's call, and in a
+longer race its first panel is hundreds of metres past the first call.
 """
 from __future__ import annotations
 
@@ -25,12 +38,16 @@ import math
 from collections import defaultdict
 from typing import Any
 
+from hkrd.derive.aerial import CLEAR_MARGIN, SECTION
+from hkrd.store.coerce import parse_section_times
 from hkrd.store.connect import Connection, db_file, get_conn
 
-__all__ = ["record", "score_race", "summarise"]
+__all__ = ["STILL_AT_CALL_M", "led", "record", "score_race", "summarise"]
 
 _HKT = dt.timezone(dt.timedelta(hours=8))
 _BANDS = ((0, .05), (.05, .15), (.15, .35), (.35, 1.01))
+STILL_AT_CALL_M = 50    # the still's first panel counts as the first call when it is this close to it
+_LEVEL_S = 0.005        # HKJC times to the hundredth: two first sections this close are the same time
 
 
 def _mean(v: list[float]) -> float | None:
@@ -41,11 +58,27 @@ def _r(v: float | None, n: int = 3) -> float | None:
     return None if v is None else round(v, n)
 
 
+def led(ran: list[dict]) -> set[int]:
+    """Who led at the first call: the horse HKJC lists first and every horse that clocked the same
+    first section, unless the aerial still taken at that call shows one of them in front by the
+    number on its disc (`still_first`). `ran` rows as `score_race` takes them."""
+    listed = [h for h in ran if h["first"] == 1]
+    if not listed:
+        return set()
+    t = next((h.get("first_time") for h in listed if h.get("first_time") is not None), None)
+    level = {h["no"] for h in listed} | {h["no"] for h in ran if t is not None and h.get("first_time") is not None
+                                         and abs(h["first_time"] - t) < _LEVEL_S}
+    still = next((h["no"] for h in ran if h.get("still_first")), None)
+    return {still} if len(level) > 1 and still in level else level
+
+
 def score_race(sim: dict, ran: list[dict], *, base: dict[str, float], band: str | None,
                band_base: dict[str, float], straight_course: bool) -> dict[str, list]:
     """One race's scored rows. `sim`: {runners: [{no, name, p_lead, sim_win, v2_win, sim_top3, v2_place,
     first_call_pos, p_front_third, p_back_third, p_nocover, p_wide3, p_held, first_call_dist,
-    speed_map}], pace}; `ran`: who ran -- {no, name, first, place, comment, wide3, nocover, held}."""
+    speed_map}], pace}; `ran`: who ran -- {no, name, first, place, comment, wide3, nocover, held}, and
+    where known first_time (its first section, seconds) and still_first (the aerial still taken at the
+    first call shows it in front)."""
     by_no = {h["no"]: h for h in ran}
     keep = [r for r in sim["runners"] if r["no"] in by_no and by_no[r["no"]]["name"] == r["name"]]
     out: dict[str, list] = defaultdict(list)
@@ -53,19 +86,21 @@ def score_race(sim: dict, ran: list[dict], *, base: dict[str, float], band: str 
         return out
     n_act, n_sim = len(ran), len(sim["runners"])
     s_lead, s_win, s_v2 = (sum(r[k] for r in keep) for k in ("p_lead", "sim_win", "v2_win"))
-    leader = next((h["no"] for h in ran if h["first"] == 1), None)
+    leaders = led(ran)
     winner = next((h["no"] for h in ran if h["place"] == 1), None)
     kept = {r["no"]: r for r in keep}
     for r in keep:
-        out["lead_rows"].append((r["p_lead"] / s_lead, int(r["no"] == leader)))
-    if leader in kept:
-        out["lead_ll"].append(-math.log(max(kept[leader]["p_lead"] / s_lead, 1e-6)))
-        out["lead_u"].append(math.log(n_act))
+        out["lead_rows"].append((r["p_lead"] / s_lead, int(r["no"] in leaders)))
+    hit = [no for no in leaders if no in kept]
+    if hit:
+        # level horses: the chance given to any of them, against a guess's len(hit) in the field
+        out["lead_ll"].append(-math.log(max(sum(kept[no]["p_lead"] for no in hit) / s_lead, 1e-6)))
+        out["lead_u"].append(math.log(n_act / len(hit)))
         top = max(keep, key=lambda r: r["p_lead"])["no"]
-        out["top_led"].append(int(top == leader))
+        out["top_led"].append(int(top in leaders))
         sm = [r for r in keep if r["speed_map"] is not None]
         if sm:
-            out["top_led_speed_map"].append(int(min(sm, key=lambda r: r["speed_map"])["no"] == leader))
+            out["top_led_speed_map"].append(int(min(sm, key=lambda r: r["speed_map"])["no"] in leaders))
     if winner in kept:
         out["win_ll"].append(-math.log(max(kept[winner]["sim_win"] / s_win, 1e-6)))
         out["win_ll_v2"].append(-math.log(max(kept[winner]["v2_win"] / s_v2, 1e-6)))
@@ -144,13 +179,16 @@ def summarise(rows: dict[str, list]) -> dict:
 
 # ── from the tables ───────────────────────────────────────────────────────────────────────────
 def _off(r: dict) -> str | None:
-    """The race's off, UTC ISO: when its pool shut, else the card's off time."""
+    """The race's off, UTC ISO as `race_sim.simulated_at` is written: when its pool shut, else the
+    card's off time. Both are Hong Kong time with no offset (jobs/scrape_odds stamps the close on the
+    machine's clock, TZ=Asia/Hong_Kong); a close that carries an offset is read as what it says."""
     if r["closed_at"]:
-        return r["closed_at"]
-    if r["off_time"]:
-        t = dt.datetime.fromisoformat(f"{r['race_date']}T{r['off_time']}:00").replace(tzinfo=_HKT)
-        return t.astimezone(dt.timezone.utc).isoformat()
-    return None
+        t = dt.datetime.fromisoformat(r["closed_at"])
+    elif r["off_time"]:
+        t = dt.datetime.fromisoformat(f"{r['race_date']}T{r['off_time']}:00")
+    else:
+        return None
+    return (t if t.tzinfo else t.replace(tzinfo=_HKT)).astimezone(dt.timezone.utc).isoformat()
 
 
 _CACHE: dict[tuple, dict] = {}
@@ -161,7 +199,10 @@ def record(*, conn: Connection | None = None) -> dict:
     conn = conn or get_conn()
     head = conn.execute("SELECT count(*), max(simulated_at) FROM race_sim").fetchone()
     settled = conn.execute("SELECT max(race_date) FROM runners WHERE place IS NOT NULL").fetchone()[0]
-    key = (db_file(conn), head[0], head[1], settled)
+    # a still arrives about a week after its meeting, or is read or matched again, and can split a tie
+    stills = tuple(conn.execute("SELECT (SELECT max(looked_at) FROM aerial_read), (SELECT count(*) FROM aerial_position "
+                                "WHERE panel = 1), (SELECT max(derive_version) FROM aerial_position)").fetchone())
+    key = (db_file(conn), head[0], head[1], settled, stills)
     if key[0] and key in _CACHE:
         return _CACHE[key]
     races = [dict(r) for r in conn.execute("""
@@ -224,14 +265,35 @@ def _sim_rows(conn: Connection, sim: dict) -> dict:
 
 
 def _ran(conn: Connection, date: str, race_no: int) -> list[dict]:
-    out = []
+    out, n = [], 0
     for r in conn.execute("""
-        SELECT u.horse_no, u.horse_name, u.place, u.running_positions, t.has_comment, t.wide3_pre,
+        SELECT u.horse_no, u.horse_name, u.place, u.running_positions, u.section_times, t.has_comment, t.wide3_pre,
                t.nocover_pre, t.traffic_straight
           FROM runners u LEFT JOIN runner_trip t USING (race_date, race_no, horse_no)
          WHERE u.race_date = ? AND u.race_no = ? AND (u.win_odds > 0 OR u.place > 0)""", (date, race_no)):
         pos = [int(p) for p in (r["running_positions"] or "").split() if p.isdigit()]
+        secs = parse_section_times(r["section_times"])
+        n = max(n, len(secs))
         out.append(dict(no=r["horse_no"], name=r["horse_name"], first=pos[0] if pos else None, place=r["place"],
+                        first_time=secs[0] if secs else None,
                         comment=bool(r["has_comment"]), wide3=r["wide3_pre"] or 0, nocover=r["nocover_pre"] or 0,
-                        held=r["traffic_straight"] or 0))
+                        held=r["traffic_straight"] or 0, still_first=False))
+    if n:
+        # HKJC times every section but the first over SECTION metres: the first call is SECTION x (n - 1) from home
+        front = _still_first(conn, date, race_no, call_to_finish=SECTION * (n - 1))
+        for h in out:
+            h["still_first"] = h["no"] == front
     return out
+
+
+def _still_first(conn: Connection, date: str, race_no: int, *, call_to_finish: int) -> int | None:
+    """The horse in front on the aerial still's first panel, where that panel was taken at the first
+    call and the leading disc's number was read clearly and agreed with the match; else None."""
+    r = conn.execute("""
+        SELECT p.horse_no FROM aerial_position p
+          JOIN aerial_disc d ON d.race_date = p.race_date AND d.race_no = p.race_no AND d.panel = p.panel
+                            AND d.disc = p.disc
+         WHERE p.race_date = ? AND p.race_no = ? AND p.panel = 1 AND p.disc = 1 AND p.by_number = 1
+           AND d.digit_margin >= ? AND abs(p.to_finish_m - ?) <= ?""",
+        (date, race_no, CLEAR_MARGIN, call_to_finish, STILL_AT_CALL_M)).fetchone()
+    return None if r is None else r[0]

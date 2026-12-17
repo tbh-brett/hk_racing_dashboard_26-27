@@ -48,7 +48,7 @@ export function renderSim(host, foot, d) {
   const rows = [['SEASON', d.season], ...d.meetings.map((m) => [compactDate(m.date), m])];
   const who = rows.map(([label]) => label);
   host.replaceChildren(
-    table('WHO LEADS', 'log loss of the horse that led at the first call; lower is better',
+    table('WHO LEADS', 'log loss of the horse that led at the first call, horses level on time sharing it; lower is better',
       [['', 'left'], ['RACES'], ['HORSES'], ['SIMULATION'], ['A GUESS'], ['TOP PICK LED'], ['SPEED MAP’S TOP PICK LED']],
       rows.map(([, m], i) => [who[i], String(m.races), String(m.horses), r3(m.p_lead.log_loss), r3(m.p_lead.uniform),
                              pct(m.p_lead.top_pick_led, 0), pct(m.p_lead.speed_map_top_pick_led, 0)])),
