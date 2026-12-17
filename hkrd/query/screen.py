@@ -43,6 +43,7 @@ import time
 from typing import Any
 
 from hkrd.derive.features import reads_trials as _reads_trials
+from hkrd.derive.tags import shown
 from hkrd.model import gbm_unseen
 from hkrd.model import screen as model
 from hkrd.query import blackbook_band, book_tier
@@ -184,7 +185,7 @@ def _last_start(prev: dict[str, Any] | None) -> dict[str, Any] | None:
             "draw": prev["draw"], "jockey": prev["jockey"],
             "venue": prev["venue"], "distance": prev["distance"],
             "race_class": prev["race_class"],
-            "tags": sorted(t for t in prev["tags"] if not t.startswith("lane:")),
+            "tags": sorted(t for t in prev["tags"] if not t.startswith("lane:") and shown(t)),
             "running_comment": prev["running_comment"],
             "incident_comment": prev["incident_comment"]}
 

@@ -18,11 +18,19 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-__all__ = ["DERIVE_VERSION", "Tag", "TAG_RULES", "NAMED_VET", "VET_TAGS",
-           "VET_CATEGORY", "tag_comment", "tag_rows"]
+from hkrd.ingest import lane_words
 
-DERIVE_VERSION = "tags-1.2"      # 1.1: `disappointing`
+__all__ = ["DERIVE_VERSION", "Tag", "TAG_RULES", "NAMED_VET", "VET_TAGS",
+           "VET_CATEGORY", "GATE", "tag_comment", "gate_reads", "shown", "tag_rows"]
+
+DERIVE_VERSION = "tags-1.3"      # 1.1: `disappointing`
 #                                  1.2: `no_clear_running`
+#                                  1.3: `wide` not read off the gate (the
+#                                       models still count it, as gate:wide)
+
+#: A tag read off the gate: written for the models measured with it, never
+#: shown (`ingest/lane_words.GATE`).
+GATE = lane_words.GATE
 
 
 @dataclass(frozen=True)
@@ -142,6 +150,17 @@ TAG_RULES: tuple[tuple[str, str, int, str], ...] = (
 
 _COMPILED = tuple((n, k, p, re.compile(pat, re.I)) for n, k, p, pat in TAG_RULES)
 
+# The rules that read a lane, and so are read with the gate and "inside 200M"
+# blanked out (`ingest/lane_words`, the trip table's own pattern). "Taken back
+# from a wide draw, raced at rear on rail" is a rail trip; read whole it was
+# `wide`, and the model counts `wide`. Measured on Fly's copy of 7 Dec: 3,282
+# of the 31,962 runs it counted as wide (10.3%) said "wide" only about the
+# gate, or in "to avoid being caught wide" (found by the race reconstructions
+# of 15 Dec 2026). Only `wide`: no other rule's words are in the pattern. The
+# models still count those, as `gate:wide` (`gate_reads`): fitted without
+# them, the fundamental model was no better (docs/gbm.md).
+_LANE_RULES = frozenset({"wide"})
+
 # The findings the vocabulary can name. `vet_finding` is the fallback for one
 # it cannot, which is what tells you the vocabulary has a gap rather than the
 # horse being fine.
@@ -192,8 +211,9 @@ def tag_comment(text: str | None) -> tuple[Tag, ...]:
     if not text or not text.strip():
         return ()
     found: list[Tag] = []
+    lane_text = lane_words.strip(text)
     for name, kind, polarity, pattern in _COMPILED:
-        if pattern.search(text):
+        if pattern.search(lane_text if name in _LANE_RULES else text):
             found.append(Tag(name=name, kind=kind, polarity=polarity, confidence=0.9))
     names = {t.name for t in found}
     # A significant vet finding supersedes the routine tag on the same text: a
@@ -206,6 +226,25 @@ def tag_comment(text: str | None) -> tuple[Tag, ...]:
     if names & NAMED_VET:
         found = [t for t in found if t.name != "vet_finding"]
     return tuple(found)
+
+
+def gate_reads(text: str | None) -> frozenset[str]:
+    """The lane rules this text matches only through the gate or the distance
+    to the post: what the reading before tags-1.3 tagged and `tag_comment` no
+    longer does. Written as `GATE` + name for the models measured with it
+    (`ingest/lane_words`), never shown."""
+    if not text or not text.strip():
+        return frozenset()
+    lane_text = lane_words.strip(text)
+    return frozenset(name for name, _, _, pattern in _COMPILED
+                     if name in _LANE_RULES and pattern.search(text)
+                     and not pattern.search(lane_text))
+
+
+def shown(tag: str) -> bool:
+    """May a page show this tag? Not one read off the gate (`GATE`): that one is
+    the models' alone."""
+    return not tag.startswith(GATE)
 
 
 def tag_rows(comments: list[dict[str, Any]]) -> list[dict[str, Any]]:

@@ -12,7 +12,7 @@ from hkrd.store.coerce import (is_no_comment, parse_running_positions,
                                parse_section_times)
 from hkrd.store.connect import Connection, get_conn
 from hkrd.derive.pace import STYLE_WINDOW, habitual_style
-from hkrd.derive.tags import VET_TAGS
+from hkrd.derive.tags import VET_TAGS, shown
 from hkrd.query.types import RaceLine, RunnerLine
 
 __all__ = ["get_race", "get_meeting", "get_horse_form", "list_meetings",
@@ -104,6 +104,8 @@ def _tags(conn: Connection, date: str, race_no: int,
     tags, lanes = [], []
     for r in rows:
         tag = r["tag"]
+        if not shown(tag):          # read off the gate: the models', not the page's
+            continue
         (lanes if tag.startswith("lane:") else tags).append(
             tag[5:] if tag.startswith("lane:") else tag)
     return tuple(tags), tuple(lanes)
@@ -134,8 +136,10 @@ def tags_bulk(conn: Connection, keys: Sequence[tuple[str, int, int]]
         key = (r["race_date"], r["race_no"], r["horse_no"])
         if key not in wanted:
             continue
-        tags, lanes = out.setdefault(key, ([], []))
         tag = r["tag"]
+        if not shown(tag):
+            continue
+        tags, lanes = out.setdefault(key, ([], []))
         (lanes if tag.startswith("lane:") else tags).append(
             tag[5:] if tag.startswith("lane:") else tag)
     return {k: (tuple(t), tuple(l)) for k, (t, l) in out.items()}

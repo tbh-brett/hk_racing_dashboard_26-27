@@ -36,8 +36,13 @@ __all__ = ["load_runs", "load_trials", "trial_days_by_season", "settled_dates", 
 # trouble it made the walk-forward worse (16 Nov 2026, derive/tags).
 TROUBLE_TAGS = ("checked", "crowded", "hampered", "short_of_room", "barred", "steadied",
                 "bumped", "held_up", "awkwardly_away", "stumbled", "contact")
-WIDE_TAGS = ("wide", "lane:wide", "lane:three_wide", "lane:four_wide",
-             "without_cover", "lane:without_cover")
+_WIDE = ("wide", "lane:wide", "lane:three_wide", "lane:four_wide",
+         "without_cover", "lane:without_cover")
+# And the same words read off the gate ("from a wide draw"), which the pages no
+# longer show as a wide trip but the model was fitted with: fitted without them
+# it was no better, win -0.0007 and place -0.0018 a race walk-forward (15 Dec
+# 2026, docs/gbm.md). With them every run's count is what it was before.
+WIDE_TAGS = _WIDE + tuple(f"gate:{t}" for t in _WIDE)
 VET_TAGS = ("bled", "lame_fore", "lame_hind", "roarer", "mucus", "arrhythmia", "vet_finding")
 
 

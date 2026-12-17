@@ -28,6 +28,8 @@ from __future__ import annotations
 
 import re
 
+from hkrd.ingest.lane_words import NOT_LANE
+
 __all__ = ["DERIVE_VERSION", "PHASES", "straight_length", "is_placeholder", "parse",
            "summarise", "rich", "merge"]
 
@@ -51,12 +53,9 @@ _LANE = [
         r"|\btrack(ed|ing) (the )?leader\b(?!s)"),
     (3, r"\b(raced|racing|coursing|travelled|traveled|trapped|sat|caught|ran) deep\b|\bwide\b|\bon the outside\b|\bout wide\b|\bon (the )?outer\b|\bthe outside\b|\bwider\b|\boutside (the )?leaders\b"),
 ]
-# Phrases that use lane words without describing the lane: the gate, and "inside 200M".
-_STRIP = re.compile(r"\b(wide|widest|wider|outside|inside|outer|inner|good|bad|awkward|middle)(st)? "
-                    r"(draw|gate|barrier|alley|stall|marble)s?\b|\b(draw|gate|barrier) \d+\b"
-                    r"|\binside (of )?(the )?(final |last )?\d{2,4} ?(m|metres|meters)\b|\binside (the )?(final|last)\b"
-                    r"|\b(to )?avoid(ing)? (being )?(caught |trapped |posted |left )?(wide|three wide|3 wide|out wide)\b"
-                    r"|\b(forced|forcing|taken|carried|pushed|shifted|bumped|ran|race|raced) (\w+ ){0,2}wider\b", re.I)
+# Phrases that use lane words without describing the lane: the gate, and "inside 200M". One pattern for
+# every reader of a lane in HKJC's prose, the tag readers included (ingest/lane_words, 15 Dec 2026).
+_STRIP = NOT_LANE
 _LANE = [(k, re.compile(p, re.I)) for k, p in _LANE]
 _NOT_LANE = re.compile(r"\b(away from|off|left|leave|leaving|came off|came away from) (the )?(inside )?(rail|fence)\b"
                        r"|\bswitch(ed)? (away|out|off|wider)\b", re.I)

@@ -31,6 +31,61 @@ def test_trip_trouble_is_recognised(text, expected):
     assert expected <= names(text)
 
 
+# The model counts `wide` (store/gbm WIDE_TAGS). Measured on Fly's copy of
+# 7 Dec, 3,282 of the 31,962 runs it counted as wide said "wide" only about
+# the gate, or in "to avoid being caught wide".
+@pytest.mark.parametrize("text", [
+    "Taken back from a wide draw, raced at rear on rail, saved ground on turn.",
+    "Driven forward from a wide barrier to share pace into back straight.",
+    "Held up from wide gate. Made ground widest off bend.",
+    "Ridden forward from its wide barrier to avoid being caught wide.",
+])
+def test_the_gate_is_not_a_wide_trip(text):
+    assert "wide" not in names(text)
+
+
+@pytest.mark.parametrize("text", [
+    "Taken back from a wide draw, raced wide without cover throughout.",
+    "From the wide barrier was trapped deep throughout.",
+    "Raced wide.",
+])
+def test_a_wide_trip_beside_a_gate_phrase_is_still_wide(text):
+    assert "wide" in names(text)
+
+
+def test_what_the_gate_alone_gave_is_kept_for_the_models():
+    """Fitted without it the model was no better (docs/gbm.md, 15 Dec 2026),
+    so the word is still read -- as `gate:wide`, which no page shows."""
+    gate_only = "Taken back from a wide draw, raced at rear on rail."
+    assert tags.gate_reads(gate_only) == {"wide"}
+    assert tags.gate_reads("Raced wide from a wide draw.") == frozenset()
+    assert tags.gate_reads("Raced on the rail.") == frozenset()
+    assert tags.gate_reads(None) == frozenset()
+    assert not tags.shown(tags.GATE + "wide") and tags.shown("wide")
+
+
+def test_the_model_counts_the_gate_reads_as_it_was_fitted():
+    from hkrd.store.gbm import WIDE_TAGS
+    for t in ("wide", "lane:wide", "lane:three_wide", "lane:four_wide",
+              "without_cover", "lane:without_cover"):
+        assert t in WIDE_TAGS and tags.GATE + t in WIDE_TAGS
+
+
+def test_the_screen_reads_the_gate_but_says_so():
+    """The Screen's wide weight was fitted with the gate in; its reason names
+    the gate rather than calling it a wide trip."""
+    from hkrd.model import screen
+    assert tags.GATE + "wide" in screen.WIDE_TAGS
+    assert screen._WIDE_LABEL[tags.GATE + "wide"] == "wide (gate)"
+
+
+def test_only_the_lane_rule_skips_the_gate_phrases():
+    """Every other rule reads the whole text: 'checked inside the final 200M'
+    is still `checked`."""
+    assert {"checked"} <= names("Checked inside the final 200 Metres.")
+    assert {"steadied"} <= names("Steadied from the wide draw.")
+
+
 @pytest.mark.parametrize("text", [
     # LUCKY BALERION, 2026-10-19 ST 1800: tagged `jumped_fairly` alone, so
     # the page drew a clean trip.

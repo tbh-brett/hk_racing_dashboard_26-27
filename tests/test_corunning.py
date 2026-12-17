@@ -90,6 +90,57 @@ def test_lane_notes_report_only_what_the_text_says():
     assert corunning.extract_lane_notes("") == ()
 
 
+# Real comments from the archive (Fly's copy of 7 Dec): the gate and the
+# distance to the post use lane words, and are not where the horse travelled.
+@pytest.mark.parametrize("comment,expected", [
+    ("Taken back from a wide draw, settled in rear on the rail, switched out for a run "
+     "entering home straight, kept on same pace without quickening.", {"rail"}),
+    ("Pressed forward from a wide gate, settled in front on the rail rounding first "
+     "bend while steadying the pace, folded up quickly inside the final 180 metres.",
+     {"rail"}),
+    ("Sat midfield on the rail, travelled smoothly, switched out making the Home Turn, "
+     "showed some dash inside 100M to grab 2nd.", {"rail"}),
+    ("From the outside barrier was shifted across behind runners in the early stages.",
+     set()),
+    ("Driven forward from the widest draw to share pace into back straight.", set()),
+    ("Jumped fairly from the inside barrier, faded inside final 200M.", set()),
+])
+def test_the_gate_and_the_distance_to_the_post_are_not_a_lane(comment, expected):
+    assert set(corunning.extract_lane_notes(comment)) == expected
+
+
+@pytest.mark.parametrize("comment,expected", [
+    ("Taken back from a wide draw, raced wide without cover throughout.",
+     {"wide", "without_cover"}),
+    ("Well there 3-wide without cover, faded under pressure inside final 200M.",
+     {"wide", "without_cover"}),
+    ("Raced on the inside from barrier 1, ran on inside the final 100 metres.", {"inside"}),
+])
+def test_a_lane_beside_a_gate_phrase_is_still_read(comment, expected):
+    assert set(corunning.extract_lane_notes(comment)) == expected
+
+
+def test_the_gate_reads_are_kept_apart_for_the_models():
+    """What the old reading gave and this one does not, no more: the models
+    were measured with it, and old reading = shown + gate."""
+    comment = ("Taken back from a wide draw, settled in rear on the rail, faded inside "
+               "final 200M.")
+    assert set(corunning.gate_lane_notes(comment)) == {"wide", "inside"}
+    assert corunning.gate_lane_notes("Raced wide from a wide draw.") == ()
+    rows = [{"horse_no": 4, "comment": comment}]
+    got = {t["tag"] for t in corunning.lane_tag_rows("2026-12-02", 7, rows)}
+    assert got == {"lane:rail", "gate:lane:wide", "gate:lane:inside"}
+
+
+def test_one_pattern_for_every_reader_of_a_lane():
+    """The trip table, the stewards' tags and the lane tags blank out the same
+    phrases: a horse cannot be wide on one page and on the rail on another
+    because two readers disagreed about the gate."""
+    from hkrd.derive import lateral
+    from hkrd.ingest import lane_words
+    assert lateral._STRIP is lane_words.NOT_LANE
+
+
 def test_end_to_end_lane_read_for_a_race():
     rows = corunning.parse_corunning(_load("corunning_4col.html"))
     lanes = {r["horse_name"]: corunning.extract_lane_notes(r["comment"]) for r in rows}
