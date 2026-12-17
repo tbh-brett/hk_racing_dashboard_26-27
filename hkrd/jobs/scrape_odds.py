@@ -58,9 +58,11 @@ class OddsRun:
     skipped: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     closed: list[int] = field(default_factory=list)
+    # Shut races whose settled pool this tick went back for (`turnover_owed`).
+    owed: list[int] = field(default_factory=list)
 
     def line(self) -> str:
-        if not self.attempted:
+        if not self.attempted and not self.owed:
             return f"{self.race_date}: nothing to price"
         head = (f"{self.race_date} {self.venue}: {self.races} races · "
                 f"{self.win_place} win/place · {self.pairs} pair odds")
@@ -180,6 +182,26 @@ def closed_races(conn, date: str) -> set[int]:
         "SELECT race_no FROM market_close WHERE race_date = ?", (date,))}
 
 
+def turnover_owed(conn, date: str, now: dt.datetime) -> set[int]:
+    """Shut races with no turnover capture since the shut: the settled pool.
+
+    Turnover rides the pair cadence, five minutes near the off, and the tick
+    that sees a race shut need not fall on it. On 2026-12-13 R10 shut at 18:19,
+    four minutes after its last pair tick; nothing was live after it, so its
+    final pools and last four minutes of money were never read. The read AFTER
+    the shut is owed, as a doubles leg is owed its one read (`frozen_legs`).
+    Owed until a capture lands, for as long as the clock backstop follows a
+    race whose close nobody saw.
+    """
+    since = now - dt.timedelta(minutes=SETTLED_AFTER_MINUTES)
+    return {r["race_no"] for r in conn.execute(
+        "SELECT c.race_no FROM market_close c WHERE c.race_date = ? "
+        "  AND c.closed_at >= ? AND NOT EXISTS (SELECT 1 FROM odds_pool_turnover t"
+        "  WHERE t.race_date = c.race_date AND t.race_no = c.race_no"
+        "    AND t.captured_at >= c.closed_at)",
+        (date, since.isoformat(timespec="seconds")))}
+
+
 def _shut(snap: dict[str, Any], to_off: float | None, *,
           priced: bool) -> str | None:
     """The status to record when this race's market has closed for good.
@@ -256,7 +278,9 @@ def run(date: str | None = None, venue: str | None = None, *,
     the pair cadence: they are only asked for on a tick that was already
     reaching HKJC for a pair price, so an idle minute stays free. Both default
     on -- turnover is the denominator every money figure needs, and neither can
-    be reconstructed after the meeting.
+    be reconstructed after the meeting. One exception: a race whose shut was
+    seen and whose settled pool is not stored yet is read whatever the cadence
+    says (`turnover_owed`), so turnover ends on the shut as the prices do.
     """
     conn = get_conn(db) if db else get_conn(db_path())
     try:
@@ -322,7 +346,14 @@ def run(date: str | None = None, venue: str | None = None, *,
                 raise ValueError(
                     f"no races stored for {date}; scrape the card before the odds")
             return report
-        if not targets:
+        # A shut race is never priced again, but a settled pool still owed
+        # (its read at the close failed) is asked for alone, prices skipped.
+        owed = turnover_owed(conn, date, now) if turnover else set()
+        if not targets and owed:
+            report.notes.append(
+                "R" + ", R".join(map(str, sorted(owed)))
+                + " shut with its settled pool unread: turnover only")
+        elif not targets:
             # Two different quiet outcomes, and they must not share a sentence.
             # Every race settled means the meeting is over; nothing due means
             # the ladder is holding off, which is what most of the ~1,400 ticks
@@ -347,8 +378,9 @@ def run(date: str | None = None, venue: str | None = None, *,
             return report
 
         try:
-            snaps = odds_ingest.fetch_meeting(date, venue, targets,
-                                              session=session)
+            snaps = (odds_ingest.fetch_meeting(date, venue, targets,
+                                               session=session)
+                     if targets else [])
         except odds_ingest.OddsError as exc:
             # Reaching HKJC and being told something different from what was
             # asked for is not a crash, it is an answer -- and the next run is
@@ -428,8 +460,15 @@ def run(date: str | None = None, venue: str | None = None, *,
         # apiece re-asking a question this tick has already answered. Only
         # looked up when something is actually going to use it, so a tick with
         # both switched off still costs nothing extra.
+        #
+        # Turnover is also asked for, whatever the cadence says, when a shut
+        # race is owed its settled pool -- re-read here, after this tick has
+        # recorded its closes, so the tick that sees the shut is the one that
+        # reads it.
+        owed = turnover_owed(conn, date, now) if turnover else set()
+        report.owed = sorted(owed)
         known_id = (odds_ingest.meeting_id(date, venue, session=session)
-                    if due_pairs and (doubles or turnover) else None)
+                    if (due_pairs and (doubles or turnover)) or owed else None)
         # A leg stops moving when its first race shuts, and is kept once more
         # after that: the read that IS its settled book (`pools.frozen_legs`).
         # When every leg on record is past that, the request is not made.
@@ -446,7 +485,7 @@ def run(date: str | None = None, venue: str | None = None, *,
                 with transaction(conn):
                     report.doubles += upsert.upsert_odds_doubles(conn, rows)
                 report.legs = len({r["leg_no"] for r in rows})
-        if due_pairs and turnover:
+        if (due_pairs and turnover) or owed:
             try:
                 rows = turnover_ingest.fetch_turnover(date, venue,
                                                       session=session,
@@ -494,7 +533,8 @@ def main(argv: list[str] | None = None) -> int:
     # nothing to complain about. A zero WITH something attempted still speaks,
     # and so does every skip -- silent success and silent failure must never
     # look the same, and this does not make them.
-    idle = args.quiet and not report.attempted and not report.skipped
+    idle = (args.quiet and not report.attempted and not report.owed
+            and not report.skipped)
     if not idle:
         print(report.line())
         for note in report.notes:

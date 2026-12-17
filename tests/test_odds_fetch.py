@@ -275,7 +275,18 @@ def hk_endpoint(monkeypatch):
 
     def fake(url, payload, **kw):
         calls.append(payload)
-        return replies[by_op[payload["operationName"]]]
+        reply = replies[by_op[payload["operationName"]]]
+        if "poolInvs" in payload["query"]:
+            # The turnover query shares the pools query's operation name. A
+            # settled pool never stored is owed and asked for again, so
+            # answering it with the pools reply would keep a shut race live.
+            pools = reply["data"]["raceMeetings"][0]["pmPools"]
+            return {"data": {"raceMeetings": [{
+                "totalInvestment": "1000", "poolInvs": [
+                    {**{k: p[k] for k in ("id", "leg", "oddsType")},
+                     "investment": "100", "mergedPoolId": None}
+                    for p in pools]}]}}
+        return reply
 
     monkeypatch.setattr(odds_ingest, "fetch_json", fake)
     return calls, replies
