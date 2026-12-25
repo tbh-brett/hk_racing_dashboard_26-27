@@ -14,9 +14,9 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from hkrd.query.fund import (RESULT_JOBS, SCRATCHED, NotHeld, check_meeting,
-                             class_text, envelope, hk_time, last_read,
-                             parse_at, parse_day, reading)
+from hkrd.query.fund import (RESULT_JOBS, SCRATCHED, SIX_UP_LEGS, NotHeld,
+                             check_meeting, class_text, envelope, hk_time,
+                             last_read, parse_at, parse_day, reading, six_up_types)
 from hkrd.query.market import NO_PRICE
 from hkrd.store import coerce
 from hkrd.store.connect import Connection
@@ -152,6 +152,42 @@ def _finish(r: Any, place_close: float | None) -> dict[str, Any]:
     return item
 
 
+def _one_amount(paid: set[float] | None) -> float | None:
+    """What a pool paid, where one number can say it; None where none can.
+
+    None is "nothing on file", never a zero. It is also two amounts that differ:
+    a dead heat pays a Six Win Bonus for each winner, 76,864 and 1,500,689 on
+    2026-03-15, and either is wrong for a ticket on the other horse. The fund's
+    admin types that one in (Brett, 25 Dec 2026).
+    """
+    return next(iter(paid)) if paid and len(paid) == 1 else None
+
+
+def _six_up_dividends(c: Connection, date: str) -> list[dict[str, Any]]:
+    """What each Six Up that has settled paid, per HK$10, the early one first.
+
+    HKJC settles a Six Up on its LAST race and the dividends are filed there,
+    while its turnover (`fund.pools`) is filed under the FIRST. So the first leg
+    is counted back from the last, and the two are never joined on race_no.
+    """
+    paid: dict[int, dict[str, set[float]]] = {}
+    for r in c.execute(
+            "SELECT race_no, kind, dividend_per_10 FROM dividends "
+            "WHERE race_date = ? AND pool = 'SIXUP' AND dividend_per_10 IS NOT NULL "
+            "ORDER BY race_no", (date,)):
+        paid.setdefault(r["race_no"], {}).setdefault(r["kind"], set()).add(r["dividend_per_10"])
+    if not paid:
+        return []
+    last_race = c.execute("SELECT max(race_no) FROM races WHERE race_date = ?",
+                          (date,)).fetchone()[0]
+    types = six_up_types(date, [n - SIX_UP_LEGS + 1 for n in paid], last_race)
+    return [{"type": name,
+             "six_up_per_10_hkd": _one_amount(by_kind.get("main")),
+             "six_win_bonus_per_10_hkd": _one_amount(by_kind.get("bonus")),
+             "jackpot_carried_hkd": None}        # not captured: see fund.pools
+            for name, by_kind in zip(types, paid.values())]
+
+
 def results(date: str, venue: str, *,
             conn: Connection | None = None) -> dict[str, Any]:
     """Every race run so far: finishing order, margins, closing win and place
@@ -162,8 +198,8 @@ def results(date: str, venue: str, *,
     paid and against the tote's closing price when it did not.
 
     A withdrawn runner is listed with no position and `scratched`, so a void
-    leg can be settled from this alone. The contract does not carry Six Up
-    dividends yet, so `pool_dividends` is left out rather than sent empty.
+    leg can be settled from this alone. `pool_dividends` is what each Six Up
+    paid, and is left out rather than sent empty until one has settled.
     """
     date = parse_day(date, "date")
     with reading(conn) as c:
@@ -186,6 +222,7 @@ def results(date: str, venue: str, *,
             "WHERE race_date = ? AND pool IN ('WIN', 'PLACE') "
             "ORDER BY race_no, pool, dividend_per_10 DESC", (date,)).fetchall()
         places = {n: closing_place(c, date, n) for n in {r["race_no"] for r in rows}}
+        six_ups = _six_up_dividends(c, date)
         updated = last_read(c, RESULT_JOBS)
     if not rows:
         raise NotHeld(f"no results yet for {date} {venue}")
@@ -204,8 +241,11 @@ def results(date: str, venue: str, *,
             key = "win_dividends" if d["pool"] == "WIN" else "place_dividends"
             races[d["race_no"]][key].append({"horse_no": int(d["combination"]),
                                              "per_10_hkd": d["dividend_per_10"]})
-    return envelope("results", updated, {"meeting": {"date": date, "venue": venue},
-                                         "results": list(races.values())})
+    content: dict[str, Any] = {"meeting": {"date": date, "venue": venue},
+                               "results": list(races.values())}
+    if six_ups:
+        content["pool_dividends"] = six_ups
+    return envelope("results", updated, content)
 
 
 def horse_runs(brand_no: str, since: str, *,

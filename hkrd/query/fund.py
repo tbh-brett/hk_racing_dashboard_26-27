@@ -28,8 +28,8 @@ from typing import Any
 from hkrd.store.connect import Connection, get_conn
 
 __all__ = ["NotHeld", "BadQuery", "V", "SCRATCHED", "CARD_JOBS", "RESULT_JOBS",
-           "envelope", "reading", "hk_time", "parse_day", "parse_at",
-           "check_meeting", "last_read", "post_time", "class_text",
+           "SIX_UP_LEGS", "envelope", "reading", "hk_time", "parse_day", "parse_at",
+           "check_meeting", "last_read", "post_time", "class_text", "six_up_types",
            "meetings", "card", "pools", "health"]
 
 V = 1
@@ -268,6 +268,24 @@ def card(date: str, venue: str, *,
     return envelope("card", updated, {"meeting": meeting, "races": out})
 
 
+def six_up_types(date: str, first_legs: Sequence[int], last_race: int) -> list[str]:
+    """What the contract calls each of a meeting's Six Ups, given their first
+    legs in order. The pools and the dividends are both named here, so the fund
+    never sees one Six Up under two names.
+
+    Of two, the earlier is the early one. One alone is the main one, unless it
+    is races 1 to 6 of a longer card: the main one is then still to come. Which
+    race it ends on does not say: 2026-07-15 ran only one, on races 4 to 9 of 11.
+    """
+    if len(first_legs) > 2:
+        raise RuntimeError(f"{date}: {len(first_legs)} Six Ups (first legs "
+                           f"{list(first_legs)}); HKJC runs two at most")
+    if len(first_legs) == 2:
+        return ["six_up_early", "six_up"]
+    return ["six_up_early" if n == 1 and last_race > SIX_UP_LEGS else "six_up"
+            for n in first_legs]
+
+
 def pools(date: str, venue: str, *,
           conn: Connection | None = None) -> dict[str, Any]:
     """The meeting's Six Up pools: legs and money invested, latest capture.
@@ -292,10 +310,7 @@ def pools(date: str, venue: str, *,
         last_race = max(race_nos)
     if not rows:
         raise NotHeld(f"no Six Up pool captured for {date} {venue}")
-    if len(rows) > 2:
-        raise RuntimeError(f"{date}: {len(rows)} Six Up pools (first legs "
-                           f"{[r['race_no'] for r in rows]}); HKJC runs two at most")
-    kinds = ["six_up"] if len(rows) == 1 else ["six_up_early", "six_up"]
+    kinds = six_up_types(date, [r["race_no"] for r in rows], last_race)
     out = []
     for kind, r in zip(kinds, rows):
         legs = list(range(r["race_no"], r["race_no"] + SIX_UP_LEGS))
