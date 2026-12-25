@@ -76,18 +76,24 @@ def dividends(date: str, race_no: int, *,
     HKJC publishes dividends per $10, and they are stored and shown that way
     rather than normalised to $1 -- the number on the page should be the number
     on the ticket.
+
+    A pool that spans races is on the race it ended on, after that race's own
+    pools: each one's main dividend, then what `kind` calls its consolation or
+    its bonus.
     """
     own = conn is None
     conn = conn or get_conn()
     try:
         # Pools in the order the card pays them, not alphabetically: WIN before
         # PLACE before the exotics is how the result is read.
-        order = ("WIN", "PLACE", "QIN", "QPL", "TRIO", "TCE", "FCT", "QTT", "F4")
+        order = ("WIN", "PLACE", "QIN", "QPL", "TRIO", "TCE", "FCT", "QTT", "F4",
+                 "DBL", "TBL", "DT", "TT", "SIXUP")
         rows = [dict(r) for r in conn.execute(
-            "SELECT pool, combination, dividend_per_10 FROM dividends "
+            "SELECT pool, combination, dividend_per_10, kind FROM dividends "
             "WHERE race_date = ? AND race_no = ?", (date, race_no))]
         rank = {p: i for i, p in enumerate(order)}
         rows.sort(key=lambda r: (rank.get(r["pool"], len(order)),
+                                 r["kind"] in ("consolation", "bonus"),
                                  r["combination"]))
         return rows
     finally:

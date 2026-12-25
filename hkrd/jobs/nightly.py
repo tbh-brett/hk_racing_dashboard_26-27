@@ -117,8 +117,11 @@ def _decide(conn, date: str, *, future: bool, far: bool = False,
         "         EXISTS (SELECT 1 FROM runners ru WHERE ru.race_date = ra.race_date"
         "                  AND ru.race_no = ra.race_no AND ru.place IS NOT NULL)"
         "           AS finished,"
+        # WIN, not any dividend. A void race is refunded, but a double or a Six
+        # Up ending on it is still settled on its page (14 Nov 2026 race 6), and
+        # counting that as paid would make a race that never ran wait for a result.
         "         EXISTS (SELECT 1 FROM dividends d WHERE d.race_date = ra.race_date"
-        "                  AND d.race_no = ra.race_no) AS paid,"
+        "                  AND d.race_no = ra.race_no AND d.pool = 'WIN') AS paid,"
         "         EXISTS (SELECT 1 FROM runners rs WHERE rs.race_date = ra.race_date"
         "                  AND rs.race_no = ra.race_no"
         "                  AND rs.section_times IS NOT NULL AND rs.section_times != '')"

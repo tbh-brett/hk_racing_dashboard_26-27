@@ -53,12 +53,24 @@ CREATE TABLE IF NOT EXISTS runners (
   FOREIGN KEY (race_date, race_no) REFERENCES races(race_date, race_no)
 );
 
+-- What each pool paid. A pool that spans races (DBL TBL DT TT SIXUP) is filed
+-- under its LAST race, whose results page is where HKJC settles it;
+-- `odds_pool_turnover` files the same pool under its FIRST, so the two do not
+-- join on race_no.
+--
+-- `kind` tells a cross-race pool's dividends apart: `main`, `consolation` (the
+-- second horse in the last leg of a double or treble; a Triple Trio's first two
+-- legs) and `bonus` (a Six Up's six winners). It is NULL on a single race's
+-- pool, which pays one kind, and on a cross-race row stored before 25 Dec 2026
+-- until `jobs/repair_dividends` has been over it: those are the rows filed under
+-- the wrong pool.
 CREATE TABLE IF NOT EXISTS dividends (
   race_date       TEXT    NOT NULL,
   race_no         INTEGER NOT NULL,
-  pool            TEXT    NOT NULL,     -- WIN PLACE QIN QPL TRIO TCE FCT QTT F4
-  combination     TEXT    NOT NULL,
+  pool            TEXT    NOT NULL,     -- WIN PLACE QIN QPL TRIO TCE FCT QTT F4 | DBL TBL DT TT SIXUP
+  combination     TEXT    NOT NULL,     -- as HKJC writes it: see ingest/dividends
   dividend_per_10 REAL,
+  kind            TEXT,                 -- main | consolation | bonus
   PRIMARY KEY (race_date, race_no, pool, combination)
 );
 

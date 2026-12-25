@@ -161,8 +161,9 @@ def upsert_dividends(conn: sqlite3.Connection, rows: Sequence[Row]) -> int:
         "pool": (r.get("pool") or "").strip().upper(),
         "combination": str(r.get("combination") or "").strip(),
         "dividend_per_10": coerce.to_odds(r.get("dividend_per_10")),
+        "kind": r.get("kind"),
     } for r in rows]
-    cols = ["race_date", "race_no", "pool", "combination", "dividend_per_10"]
+    cols = ["race_date", "race_no", "pool", "combination", "dividend_per_10", "kind"]
     return _upsert(conn, "dividends", cols,
                    ["race_date", "race_no", "pool", "combination"], prepared)
 

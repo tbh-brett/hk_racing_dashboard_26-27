@@ -92,6 +92,21 @@ opens. A cross-race pool is filed under the first race of its leg, which is
 where HKJC's own turnover page shows it; race 0 holds the meeting total and is
 not a race.
 
+### Dividends
+
+Read off the table under the result. The label is compared whole, once its number
+("2ND DOUBLE") and its "(Consolation)" are off, and a row belongs to the label
+whose cell spans it. Three things about the pools that span races:
+
+* they are on the page of their LAST race and stored under it, where turnover is
+  under the first. The two tables do not join on `race_no`.
+* `kind` tells the main dividend from the consolation and the Six Up's bonus.
+* a comma in a double's leg is a withdrawn horse riding on the favourite, not a
+  dead heat, which is a row of its own. `ingest/dividends` has the notation.
+
+HKJC's all-results page carries every race's table in one request. The nightly
+scrape reads the race pages; `jobs/repair_dividends` reads that one.
+
 ### Track weather and the going readings
 
 The same endpoint again, with two more of the site's whitelisted queries, both

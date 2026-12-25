@@ -406,7 +406,7 @@
      "items": {
       "$ref": "#/$defs/poolDividend"
      },
-     "description": "Not sent: hkrd does not capture Six Up dividends"
+     "description": "Not sent: this contract does not carry Six Up dividends yet"
     }
    },
    "allOf": [

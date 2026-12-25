@@ -131,6 +131,22 @@ def test_a_void_race_with_comments_in_is_settled(db):
     assert not p.act and "settled, 3 races" in p.reason
 
 
+def test_a_double_settled_on_a_void_race_does_not_make_it_a_race_that_ran(db):
+    """HKJC pays the double and the Six Up that end on an abandoned race, on that
+    race's page (14 Nov 2026 race 6: `12/F`). Read as "this race has paid", the
+    one race with no result would keep the whole meeting unsettled again."""
+    _meeting(db, "2026-08-23", "ST")
+    _void_race(db, "2026-08-23", 4)
+    conn = get_conn(db)
+    with transaction(conn):
+        upsert.upsert_dividends(conn, [
+            {"race_date": "2026-08-23", "race_no": 4, "pool": "DBL",
+             "combination": "12/F", "dividend_per_10": 321.0, "kind": "main"}])
+    conn.close()
+    p = _plans(db)["2026-08-23"]
+    assert not p.act and "settled, 3 races" in p.reason
+
+
 def test_a_race_still_waiting_on_last_nights_results_is_not_void(db):
     """The day after, a race with no result is a result still to fetch."""
     _meeting(db, "2026-08-25", "ST")                        # TODAY - 1

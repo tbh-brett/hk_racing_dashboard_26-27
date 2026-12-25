@@ -259,7 +259,8 @@ def scrape_meeting(date: str, venue: str, *, post_race: bool = False,
         # Dividends and vet records are also post-race only.
         try:
             paid = dividends_ingest.fetch_meeting(
-                date, venue, max_races=max_races, session=session)
+                date, venue, max_races=max_races, session=session,
+                notes=report.warnings)
             report.dividends = _store_dividends(db, date, paid)
         except (FetchError, dividends_ingest.DividendsError) as e:
             report.warnings.append(f"dividends: {e}")

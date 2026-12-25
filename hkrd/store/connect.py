@@ -154,6 +154,19 @@ def _migrate(conn: sqlite3.Connection) -> None:
         _migrate_gbm_place_model(conn)
         _migrate_race_tempo_day(conn)
         _migrate_runner_lane_probs(conn)
+        _migrate_dividends_kind(conn)
+
+
+def _migrate_dividends_kind(conn: sqlite3.Connection) -> None:
+    """`dividends.kind`: a cross-race pool's main dividend, consolation or bonus.
+
+    NULL on every existing row, and nothing is decided here. The rows it is about
+    are mostly under the wrong pool as well, and `jobs/repair_dividends` puts both
+    right together, when the owner runs it.
+    """
+    cols = _columns(conn, "dividends")
+    if cols and "kind" not in cols:
+        conn.execute("ALTER TABLE dividends ADD COLUMN kind TEXT")
 
 
 def _migrate_runner_lane_probs(conn: sqlite3.Connection) -> None:
