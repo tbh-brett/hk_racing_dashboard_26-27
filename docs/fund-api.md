@@ -20,7 +20,7 @@ sent as a weak ETag; sending it back in `If-None-Match` gets a 304 with no body.
 | `GET /fund/v1/meetings/{date}/{venue}/card` | runners with brand number, name_zh, draw, jockey, trainer, scratched |
 | `GET /fund/v1/meetings/{date}/{venue}/odds?at=ISO` | per race, the latest capture at or before `at` with a price; 404 if none |
 | `GET /fund/v1/meetings/{date}/{venue}/pools` | Six Up legs and investment; 404 if no pool was captured |
-| `GET /fund/v1/meetings/{date}/{venue}/results` | the races run so far: order, margins, closing win and place odds, dividends; 404 before the first |
+| `GET /fund/v1/meetings/{date}/{venue}/results` | the races run so far: order, margins, closing win and place odds, dividends, and what each settled Six Up paid; 404 before the first |
 | `GET /fund/v1/horses/{brand_no}/runs?since=` | the horse's runs on or after `since`; 404 for an unknown brand |
 | `GET /fund/v1/health` | `{ok, db_updated_at}` |
 
@@ -40,11 +40,27 @@ is a hash of the built answer. The card is 22 KB, or 5 KB gzipped.
   and the legs are six consecutive races. An 11-race card has two (25 Oct: first
   legs 1 and 6): the earlier is `six_up_early`. Investment is the latest
   turnover row, null while the pool is closed. **hkrd does not capture the
-  jackpot, and the contract does not carry Six Up dividends**: `jackpot_hkd` is
-  null and `pool_dividends` is not sent, so the fund's admin enters both. The
-  dividends are stored since 25 Dec 2026 (`dividends`, pool `SIXUP`, `main` and
-  `bonus`), for when the contract wants them. More than two pools, or legs past
-  the last race, raise an error (a 500): that's a data fault.
+  jackpot**: `jackpot_hkd` and `jackpot_carried_hkd` are null, and the fund's
+  admin enters it. More than two Six Ups, or legs past the last race, raise an
+  error (a 500): that's a data fault.
+- **Six Up dividends** (25 Dec 2026). Results carry `pool_dividends`, one item
+  for each Six Up that has settled, the early one first. The key is left out
+  until one has, and an 11-race card can carry the early one alone. They are
+  read from `dividends`, pool `SIXUP`, filed under a Six Up's LAST race. Its
+  turnover is filed under its first, so the legs are counted back and the two
+  are never joined on `race_no`. `fund.six_up_types` names them for both
+  answers. The fund app does not read the key yet (25 Dec 2026), so its admin
+  still enters the Six Up and the bonus by hand.
+- **A Six Up dividend that is null is not a zero.** A bonus nobody won is null,
+  because HKJC pays none and hkrd stores none. So is one paid twice: a dead heat
+  pays a bonus for each winner, and one number can't say which ticket it is for
+  (15 Mar 2026: 76,864 and 1,500,689). The admin enters that one. Where the two
+  are the same amount, it is sent. Two bonuses were paid on 7 of the 434 Six Ups
+  with a bonus on file, and on 2 of the 7 they were equal.
+- **Older meetings.** Those read before the parser fix of 25 Dec 2026 have no
+  `pool_dividends` until `jobs/repair_dividends` has been over them. `--fix`
+  finds only the bonuses, so `six_up_per_10_hkd` is null; `--fetch` reads the
+  rest from HKJC.
 - **Odds.** For each race, the newest capture at or before `at` that holds a
   price below 999.0. A capture that's 999.0 throughout is skipped for the one
   before it. 999.0 and blanks are dropped from the answer. Each race carries its
@@ -103,7 +119,8 @@ is a hash of the built answer. The card is 22 KB, or 5 KB gzipped.
 2. Each race in `odds.races` has its own required `taken_at`.
 3. The odds `label` is only ever `snapshot` or `close`.
 4. Results finish rows may carry `scratched: true`.
-5. No `pool_dividends`; `jackpot_hkd` is null.
+5. `jackpot_hkd` and `jackpot_carried_hkd` are null. `pool_dividends` was not
+   sent before 25 Dec 2026; it is now, once a Six Up has settled.
 6. `health` is a schema of its own, in the top-level `oneOf`.
 7. ETags are weak (`W/"…"`); the fund client already sends back whatever it got.
 8. Results finish rows and runs carry `place_odds_close`.

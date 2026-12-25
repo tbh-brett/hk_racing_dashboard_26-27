@@ -19,6 +19,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from hkrd.ingest.dividends import parse_dividends
+from hkrd.query import fund as fq
 from hkrd.query import fund_results as fr
 from hkrd.store import coerce, upsert
 from hkrd.store.connect import get_conn, init_db, transaction
@@ -256,7 +258,6 @@ def test_an_eleven_race_card_has_two_six_ups(client):
 def test_results_settle_from_this_alone(client):
     body = conforms(get(client, f"/fund/v1/meetings/{D}/HV/results").json())
     assert [r["race_no"] for r in body["results"]] == [1, 2]
-    assert "pool_dividends" not in body
     race = body["results"][0]
     assert race["finish"] == [
         {"horse_no": 1, "pos": 1, "margin": "", "win_odds_close": 4.4,
@@ -272,6 +273,83 @@ def test_results_settle_from_this_alone(client):
     assert [d["horse_no"] for d in race["place_dividends"]] == [3, 1, 2]
     pending = get(client, f"/fund/v1/meetings/{D2}/ST/results")
     assert pending.status_code == 404 and "no results yet" in pending.json()["detail"]
+
+
+def _six_up(db, race_no, *paid):
+    """A Six Up settled on this race of D: a (combination, per $10, kind) each."""
+    conn = get_conn(db)
+    with transaction(conn):
+        upsert.upsert_dividends(conn, [
+            {"race_date": D, "race_no": race_no, "pool": "SIXUP", "combination": c,
+             "dividend_per_10": v, "kind": k} for c, v, k in paid])
+    conn.close()
+
+
+def _paid(name, six_up, bonus):
+    return {"type": name, "six_up_per_10_hkd": six_up,
+            "six_win_bonus_per_10_hkd": bonus, "jackpot_carried_hkd": None}
+
+
+def test_each_six_up_is_sent_once_it_has_settled(client, db):
+    url = f"/fund/v1/meetings/{D}/HV/results"
+    before = get(client, url)
+    assert "pool_dividends" not in before.json()          # left out, not sent empty
+    _six_up(db, 6, ("6,11/1,4/3,6/2,10/1,8/5,7", 8058.0, "main"),
+            ("6/4/3/10/1/5", 5249475.0, "bonus"))
+    after = get(client, url, **{"If-None-Match": before.headers["etag"]})
+    assert after.status_code == 200                       # new content, so never a 304
+    # Races 1 to 6 of eleven: the early one, on its own until the card is over.
+    early = _paid("six_up_early", 8058.0, 5249475.0)
+    assert conforms(after.json())["pool_dividends"] == [early]
+    # Nobody had the main one's six winners. No bonus is null, never a zero.
+    _six_up(db, 11, ("1,9/5,6/1,8/8,10/1,9/5,8", 3424.0, "main"))
+    both = conforms(get(client, url).json())["pool_dividends"]
+    assert both == [early, _paid("six_up", 3424.0, None)]
+    # Stored under the last leg and the turnover under the first: one pair of names.
+    pools = get(client, f"/fund/v1/meetings/{D}/HV/pools").json()["pools"]
+    assert [p["type"] for p in pools] == [p["type"] for p in both]
+
+
+def test_a_dead_heat_that_paid_two_bonuses_sends_neither(db):
+    """HKJC's own page for 23 Dec 2026 race 9: 36,909 and 41,950, one for each
+    winner of race 8. Either is wrong for a ticket on the other horse."""
+    date, page = "2026-12-23", ROOT / "tests" / "fixtures" / "dividends_20261223_hv_r9.html"
+    paid = parse_dividends(page.read_text(encoding="utf-8"))
+    assert [r["dividend_per_10"] for r in paid if r["kind"] == "bonus"] == [36909.0, 41950.0]
+    conn = get_conn(db)
+    with transaction(conn):
+        upsert.upsert_races(conn, [{"race_date": date, "race_no": n, "venue": "HV"}
+                                   for n in range(1, 10)])
+        upsert.upsert_runners(conn, [_runner(date, 9, 5, "INDIA", "1", "-", "5.0")])
+        upsert.upsert_dividends(conn, [{**r, "race_date": date, "race_no": 9} for r in paid])
+    body = conforms(fr.results(date, "HV", conn=conn))
+    conn.close()
+    assert body["pool_dividends"] == [_paid("six_up", 3424.0, None)]
+
+
+def test_two_equal_bonuses_are_sent_and_a_missing_six_up_is_null(client, db):
+    """20 Nov 2019 paid either winner 1,216,448, so one number is right for both.
+    The Six Up itself is null: a meeting read before 25 Dec 2026 has only its
+    bonuses on file until jobs/repair_dividends fetches it."""
+    _six_up(db, 11, ("12/5/12/11/1/11", 1216448.0, "bonus"), ("12/5/12/11/1/5", 1216448.0, "bonus"))
+    body = conforms(get(client, f"/fund/v1/meetings/{D}/HV/results").json())
+    assert body["pool_dividends"] == [_paid("six_up", None, 1216448.0)]
+
+
+@pytest.mark.parametrize("first_legs, last_race, names", [
+    ([4], 9, ["six_up"]), ([3], 8, ["six_up"]), ([6], 11, ["six_up"]),
+    ([1, 6], 11, ["six_up_early", "six_up"]), ([1, 5], 10, ["six_up_early", "six_up"]),
+    ([1], 11, ["six_up_early"]),                          # the main one still to come
+    ([4], 11, ["six_up"]),                                # 15 Jul 2026: the only one
+    ([1], 6, ["six_up"]),                                 # six races leave no room for two
+])
+def test_which_six_up_is_the_early_one(first_legs, last_race, names):
+    assert fq.six_up_types(D, first_legs, last_race) == names
+
+
+def test_a_third_six_up_is_a_fault_and_says_so():
+    with pytest.raises(RuntimeError, match=rf"{D}: 3 Six Ups .* two at most"):
+        fq.six_up_types(D, [1, 5, 6], 11)
 
 
 def test_a_horses_runs_by_brand_number(client):

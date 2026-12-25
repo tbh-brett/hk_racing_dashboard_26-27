@@ -1,7 +1,7 @@
 {
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "title": "hkrd fund API responses, version 1",
- "description": "What hkrd's read-only fund API returns to the HKTB fund app, as hkrd serves it. Amended from the handoff's version 1 on 2026-11-06; docs/fund-api.md lists every change.",
+ "description": "What hkrd's read-only fund API returns to the HKTB fund app, as hkrd serves it. Amended from the handoff's version 1 on 2026-11-06 and 2026-12-25; docs/fund-api.md lists every change.",
  "oneOf": [
   {
    "$ref": "#/$defs/meetingResponse"
@@ -312,6 +312,7 @@
   },
   "poolDividend": {
    "type": "object",
+   "description": "What one settled Six Up paid. A null is never a zero",
    "required": [
     "type"
    ],
@@ -321,25 +322,29 @@
      "enum": [
       "six_up",
       "six_up_early"
-     ]
+     ],
+     "description": "Named as /pools names it"
     },
     "six_up_per_10_hkd": {
      "type": [
       "number",
       "null"
-     ]
+     ],
+     "description": "First or second in all six legs. Null when hkrd has none on file"
     },
     "six_win_bonus_per_10_hkd": {
      "type": [
       "number",
       "null"
-     ]
+     ],
+     "description": "The winner of all six legs. Null when hkrd has none on file, which is how a bonus nobody won looks, and when a dead heat paid two that differ: the fund's admin enters that one"
     },
     "jackpot_carried_hkd": {
      "type": [
       "number",
       "null"
-     ]
+     ],
+     "description": "hkrd does not capture the jackpot: null until it does"
     }
    }
   },
@@ -406,7 +411,7 @@
      "items": {
       "$ref": "#/$defs/poolDividend"
      },
-     "description": "Not sent: this contract does not carry Six Up dividends yet"
+     "description": "Results only: one item for each Six Up that has settled, the early one first. Left out until one has, and for a meeting hkrd has none on file for"
     }
    },
    "allOf": [
