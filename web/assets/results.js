@@ -556,7 +556,10 @@ function dividendsPanel(rows) {
   rows.forEach((d) => {
     const row = el('div', 'div-row');
     row.append(el('span', 'pool', d.pool));
-    row.append(el('span', 'combo', d.combination));
+    // A pool that spans races is on the race it ended on, and pays more than
+    // one kind of dividend: "9/8 · consolation" under the double's own "9/1".
+    row.append(el('span', 'combo', ['consolation', 'bonus'].includes(d.kind)
+      ? `${d.combination} · ${d.kind}` : d.combination));
     // Shown per $10, as HKJC publishes them: the number on the page should be
     // the number on the ticket.
     row.append(el('span', `amt${(d.dividend_per_10 ?? 0) >= 500 ? ' big' : ''}`,

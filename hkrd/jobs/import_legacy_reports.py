@@ -24,6 +24,7 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from hkrd.ingest.dividends import refile
 from hkrd.store import upsert
 from hkrd.store.coerce import CoerceError, to_date
 from hkrd.store.connect import db_path, get_conn, init_db, transaction
@@ -68,13 +69,25 @@ def _incident_rows(doc: dict) -> list[dict]:
 
 
 def _dividend_rows(doc: dict) -> list[dict]:
+    """The old scraper matched a pool's label from its start, so what these files
+    call QTT is half doubles, trebles and Six Ups (677 rows over the 56 files). Each
+    is filed as the pool its legs say it was; the main dividends it skipped are
+    not in the files at all."""
     date = to_date(doc.get("date"))
-    return [{"race_date": date, "race_no": race.get("race_number"),
-             "pool": d.get("pool"), "combination": d.get("combination"),
-             "dividend_per_10": d.get("dividend_per_10")}
-            for race in doc.get("races", [])
-            for d in race.get("dividends", [])
-            if d.get("pool") and d.get("combination") is not None]
+    out = []
+    for race in doc.get("races", []):
+        paid = [(d["pool"], str(d["combination"]), d.get("dividend_per_10"))
+                for d in race.get("dividends", [])
+                if d.get("pool") and d.get("combination") is not None]
+        winners = {int(c) for pool, c, _ in paid if pool == "WIN"}
+        for pool, combination, per_10 in paid:
+            kind = None
+            if "/" in combination:
+                pool, kind = refile(combination, winners) or (pool, None)
+            out.append({"race_date": date, "race_no": race.get("race_number"),
+                        "pool": pool, "combination": combination,
+                        "dividend_per_10": per_10, "kind": kind})
+    return out
 
 
 def _int_or_none(v) -> int | None:

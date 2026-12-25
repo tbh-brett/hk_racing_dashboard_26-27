@@ -78,6 +78,31 @@ def test_imports_the_stable_families(reports, tmp_path):
     assert not report.errors
 
 
+def test_the_old_scrapers_quartets_that_span_races_are_filed_as_what_they_are(
+        reports, tmp_path):
+    """It matched a pool's label from its start too: 1 Jan 2026 as its file has it.
+    Imported as written after a repair, they would put the damage back."""
+    (reports / "dividends_20260101.json").write_text(json.dumps({
+        "date": "2026-01-01", "venue": "ST", "n_races": 1,
+        "races": [{"race_number": 5, "dividends": [
+            {"pool": "WIN", "combination": "2", "dividend_per_10": 41.0},
+            {"pool": "QTT", "combination": "2,12,4,1", "dividend_per_10": 5000.0},
+            {"pool": "QTT", "combination": "6/12", "dividend_per_10": 90.0},
+            {"pool": "QTT", "combination": "6/6/12", "dividend_per_10": 227.0},
+            {"pool": "QTT", "combination": "3,7,11/1,3>5,12", "dividend_per_10": 12094.0},
+        ]}]}))
+    db = tmp_path / "t.db"
+    assert not importer.run(reports, db=db).errors
+    conn = get_conn(db)
+    rows = [tuple(r) for r in conn.execute(
+        "SELECT pool, kind, combination FROM dividends WHERE race_date = '2026-01-01' "
+        "ORDER BY pool")]
+    conn.close()
+    assert rows == [("DBL", "consolation", "6/12"), ("DT", "main", "3,7,11/1,3>5,12"),
+                    ("QTT", None, "2,12,4,1"), ("TBL", "consolation", "6/6/12"),
+                    ("WIN", None, "2")]
+
+
 def test_race_day_report_is_never_imported(reports, tmp_path):
     """It is the one family written by generated code, and it drifted to three
     schemas with 17 inconsistent keys."""

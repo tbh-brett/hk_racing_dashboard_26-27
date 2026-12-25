@@ -210,6 +210,52 @@ def test_dividends_and_vet_records_are_post_race_only(tmp_path):
     conn.close()
 
 
+class _DoubleSession(_FullSession):
+    """The recorded page of a race a double ended on, with its label changed or not."""
+
+    def __init__(self, label="2ND DOUBLE"):
+        super().__init__(1)
+        page = (FIXTURES / "dividends_20240908_st_r3.html").read_text(encoding="utf-8")
+        self.page = page[page.index("<table class=\"table_bd f_tac f_fs13"):].replace(
+            "2ND DOUBLE", label)
+
+    def get(self, url, params=None, timeout=None):
+        got = super().get(url, params, timeout)
+        if "localresults" in url and got.status_code == 200:
+            return _Resp(200, RACE_HTML + self.page)
+        return got
+
+
+def test_a_doubles_main_dividend_is_stored_beside_its_consolation(tmp_path):
+    db = tmp_path / "d.db"
+    post = scrape_meeting.scrape_meeting("2026-07-15", "HV", db=db, post_race=True,
+                                         session=_DoubleSession())
+    conn = get_conn(db)
+    rows = [tuple(r) for r in conn.execute(
+        "SELECT pool, combination, dividend_per_10, kind FROM dividends "
+        "WHERE pool IN ('DBL', 'QTT') ORDER BY pool, dividend_per_10 DESC")]
+    conn.close()
+    assert rows == [("DBL", "9/1", 429.0, "main"), ("DBL", "9/8", 72.0, "consolation"),
+                    ("QTT", "1,8,7,9", 2866.0, None)]
+    assert not [w for w in post.warnings if w.startswith("dividends")]
+
+
+def test_a_pool_nobody_has_heard_of_is_a_warning_and_the_rest_still_lands(tmp_path):
+    """Said in the report, and the source is not marked failed for it: every
+    pool the parser does know came through."""
+    db = tmp_path / "q.db"
+    post = scrape_meeting.scrape_meeting("2026-07-15", "HV", db=db, post_race=True,
+                                         session=_DoubleSession("2ND QUADRELLA"))
+    assert [w for w in post.warnings if "2ND QUADRELLA" in w] and post.dividends == 13
+    conn = get_conn(db)
+    ok = conn.execute("SELECT ok FROM job_runs WHERE job = 'scrape_meeting:dividends'"
+                      ).fetchone()[0]
+    stray = conn.execute("SELECT count(*) FROM dividends WHERE combination LIKE '%/%'"
+                         ).fetchone()[0]
+    conn.close()
+    assert ok == 1 and stray == 0
+
+
 def test_an_unreachable_host_is_not_retried_once_per_race(tmp_path):
     """Transport, not content. If the host will not answer for race 1 it will
     not answer for race 11, and retrying eleven times turned one unreachable

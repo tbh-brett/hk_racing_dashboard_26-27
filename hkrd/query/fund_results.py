@@ -162,8 +162,8 @@ def results(date: str, venue: str, *,
     paid and against the tote's closing price when it did not.
 
     A withdrawn runner is listed with no position and `scratched`, so a void
-    leg can be settled from this alone. Six Up dividends are not captured by
-    hkrd, so `pool_dividends` is left out rather than sent empty.
+    leg can be settled from this alone. The contract does not carry Six Up
+    dividends yet, so `pool_dividends` is left out rather than sent empty.
     """
     date = parse_day(date, "date")
     with reading(conn) as c:

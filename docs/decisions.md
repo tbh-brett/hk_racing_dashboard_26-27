@@ -1683,3 +1683,49 @@ from 27.2% to 28.4%. 9 Dec race 6 reads as the photo does.
 The lane models refitted on the re-derived stills: settled 47.9% right (49.0% for each horse's own
 lane), turn 40.2% against 38.4% for the comment-trained lane. Production re-derives with
 `scrape_aerial --rederive`.
+
+## A pool that spans races is stored as itself, under the race it ended on
+
+25 Dec 2026. `ingest/dividends` matched a pool's label from its start. HKJC numbers a pool that
+spans races ("2ND DOUBLE", "1ST TREBLE", "3RD DOUBLE TRIO", "1ST SIX UP"), so none of those was a
+label it knew. The labelled row, the main dividend, was skipped, and the rows under it went to the
+pool above.
+
+**What that left**, on that day's copy of production:
+- 4,971 of the 9,897 `QTT` rows were not Quartets, 272 of the 915 `TBL` rows were not trebles, and
+  6 `TRIO` rows were doubles.
+- No double had its main dividend: 4,368 races over 510 meetings.
+- Five Quartets were missing altogether. HKJC declares to the part of a $10 unit that was held and
+  prints "226,778.10/$1.0", which the amount pattern refused.
+
+**What is stored now.** `DBL`, `TBL`, `DT`, `TT` and `SIXUP`, each under the race it ended on, with
+`kind` saying `main`, `consolation` or `bonus`. A column and not a second code, because it is one
+pool: a ticket is settled by looking its combination up, and either kind pays it. HKJC's own feed
+has it the same way (Winning, Consolation, 6WinBonus). Amounts are per $10 whatever HKJC declared.
+
+**Main or consolation is read from the race, not the row's place in the table.** The consolation of
+a double or treble has the second horse in the last leg. A dead heat for first in any leg makes two
+main dividends, and 24 of the misfiled rows were those. In a Six Up the row under the label is the
+main dividend, a first or second in every leg, and the rows after it are the bonus.
+
+**A label it does not know** closes the pool above, and the scrape's warnings name it.
+
+**A void race** still settles the pools that end on it: 14 Nov 2026 race 6 paid `12/F`. So `nightly`
+counts a race as paid by its WIN dividend and not by any row, or an abandoned race would look like
+one waiting for its result.
+
+**Checked** against HKJC's feed for five meetings, 827 dividends, and against every row production
+held for 24 meetings from 2019 to 2026, 2,572 of them. No difference in pool, kind or amount.
+
+**Deploy.** The release adds `dividends.kind`. Nothing stored moves until `jobs/repair_dividends` is
+run, once, by hand and away from race time:
+
+```bash
+python -m hkrd.jobs.repair_dividends --db /data/hkrd.db                  # what is wrong
+python -m hkrd.jobs.repair_dividends --db /data/hkrd.db --fix            # refile: no requests
+python -m hkrd.jobs.repair_dividends --db /data/hkrd.db --fix --fetch    # read what never was
+```
+
+The refiling is under a second. The fetch is one request a meeting, 636 for the whole archive, and
+can be stopped and run again. It brings the 126 meetings with no dividends at all along with the
+main ones.

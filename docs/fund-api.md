@@ -39,9 +39,11 @@ is a hash of the built answer. The card is 22 KB, or 5 KB gzipped.
 - **Six Up.** `odds_pool_turnover` pool `SixUP` is filed under its first leg,
   and the legs are six consecutive races. An 11-race card has two (25 Oct: first
   legs 1 and 6): the earlier is `six_up_early`. Investment is the latest
-  turnover row, null while the pool is closed. **hkrd captures neither the
-  jackpot nor Six Up dividends**: `jackpot_hkd` is null and `pool_dividends` is
-  not sent, so the fund's admin enters both. More than two pools, or legs past
+  turnover row, null while the pool is closed. **hkrd does not capture the
+  jackpot, and the contract does not carry Six Up dividends**: `jackpot_hkd` is
+  null and `pool_dividends` is not sent, so the fund's admin enters both. The
+  dividends are stored since 25 Dec 2026 (`dividends`, pool `SIXUP`, `main` and
+  `bonus`), for when the contract wants them. More than two pools, or legs past
   the last race, raise an error (a 500): that's a data fault.
 - **Odds.** For each race, the newest capture at or before `at` that holds a
   price below 999.0. A capture that's 999.0 throughout is skipped for the one
@@ -108,5 +110,5 @@ is a hash of the built answer. The card is 22 KB, or 5 KB gzipped.
 
 ## Found in passing
 
-`ingest/dividends` never stores doubles. HKJC labels them "8TH DOUBLE", and
-`_pool_for` matches labels by prefix, so there are no DBL rows since Sep 2025.
+`ingest/dividends` never stored doubles: HKJC labels them "8TH DOUBLE", and it
+matched labels by prefix. Fixed 25 Dec 2026 (`docs/decisions.md`).

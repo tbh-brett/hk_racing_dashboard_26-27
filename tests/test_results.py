@@ -81,6 +81,28 @@ def test_dividends_come_back_in_the_order_the_card_pays_them(db):
     assert [r["pool"] for r in rows] == ["WIN", "PLACE", "QIN"]
 
 
+def test_the_pools_that_end_on_a_race_follow_its_own_and_say_which_is_which(db):
+    """The main dividend first, whatever its numbers: `9/8` is the consolation
+    and sorts before `10/1`, which is the double."""
+    conn = get_conn(db)
+    with transaction(conn):
+        upsert.upsert_dividends(conn, [
+            {"race_date": "2026-05-01", "race_no": 1, "pool": p, "combination": c,
+             "dividend_per_10": v, "kind": k}
+            for p, c, v, k in (
+                ("SIXUP", "1/2/3/4/5/8", 9000.0, "bonus"),
+                ("SIXUP", "1,2/2,3/3,4/4,5/5,6/7,8", 90.0, "main"),
+                ("DBL", "10/7", 72.0, "consolation"), ("DBL", "9/8", 429.0, "main"),
+                ("DBL", "10/8", 217.5, "main"), ("F4", "5,6,7,8", 382.0, None))])
+    rows = rq.dividends("2026-05-01", 1, conn=conn)
+    conn.close()
+    assert [(r["pool"], r["kind"], r["combination"]) for r in rows] == [
+        ("WIN", None, "8"), ("PLACE", None, "8"), ("QIN", None, "7,8"),
+        ("F4", None, "5,6,7,8"),
+        ("DBL", "main", "10/8"), ("DBL", "main", "9/8"), ("DBL", "consolation", "10/7"),
+        ("SIXUP", "main", "1,2/2,3/3,4/4,5/5,6/7,8"), ("SIXUP", "bonus", "1/2/3/4/5/8")]
+
+
 def test_dividends_stay_per_ten_dollars_as_hkjc_publishes_them(db):
     """The number on the page should be the number on the ticket."""
     conn = get_conn(db)

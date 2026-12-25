@@ -92,7 +92,8 @@ def _result(conn, order, *, date=DAY, race_no=1, qin=None, qpl=None, close=None)
                      "AND horse_no = ?", (place, date, race_no, h))
     for pool, book in (("QIN", qin), ("QPL", qpl)):
         for (a, b), v in (book or {}).items():
-            conn.execute("INSERT INTO dividends VALUES (?, ?, ?, ?, ?)",
+            conn.execute("INSERT INTO dividends (race_date, race_no, pool, combination, "
+                         "dividend_per_10) VALUES (?, ?, ?, ?, ?)",
                          (date, race_no, pool, f"{a},{b}", v))
     if close:
         conn.execute("INSERT INTO market_close VALUES (?, ?, ?, 'STOP_SELL')",

@@ -361,6 +361,13 @@ Not failures. Dividends and vet records only exist after a race is run, and the
 job reports what was absent rather than treating it as an error. They arrive on
 the next run.
 
+**`dividends 2026-12-23 HV R9: '2ND QUADRELLA' is not a pool this parser knows`**
+HKJC has added a pool or renamed one. Everything else on the page was stored,
+and that pool's rows were left out rather than put under the pool above it. Add
+the label to `POOLS` in `ingest/dividends.py`, and to `LEGS` if it spans races;
+the meeting is read again while it is inside the window. `could not be read` in
+the same place is a combination or an amount written a new way.
+
 **`could not read the trial day list`**
 The trials job asks HKJC which trial days exist rather than guessing weekdays —
 measured over the 2025-26 archive, trials fall on Tue, Thu and Fri equally
