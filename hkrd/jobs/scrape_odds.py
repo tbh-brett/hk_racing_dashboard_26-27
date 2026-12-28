@@ -280,7 +280,8 @@ def run(date: str | None = None, venue: str | None = None, *,
     on -- turnover is the denominator every money figure needs, and neither can
     be reconstructed after the meeting. One exception: a race whose shut was
     seen and whose settled pool is not stored yet is read whatever the cadence
-    says (`turnover_owed`), so turnover ends on the shut as the prices do.
+    says (`turnover_owed`), so turnover ends on the shut as the prices do. The
+    pair prices end there too, from the reply that reports the shut.
     """
     conn = get_conn(db) if db else get_conn(db_path())
     try:
@@ -415,12 +416,23 @@ def run(date: str | None = None, venue: str | None = None, *,
             shut = _shut(parsed, _minutes_to_off(date, offs.get(race_no, ""), now),
                          priced=bool(win_place) or race_no in already_priced)
             if shut is not None:
+                # The pair pools end on the shut too, whatever their ladder
+                # says: this reply is the last one asked for, and it already
+                # carries them. Kept with the close, so a race is never marked
+                # shut with its pair prices lost to a failed write. A matrix
+                # with no price in it is not kept: `latest_pair_odds` reads the
+                # last capture, and a blank one would hide the last real one.
+                settled = pairs if any(p["odds"] for p in pairs) else []
                 with transaction(conn):
                     upsert.upsert_market_close(conn, [{
                         "race_date": date, "race_no": race_no,
                         "closed_at": now.isoformat(timespec="seconds"),
                         "status": shut}])
+                    report.pairs += upsert.upsert_odds_pairs(conn, settled)
                 report.closed.append(race_no)
+                if not settled:
+                    report.notes.append(
+                        f"R{race_no}: shut with no pair prices in the reply")
 
             if not win_place:
                 # A declared card whose market has not opened is the normal
@@ -442,7 +454,7 @@ def run(date: str | None = None, venue: str | None = None, *,
                 if race_no in due_wp:
                     report.win_place += upsert.upsert_odds_snapshots(
                         conn, win_place)
-                if race_no in due_pairs:
+                if race_no in due_pairs and shut is None:    # else kept above
                     report.pairs += upsert.upsert_odds_pairs(conn, pairs)
             report.races += 1
 

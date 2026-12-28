@@ -119,8 +119,11 @@ CADENCE_MINUTES: tuple[tuple[float, float], ...] = (
 # rather than taste. A 14-runner field has 14 win prices and 182 pair prices,
 # so pairs are 88% of the rows; measured on disk at 106 bytes a row, pairs on
 # the ladder above would be 0.93 GB a season, and nothing here ever deletes.
-# The two differ where it costs least — overnight, where the market barely
-# moves — and are identical where the money is.
+# They differ overnight, where the market barely moves, and in the last ten
+# minutes, where it moves most: a win price every minute, a pair price every
+# five. So the tick that sees HKJC shut the pool keeps the pairs whatever this
+# ladder says (`jobs/scrape_odds`), and the last pair price is the one a ticket
+# was paid at. Until 28 Dec 2026 it was up to five minutes older than that.
 PAIR_CADENCE_MINUTES: tuple[tuple[float, float], ...] = (
     (180, 180),     # the day before: eight captures, not twenty-one
     (30, 15),
