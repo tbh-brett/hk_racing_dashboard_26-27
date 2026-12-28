@@ -345,6 +345,9 @@ ladders differ where it costs least — overnight, every three hours instead of
 hourly, which is where nearly half the saving comes from — and are identical
 where the money is. A quinella box priced five minutes out is the same bet.
 
+*(Not so. Measured 28 Dec 2026: see "The pair pools end on the shut as well" at the end
+of this file. The ladder stands; the tick that sees the shut now keeps the pairs.)*
+
 As built: ~63,000 rows and ~6.7 MB per meeting, ~0.6 GB a season. One season
 fits the volume; two do not. `docs/deploy.md` carries the `fly volumes extend`
 command.
@@ -1729,3 +1732,35 @@ python -m hkrd.jobs.repair_dividends --db /data/hkrd.db --fix --fetch    # read 
 The refiling is under a second. The fetch is one request a meeting, 636 for the whole archive, and
 can be stopped and run again. It brings the 126 meetings with no dividends at all along with the
 main ones.
+
+## The pair pools end on the shut as well
+
+28 Dec 2026. Quinella and quinella-place prices were kept every five minutes near the off, against
+every minute for win and place. The tick that saw HKJC shut a pool kept the win and place prices, and
+since 17 Dec the settled turnover. It threw the pair prices away unless it happened to be a pair tick.
+
+**What that cost**, on production's copy of 28 Dec:
+- On 26 Dec the last pair price was one to four minutes older than the shut in ten races of eleven.
+  On average 35% of the quinella-place pool and 41% of the quinella pool came in after it.
+- Over the season, the last price held for the pair that won was a median 23% away from the quinella
+  dividend (285 races) and 18% away for quinella place (852 pairs).
+- In the 22 races where a pair tick did fall on the shut it was 1.3% and 0.9% away, which is HKJC's
+  own rounding. So the price on the shut is the one a ticket is paid at.
+
+The ladder was set on 5 Sep on the view that "a quinella box priced five minutes out is the same bet".
+It is not: nearly half the pool can arrive in that time.
+
+**What changed.** The tick that records a close keeps the pair prices from the same reply, in the same
+transaction as the close. The ladder itself has not moved.
+
+- **No new request.** The reply always carried them. Replayed a minute at a time over 26 Dec, old code
+  and new make the same 219 price requests. The old code gives back that day's real gaps; the new one
+  has pair prices on the shut in all eleven races.
+- **4% more pair rows,** 1,668 for that meeting, or about 16 MB a season.
+- **A blank matrix is not kept.** `pools.latest_pair_odds` reads the last capture alone, so a blank one
+  kept last would hide every real price before it. The run says so in its notes instead.
+- **If the pair prices cannot be written the close is not recorded,** and the next tick tries both again.
+
+**Not changed:** the last price somebody could still have bet on is up to five minutes old, as before.
+`query/suggest` reads five minutes out on purpose. A pair price every minute of the last five would add
+about 18% more pair rows.

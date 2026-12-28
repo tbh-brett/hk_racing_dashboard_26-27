@@ -518,6 +518,7 @@ depends on how far it is from its off, and only the database knows that.
 | 3 hours – 30 min | every 15 min | every 15 min |
 | 30 – 10 min | every 5 min | every 5 min |
 | last 10 min, through the off | **every minute** | every 5 min |
+| the tick that sees HKJC shut the pool | kept | **kept** |
 | more than 30 min past the off | settled — dropped | settled — dropped |
 
 The last band is the point. The money arrives in the final five to ten minutes;
@@ -530,7 +531,10 @@ Pairs are sampled more coarsely for a reason that is arithmetic, not taste. A
 14-runner field has 14 win prices and 182 pair prices, so pairs are 88% of the
 rows. Measured on disk at 106 bytes a row, pairs on the win ladder would be
 0.93 GB a season against a 1 GB volume that nothing ever deletes from. The two
-ladders differ where it costs least: overnight, where the market barely moves.
+ladders differ overnight, where the market barely moves, and in the last ten
+minutes, where it moves most. So the tick that sees the shut keeps the pairs
+whatever their ladder says, and the last pair price is the one a ticket was paid
+at (28 Dec 2026, `docs/decisions.md`).
 
 **The day before counts.** HKJC opens a market at 13:00 the day *before*
 racing. The job looks at today's meeting first and falls through to tomorrow's,

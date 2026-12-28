@@ -25,7 +25,7 @@ Every source, what fetches it, what runs that, and when.
 | Vet records | `ingest/vet.py` | `jobs/scrape_meeting` (post-race) | 5×/day via `nightly` |
 | Comments on running | `ingest/corunning.py` | `jobs/scrape_corunning` | with the meeting |
 | Barrier trials | `ingest/trials.py` | `jobs/scrape_trials` | 12:00 and 20:00 |
-| Live odds (win, place, QIN, QPL) | `ingest/odds.py` | `jobs/scrape_odds` | every minute; the job decides |
+| Live odds (win, place, QIN, QPL) | `ingest/odds.py` | `jobs/scrape_odds` | every minute; the job decides. All four are kept on the shut |
 | Doubles | `ingest/doubles.py` | `jobs/scrape_odds` | on the pair cadence |
 | Pool turnover | `ingest/turnover.py` | `jobs/scrape_odds` | on the pair cadence |
 | Track weather (anemometers, weather station) | `ingest/track_weather.py` | `jobs/scrape_track_weather` | every 5 min; the job decides |
