@@ -22,7 +22,8 @@ from typing import Any
 
 from hkrd.derive.probability import devig
 from hkrd.query import (background as background_q, blackbook as bb_q, book_tier,
-                        gbm as gbm_q, gear as gear_q, h2h as h2h_q, market as market_q,
+                        gbm as gbm_q, gear as gear_q, h2h as h2h_q,
+                        halfway as halfway_q, market as market_q,
                         money as money_q, movement as movement_q,
                         pools as pools_q, rating as rating_q, vet as vet_q)
 from hkrd.query.formguide import recent_form
@@ -169,6 +170,10 @@ def build_card(date: str, race_no: int, *,
 
         # The fundamental model's chances, scored before any price (query/gbm).
         model = gbm_q.scores(date, race_no, conn=conn)
+        # And halfway between them and the price, for the hours before the late
+        # money, when neither is the better forecast (query/halfway).
+        halfway = halfway_q.for_race(date, race_no, scores=model, conn=conn)
+        half_of = halfway.pop("runners")
 
         # Market rank by price, so model-versus-market disagreement is explicit
         # rather than something the reader has to work out.
@@ -343,6 +348,7 @@ def build_card(date: str, race_no: int, *,
                 "model": (mine := model.get((race_no, r.horse_no))),
                 "gap": (round(mine["model_pct"] - win_pct[r.horse_no], 1)
                         if mine and r.horse_no in win_pct else None),
+                "halfway": half_of.get(r.horse_no),
                 "sarr_prior": prior_runs.get(r.horse_name, 0),
                 "background": backgrounds.get(r.horse_name),
                 "distance_verdict": trip_verdicts.get(r.horse_name),
@@ -400,6 +406,9 @@ def build_card(date: str, race_no: int, *,
             # Which model scored the race, the going it assumed, and the
             # notes the page reads from the model's record (query/gbm).
             "model": gbm_q.race_notes(date, race_no, conn=conn, got=model),
+            # Which price the halfway check read, v2's share of it, and why
+            # there is none when there is none.
+            "halfway": halfway,
             "runners": runners,
         }
     finally:
