@@ -1764,3 +1764,50 @@ transaction as the close. The ladder itself has not moved.
 **Not changed:** the last price somebody could still have bet on is up to five minutes old, as before.
 `query/suggest` reads five minutes out on purpose. A pair price every minute of the last five would add
 about 18% more pair rows.
+
+## Halfway between the model and the price, on Race Day
+
+28 Dec 2026, asked for by the owner. He decides before the late money and uses the price to check
+whether his own view is on point or far off. The final price is the best forecast there is and does
+not exist yet at that hour: half an hour out about a seventh of the win pool is in.
+
+**What was measured** (`python -m hkrd.jobs.fit_halfway`, 254 races, 1 Oct to 26 Dec). Win log loss
+and the places' Brier score, lower is better:
+
+| Before the off | Win: price | model | mixed | Places: pool | model | mixed |
+|---|--:|--:|--:|--:|--:|--:|
+| 12 hours | 2.266 | 2.261 | **2.235** | 0.1646 | 0.1628 | **0.1609** |
+| 1 hour | 2.243 | 2.261 | **2.222** | 0.1621 | 0.1628 | **0.1602** |
+| 30 minutes | 2.244 | 2.261 | **2.223** | 0.1620 | 0.1628 | **0.1601** |
+| 10 minutes | 2.229 | 2.261 | **2.210** | 0.1625 | 0.1628 | **0.1601** |
+| 3 minutes | 2.226 | 2.261 | **2.210** | 0.1607 | 0.1628 | **0.1593** |
+
+The places are firm, the win less so. In the study before this (259 races, the model's first scores)
+the win gain over the price alone was t -2.1 at twelve hours and -1.4 at one hour, the places' t -3.5
+and -2.0, and in November the win went the other way. It is one season. Score it again on races from
+29 Dec (`--since 2026-12-29`) before leaning on it harder.
+
+**What the page shows.** Two columns and a section in the detail panel.
+- **HALFWAY**: MODEL% and WIN% averaged, with the place chance (the place pool and the model) under
+  it. Inside the last ten minutes the model's share drops to a third, which is what the season says.
+- **LIKELY**: where the price tends to finish, and the range eight in ten ended inside. Its median
+  miss is 31%, against 49% for the price on the board.
+
+**This does not reopen `model/blend.py`.** That fits a rating against the CLOSING price and gives it no
+weight. The model gets none there either: mixed into the last price before the shut it adds nothing.
+
+**Choices worth knowing.**
+- **The price's own capture time sets the rule, not the clock on the wall**, so a stale price is never
+  read as a late one and the page's ETag stays honest.
+- **After the off the check keeps what it said before the late money**, dimmed and stamped with its
+  time. It is the one figure on the card that does not read the latest capture, on purpose: rewritten
+  by the final price it could never be held against the result.
+- **An empty pool is refused.** Under $50,000 nothing is shown. Under $175,000, thinner than any race
+  measured, it is shown and marked THIN.
+- **A horse whose only wins are on the all-weather is marked on turf**, because there the model is
+  known to be too high and the price is right (21 Dec study: 136 expected to place, 90 did).
+- **Never coloured, and neither column is a tip.** Everybody is paid the final dividend, so knowing
+  where a price is going is not an edge.
+
+**The evening before** the page has no price, because unattended capture still starts at midnight. The
+card says to click ODDS, which reads that meeting on demand.

@@ -1,0 +1,28 @@
+/* The halfway check on Race Day (halfway.js). Neutral throughout, like MODEL%
+ * and GAP: it is held against a view, and a colour would be a recommendation. */
+.half-cell { font-family: var(--font-mono); white-space: nowrap; }
+.half-cell .top { font-size: 13px; line-height: 1.1; }
+.half-cell .below { font-size: 10px; color: var(--text-muted); line-height: 1.25; letter-spacing: -.02em; }
+/* After the off it is what the check said earlier, not what is true now. */
+.half-cell.was .top { color: var(--text-dim); }
+/* Under the heading, not beside it: the card has no width to spare. */
+.half-tag { display: block; color: var(--text-2); letter-spacing: 0; line-height: 1; }
+table.card th.half-col, table.card td.half-cell { padding-left: 3px; padding-right: 5px; }
+table.card th.half-col { letter-spacing: .04em; }
+.half-cell .mark { margin-left: 4px; font-size: 9px; color: var(--text-muted); cursor: help; }
+
+.half-box { display: flex; align-items: baseline; gap: 6px; padding-right: 14px;
+            font-size: var(--fs-sm); }
+.half-box .k { color: var(--text-muted); }
+.half-box .why { color: var(--text-dim); }
+
+.half-grid {
+  display: grid; grid-template-columns: 52px repeat(3, 1fr); gap: 2px 8px;
+  font-family: var(--font-mono); font-size: var(--fs-sm);
+}
+.half-grid .k { color: var(--text-muted); font-size: var(--fs-xs); }
+.half-grid .h { color: var(--text-faint); font-size: var(--fs-xs); text-align: right; }
+.half-grid .v { text-align: right; }
+.half-grid .v:nth-child(4n) { color: var(--text); font-weight: 600; }
+.half-likely { padding-top: 6px; color: var(--text); font-family: var(--font-mono);
+               font-size: var(--fs-sm); line-height: 1.4; }

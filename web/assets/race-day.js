@@ -1,7 +1,7 @@
 /* Race Day — ported from web/design-source/Race Day.dc.html.
  *
  * The artboard's own structure, in order: race strip, blackbook band,
- * head-to-head band, race context bar, the 17-column card, a detail aside,
+ * head-to-head band, race context bar, the card, a detail aside,
  * and a footer of standing facts. Keyboard: arrows move the selected runner,
  * digits switch race.
  *
@@ -25,6 +25,8 @@ import { agentShort, backgroundBlock, backgroundView, verdictChip } from './back
 import { gearCaveat, gearChips } from './gear-chips.js';
 import { sidePanel } from './side-panel.js';
 import { recentCell } from './recent-form.js';
+import { halfwayBox, halfwayCell, halfwayFoot, halfwayHead, halfwaySection,
+         likelyCell } from './halfway.js';
 
 const svg = (tag, attrs) => {
   const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -44,7 +46,9 @@ const COLS = [
   ['draw', 'DR', 'c-num'], ['jockey', 'JOCKEY', ''], ['trainer', 'TRAINER', ''],
   ['wt', 'WT', 'c-right'], ['odds', 'WIN / PLACE', 'c-right'],
   ['move', 'MOVE · MONEY', 'c-right'], ['model', 'MODEL%', 'c-right'],
-  ['win', 'WIN%', 'c-right'], ['mkt', 'MKT', 'c-num'], ['gap', 'GAP', 'c-num'],
+  ['win', 'WIN%', 'c-right'],
+  ['half', 'HALFWAY', 'c-right half-col'], ['likely', 'LIKELY', 'c-right half-col'],
+  ['mkt', 'MKT', 'c-num'], ['gap', 'GAP', 'c-num'],
   // Brett's READ goes between GAP and FLAGS when the reads ticket lands.
   ['flags', 'FLAGS', ''], ['fig', 'LAST 3', ''],
   ['last', 'LAST RUN', ''], ['bb', 'BB', 'c-num'],
@@ -639,6 +643,8 @@ function renderRaceBar() {
   }
   bar.append(box);
   poolBox(bar, c);
+  const why = halfwayBox(c.halfway);
+  if (why) bar.append(why);
 }
 
 /* WHAT EACH POOL HOLDS.
@@ -704,6 +710,7 @@ function renderHead() {
     if (key === 'gap') {
       th.title = state.card?.model?.gap_note ?? 'MODEL% less WIN%, in points.';
     }
+    if (key === 'half' || key === 'likely') halfwayHead(th, key, state.card?.halfway);
     if (NO_SORT.has(key)) return th;
     if (state.sort === key) {
       th.append(el('span', 'ind', state.sortDir > 0 ? '▲' : '▼'));
@@ -741,6 +748,8 @@ function sortRunners(runners) {
       case 'odds': return r.win_odds ?? 9e9;
       case 'move': return r.movement?.change_pct ?? 0;
       case 'win': return -(r.win_pct ?? 0);
+      case 'half': return -(r.halfway?.win_pct ?? 0);
+      case 'likely': return r.halfway?.likely ?? 9e9;
       case 'mkt': return r.market_rank ?? 99;
       case 'model': return -(r.model?.model_pct ?? 0);
       case 'fig': return -(r.recent_form?.figure ?? 0);
@@ -1029,6 +1038,8 @@ function cardRow(r, index) {
   tr.append(modelCell(r));
   tr.append(el('td', 'c-right', r.win_pct !== null && r.win_pct !== undefined
     ? `${r.win_pct}%` : DASH));
+  tr.append(halfwayCell(r, state.card?.halfway));
+  tr.append(likelyCell(r, state.card?.halfway));
   tr.append(el('td', 'c-num', String(r.market_rank ?? DASH)));
   tr.append(gapCell(r));
   tr.append(flagsCell(r));
@@ -1254,6 +1265,7 @@ function renderDetail() {
     shape.append(row);
   });
   host.append(shape);
+  halfwaySection(host, r, state.card?.halfway);
 
   // WHY THE MODEL SAYS WHAT IT SAYS, for this runner: its groups against this
   // field, its flags and what it assumed. Never a list of the card's biggest
@@ -1472,6 +1484,7 @@ function renderFoot() {
   } else {
     bits.push((m?.changed_note ?? 'THE MODEL HAS NOT SCORED THIS RACE').toUpperCase());
   }
+  bits.push(...halfwayFoot(c?.halfway));
   if (m?.going_assumed) bits.push('GOING ASSUMED GOOD UNTIL HKJC PUBLISHES IT');
   if (m?.draw_note) bits.push(m.draw_note.toUpperCase());
   foot.replaceChildren(...bits.map((b) => el('span', null, b)));
