@@ -21,7 +21,7 @@ from typing import Any
 
 import numpy as np
 
-from hkrd.derive.probability import devig, market_place_probability
+from hkrd.derive.probability import devig, market_place_probability, place_from_win
 from hkrd.model import halfway as rule
 from hkrd.query import market, pools
 from hkrd.store.connect import Connection
@@ -82,6 +82,17 @@ def _awt_only(conn: Connection, date: str, names: list[str]) -> set[str]:
     return {r["horse_name"] for r in rows}
 
 
+def _place_note(pool: float | None, won: float) -> str | None:
+    """Said when the market's two prices for a place disagree, or one is missing:
+    PRICE on the page is then neither of the numbers the reader can work out."""
+    if pool is None:
+        return "No place prices yet, so PLACE is read from the win price."
+    if abs(pool - won) < rule.PLACE_SPLIT:
+        return None
+    return (f"The place pool says {100 * pool:.0f}% and the win price {100 * won:.0f}%. They often "
+            f"disagree before the last money lands, so PRICE for a place is their average.")
+
+
 def reading(prices: list[dict[str, Any]], field: list[dict[str, Any]],
             stage: str) -> dict[int, dict[str, Any]] | str:
     """One capture's prices against v2's field: a row per runner, or the reason
@@ -99,11 +110,13 @@ def reading(prices: list[dict[str, Any]], field: list[dict[str, Any]],
     v2 = v2 / v2.sum()                          # stored to a tenth of a point
     half = rule.mix(price, v2, stage)
     likely = rule.likely_price(price, v2, sum(1 / o for o in odds), stage)
+    places = pools.places_paid(len(field))
     quoted = [by_no[m["horse_no"]]["place_odds"] for m in field]
-    pool = (market_place_probability(quoted, places=pools.places_paid(len(field)))
-            if all(quoted) else None)
+    pool = market_place_probability(quoted, places=places) if all(quoted) else None
+    won = place_from_win(price, places=places)
+    market_place = rule.market_place(won, pool)
     v2_place = np.array([m["place_pct"] for m in field], float) / 100
-    place = None if pool is None else rule.mix(pool, v2_place, stage)
+    place = rule.mix(market_place, v2_place, stage)
     pct = lambda x: round(100 * float(x), 1)    # noqa: E731
     out = {}
     for i, m in enumerate(field):
@@ -111,9 +124,10 @@ def reading(prices: list[dict[str, Any]], field: list[dict[str, Any]],
         out[m["horse_no"]] = {
             "win_pct": pct(half[i]), "price": odds[i], "price_pct": pct(price[i]),
             "v2_pct": pct(v2[i]),
-            "place_pct": None if place is None else pct(place[i]),
+            "place_pct": pct(place[i]), "price_place_pct": pct(market_place[i]),
             "pool_place_pct": None if pool is None else pct(pool[i]),
-            "v2_place_pct": m["place_pct"],
+            "win_place_pct": pct(won[i]), "v2_place_pct": m["place_pct"],
+            "place_note": _place_note(None if pool is None else float(pool[i]), float(won[i])),
             "likely": round(float(likely[i]), 1),
             "low": round(low, 1), "high": round(high, 1), "note": None}
     return out

@@ -17,6 +17,14 @@ THE SHARE IS A ROUND NUMBER ON PURPOSE. Any share from 40% to 60% scores the
 same before the last ten minutes, and "add the two and halve it" can be checked
 by eye. Inside the last ten minutes the best share is 35%, so a third.
 
+A PLACE HAS TWO MARKET PRICES, the place pool's and the one the win price implies
+(`derive/probability.place_from_win`), and the market's half is the two averaged.
+An early place pool is small enough for one bet to turn over: on 29 Dec 2026
+COUNTRY PRIDE went from 1.4 to 1.0 for a place inside an hour with its win price
+unmoved, and a check that read the pool alone took it from 56% to 71%. This season
+28 horses had an early place pool 25 points or more above their win price: read
+from the pool alone the check gave them 54%, and 12 of them placed (43%).
+
 THE LIKELY PRICE is where races like this one finished, not a target and not a
 timing edge: settlement is tote, and everybody is paid the final dividend. It is
 the price and v2 multiplied, each to a fitted power, and shared out again over
@@ -33,7 +41,7 @@ from __future__ import annotations
 import numpy as np
 
 __all__ = ["V2_SHARE", "DRIFT", "RANGE", "MIN_POOL", "TESTED_POOL", "MEASURED",
-           "SCORES", "mix", "likely_price", "usual_range"]
+           "SCORES", "PLACE_SPLIT", "mix", "market_place", "likely_price", "usual_range"]
 
 # v2's share of the average, by how far from the off the PRICE was captured.
 V2_SHARE = {"early": 1 / 2, "late": 1 / 3}
@@ -49,6 +57,9 @@ RANGE: dict[str, tuple[tuple[float, float, float], ...]] = {
     "late": ((5, 0.80, 1.55), (10, 0.65, 1.60), (20, 0.60, 1.60),
              (40, 0.55, 1.65), (float("inf"), 0.70, 1.60)),
 }
+
+# The place pool and the win price this far apart on a place are both named.
+PLACE_SPLIT = 0.12
 
 # Below this a win pool is a handful of bets and its prices are noise, however
 # plausible they look (AGENTS.md: 2.2 is one person having bet). Nothing is said.
@@ -67,16 +78,17 @@ MEASURED = {
     "in_range_pct": 80,
 }
 # Minutes before the off: win log loss of the price, v2 and the two mixed, then
-# the places' Brier score of the pool, v2 and the two mixed. Lower is better.
+# the places' Brier score of the place pool, the win price's own place chance, v2
+# and the mix of all three (29 Dec 2026). Lower is better.
 SCORES = {
-    720: (2.266, 2.261, 2.235, 0.1646, 0.1628, 0.1609),
-    480: (2.262, 2.261, 2.233, 0.1645, 0.1628, 0.1610),
-    240: (2.249, 2.261, 2.226, 0.1632, 0.1628, 0.1607),
-    120: (2.246, 2.261, 2.224, 0.1620, 0.1628, 0.1602),
-    60: (2.243, 2.261, 2.222, 0.1621, 0.1628, 0.1602),
-    30: (2.244, 2.261, 2.223, 0.1620, 0.1628, 0.1601),
-    10: (2.229, 2.261, 2.210, 0.1625, 0.1628, 0.1601),
-    3: (2.226, 2.261, 2.210, 0.1607, 0.1628, 0.1593),
+    720: (2.266, 2.261, 2.235, 0.1646, 0.1632, 0.1628, 0.1606),
+    480: (2.262, 2.261, 2.233, 0.1645, 0.1630, 0.1628, 0.1607),
+    240: (2.249, 2.261, 2.226, 0.1632, 0.1623, 0.1628, 0.1604),
+    120: (2.246, 2.261, 2.224, 0.1620, 0.1618, 0.1628, 0.1601),
+    60: (2.243, 2.261, 2.222, 0.1621, 0.1616, 0.1628, 0.1600),
+    30: (2.244, 2.261, 2.223, 0.1620, 0.1615, 0.1628, 0.1599),
+    10: (2.229, 2.261, 2.210, 0.1625, 0.1613, 0.1628, 0.1591),
+    3: (2.226, 2.261, 2.210, 0.1607, 0.1608, 0.1628, 0.1590),
 }
 
 
@@ -85,6 +97,12 @@ def mix(price: np.ndarray, v2: np.ndarray, stage: str) -> np.ndarray:
     the race, so chances that each add to one still do."""
     w = V2_SHARE[stage]
     return (1 - w) * np.asarray(price, float) + w * np.asarray(v2, float)
+
+
+def market_place(won: np.ndarray, pool: np.ndarray | None) -> np.ndarray:
+    """What the market says of a place: the chance the win prices imply and the
+    place pool's own, averaged. The first alone where no pool was captured."""
+    return np.asarray(won, float) if pool is None else (np.asarray(won, float) + pool) / 2
 
 
 def likely_price(price: np.ndarray, v2: np.ndarray, book: float,

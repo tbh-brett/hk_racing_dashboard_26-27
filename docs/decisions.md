@@ -1811,3 +1811,40 @@ weight. The model gets none there either: mixed into the last price before the s
 
 **The evening before** the page has no price, because unattended capture still starts at midnight. The
 card says to click ODDS, which reads that meeting on demand.
+
+## The place half of the halfway check reads the win price too
+
+29 Dec 2026, on the morning of the check's first race day. COUNTRY PRIDE (Happy Valley race 5) went from
+1.4 to 1.0 in the place pool between 08:00 and 09:00 with its win price still 4.1. The pool had grown from
+$270,149 at 06:00 to $374,860. HALFWAY's place figure followed it from 56% to 71%, while the win price and
+the model both said about 52%.
+
+**It has happened before, and it does not last.** Over the 254 races, 28 horses had an early place pool 25
+points or more above what their win price implied. The pool gave them 69% and the check 54%, and 12 placed
+(43%). By three minutes out the pool itself was back to 46%.
+
+**What changed.** The market's half for a place is the place pool's chance and the one the win price implies
+(Harville-Henery), averaged. The model's half is as it was, and nothing is fitted. The same 28 horses would
+have been given 46%. The places' Brier score, lower is better:
+
+| Before the off | Place pool | Win price | Model | Mixed, 28 Dec | Mixed now |
+|---|--:|--:|--:|--:|--:|
+| 12 hours | 0.1646 | 0.1632 | 0.1628 | 0.1609 | **0.1606** |
+| 1 hour | 0.1621 | 0.1616 | 0.1628 | 0.1602 | **0.1600** |
+| 30 minutes | 0.1620 | 0.1615 | 0.1628 | 0.1601 | **0.1599** |
+| 10 minutes | 0.1625 | 0.1613 | 0.1628 | 0.1601 | **0.1591** |
+| 3 minutes | 0.1607 | 0.1608 | 0.1628 | 0.1593 | **0.1590** |
+
+It is better at all eight moments and in all three months, and by very little: t -0.9 to -1.9 by race. The
+reason for it is the horses above, not the average.
+
+- **The house rule still stands: read the pool that pays the bet.** `query/pools`, the bet entry and the
+  tickets are unchanged. This check is for the hours when that pool is small enough for one bet to turn over.
+- **Where the two are 12 points or more apart, the detail panel names both.** Until half an
+  hour out 42 to 105 of the 254 races had such a runner, depending on the hour; at ten minutes out 216 did.
+  Why the pools part then has not been looked into.
+  - The 265 runners whose place pool stood above their win price were given 41%, and 42% placed (the pool
+    said 54%, the win price 32%).
+  - The 99 whose place pool stood below it placed 59%, which is what the win price said. The check gave
+    them 49%, so it is still too low on a short-priced horse whose place price is long.
+- **Where no place price was captured, the place is read from the win price and says so.** It was blank.

@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from hkrd.derive.probability import devig, market_place_probability
+from hkrd.derive.probability import devig, market_place_probability, place_from_win
 from hkrd.jobs import fit_halfway
 from hkrd.model import halfway as rule
 from hkrd.query import gbm, halfway, market, raceday
@@ -99,8 +99,8 @@ def test_every_range_holds_the_price_it_is_drawn_round(stage) -> None:
 
 def test_the_published_scores_say_what_the_page_says() -> None:
     """The page claims the mix beat both, for wins and places, at every moment."""
-    for price, v2, half, pool, v2_place, half_place in rule.SCORES.values():
-        assert half < min(price, v2) and half_place < min(pool, v2_place)
+    for price, v2, half, pool, won, v2_place, half_place in rule.SCORES.values():
+        assert half < min(price, v2) and half_place < min(pool, won, v2_place)
     for stage in rule.V2_SHARE:
         assert rule.MEASURED["miss_pct"][stage] < rule.MEASURED["board_miss_pct"][stage]
 
@@ -114,7 +114,10 @@ def test_before_the_late_money_it_is_half_and_half(db) -> None:
     want = 100 * (devig(PRICES) + np.array(V2)) / 2
     assert [c["runners"][i + 1]["win_pct"] for i in range(8)] == pytest.approx(want, abs=.06)
     pool = market_place_probability([1 + o / 4 for o in PRICES], places=3)
-    assert c["runners"][2]["place_pct"] == pytest.approx(100 * (pool[1] + .6) / 2, abs=.06)
+    won = place_from_win(devig(PRICES), places=3)
+    r = c["runners"][2]
+    assert r["price_place_pct"] == pytest.approx(100 * (pool[1] + won[1]) / 2, abs=.06)
+    assert r["place_pct"] == pytest.approx((r["price_place_pct"] + 60) / 2, abs=.11)
 
 
 @pytest.mark.parametrize(("at", "stage", "share"), [
@@ -195,10 +198,53 @@ def test_a_scratched_horse_holds_no_chance_in_either_half(db) -> None:
         assert sum(r[k] for r in got.values()) == pytest.approx(100, abs=.4)
 
 
-def test_without_a_place_pool_the_win_half_still_stands(db) -> None:
+def test_without_a_place_pool_the_place_is_read_from_the_win_price_and_says_so(db) -> None:
     _price(db, f"{DAY}T08:00:00", place=False)
-    r = _check(db)["runners"][1]
-    assert r["place_pct"] is None and r["win_pct"] is not None
+    r = _check(db)["runners"][2]
+    won = 100 * place_from_win(devig(PRICES), places=3)[1]
+    assert r["pool_place_pct"] is None and r["price_place_pct"] == pytest.approx(won, abs=.06)
+    assert r["place_pct"] == pytest.approx((won + 60) / 2, abs=.11)
+    assert "No place prices yet" in r["place_note"]
+
+
+# Happy Valley race 5 on 29 Dec 2026, win prices as they stood, and the place
+# prices at 08:00 and at 09:00, when COUNTRY PRIDE (2) went from 1.4 to 1.0.
+R5_WIN = [9.2, 4.1, 10, 40, 6.6, 10, 16, 5.4, 45, 37, 9.6, 14]
+R5_MODEL = [17.2, 19.9, 4.6, 1.6, 10.5, 4.6, 3.0, 12.6, 1.0, 0.4, 21.7, 3.0]
+R5_PLACE = {"08:00": [2.9, 1.4, 2.8, 9.7, 3.4, 3.1, 3.9, 2.1, 6.8, 7.7, 3.5, 4.5],
+            "09:00": [3.6, 1.0, 3.5, 12, 4.4, 3.8, 4.7, 2.7, 8.9, 10, 4.5, 5.8]}
+
+
+def test_one_big_place_bet_no_longer_carries_the_place_figure_with_it() -> None:
+    field = [{"horse_no": i + 1, "horse_name": f"H{i + 1}", "model_pct": m,
+              "place_pct": min(2.64 * m, 90.0)} for i, m in enumerate(R5_MODEL)]
+    was, now = ({n: r for n, r in halfway.reading(
+        [{"horse_no": i + 1, "win_odds": w, "place_odds": p}
+         for i, (w, p) in enumerate(zip(R5_WIN, R5_PLACE[at]))], field, "early").items()}
+        for at in ("08:00", "09:00"))
+    jump = now[2]["pool_place_pct"] - was[2]["pool_place_pct"]
+    assert jump > 20                             # what the place pool did in an hour
+    assert now[2]["place_pct"] - was[2]["place_pct"] == pytest.approx(jump / 4, abs=.2)
+    assert now[2]["win_place_pct"] == was[2]["win_place_pct"]
+    assert was[2]["place_note"] is None
+    assert f"{now[2]['pool_place_pct']:.0f}%" in now[2]["place_note"]
+    # SPARKLING FELLOW (5) is named too: long for a place against its win price
+    # already, and the same bet took a share of the pool from every other horse.
+    assert {n for n, r in now.items() if r["place_note"]} == {2, 5}
+    # The win half never read the place pool, and still does not.
+    assert [r["win_pct"] for r in now.values()] == [r["win_pct"] for r in was.values()]
+
+
+@pytest.mark.parametrize(("runners", "places"), [(12, 3), (7, 3), (6, 2)])
+def test_the_place_half_adds_to_the_places_paid(runners, places) -> None:
+    odds = [2.5, 4.0, 6.0, 9.0, 12, 15, 20, 25, 30, 40, 50, 60][:runners]
+    v2 = 100 * devig(odds[::-1])
+    field = [{"horse_no": i + 1, "horse_name": f"H{i + 1}", "model_pct": float(v2[i]),
+              "place_pct": 100 * places / runners} for i in range(runners)]
+    got = halfway.reading([{"horse_no": i + 1, "win_odds": o, "place_odds": 1 + o / 5}
+                           for i, o in enumerate(odds)], field, "early")
+    for k in ("win_place_pct", "price_place_pct", "place_pct"):
+        assert sum(r[k] for r in got.values()) == pytest.approx(100 * places, abs=1.0)
 
 
 def test_no_score_is_said(db) -> None:

@@ -36,12 +36,13 @@ export function halfwayBox(check) {
 export function halfwayHead(th, key, check) {
   const at = clock(check?.captured_at);
   const ready = check && !check.note;
-  const mix = !ready ? 'MODEL% and WIN% averaged, and the same for a place under it.'
+  const mix = !ready ? 'MODEL% and WIN% averaged, and under it the place chance.'
     : check.stage === 'late'
       ? `The last ten minutes: a third MODEL%, two thirds the price at ${at}.`
       : check.stage === 'done'
         ? `As it stood at ${at}, before the late money. Once the off has passed, read the price alone.`
-        : `MODEL% and the price at ${at}, averaged. The same for a place under it.`;
+        : `MODEL% and the price at ${at}, averaged. Under it the place chance: the model's, and `
+          + 'the place pool and the win price taken together.';
   const thin = ready && check.thin
     ? `\n${thinPool(check)}` : '';
   if (key === 'half') {
@@ -72,8 +73,9 @@ export function halfwayCell(r, check) {
   const h = r.halfway;
   const td = cell(r, check, pct(h?.win_pct), pct(h?.place_pct),
     h ? `win: price ${pct(h.price_pct)}, model ${pct(h.v2_pct)}\n`
-      + `place: pool ${pct(h.pool_place_pct)}, model ${pct(h.v2_place_pct)}`
-      + (h.note ? `\n\n${h.note}` : '') : '');
+      + `place: place pool ${pct(h.pool_place_pct)}, win price ${pct(h.win_place_pct)}, `
+      + `model ${pct(h.v2_place_pct)}`
+      + [h.place_note, h.note].filter(Boolean).map((x) => `\n\n${x}`).join('') : '');
   if (h?.note) td.firstChild.append(el('span', 'mark', 'AWT WIN'));
   return td;
 }
@@ -103,7 +105,7 @@ export function halfwaySection(host, r, check) {
     el('span', i ? cls : 'k', c)));
   line('h', '', 'PRICE', 'MODEL', check.stage === 'late' ? '⅔ : ⅓' : 'HALFWAY');
   line('v', 'WIN', pct(h.price_pct), pct(h.v2_pct), pct(h.win_pct));
-  line('v', 'PLACE', pct(h.pool_place_pct), pct(h.v2_place_pct), pct(h.place_pct));
+  line('v', 'PLACE', pct(h.price_place_pct), pct(h.v2_place_pct), pct(h.place_pct));
   sec.append(grid);
 
   const say = (text, cls = 'grp-note') => sec.append(el('div', cls, text));
@@ -115,6 +117,7 @@ export function halfwaySection(host, r, check) {
   } else {
     say('Your own price for it is far off only if it is outside that range.');
   }
+  if (h.place_note) say(h.place_note);
   if (check.thin) say(thinPool(check));
   if (h.note) say(h.note);
 }
