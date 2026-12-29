@@ -58,7 +58,7 @@ def readings(conn: Connection, since: str) -> pd.DataFrame:
                         (date, no, (off - timedelta(minutes=m)).isoformat())).fetchone()[0]
                     x = (halfway.reading(market.latest_prices(date, no, at=at, conn=conn),
                                          field, stage) if at else "no capture")
-                    if isinstance(x, str) or any(r["place_pct"] is None for r in x.values()):
+                    if isinstance(x, str) or any(r["pool_place_pct"] is None for r in x.values()):
                         break
                     got += [{"race": f"{date} {no}", "date": date, "stage": stage, "minutes": m,
                              "horse_no": h, **r, "final": ran[h]["win_odds"],
@@ -70,10 +70,13 @@ def readings(conn: Connection, since: str) -> pd.DataFrame:
 
 def _score(d: pd.DataFrame, share: float) -> tuple[float, float]:
     win = (1 - share) * d.price_pct + share * d.v2_pct
-    place = ((1 - share) * d.pool_place_pct + share * d.v2_place_pct) / 100
-    per = pd.DataFrame({"race": d.race, "w": -np.log(win / 100) * (d.place == 1),
-                        "p": (place - (d.place <= 3)) ** 2}).groupby("race")
-    return float(per.w.sum().mean()), float(per.p.mean().mean())
+    place = (1 - share) * d.price_place_pct + share * d.v2_place_pct
+    loss = -np.log(win / 100) * (d.place == 1)
+    return float(loss.groupby(d.race).sum().mean()), _brier(d, place)
+
+
+def _brier(d: pd.DataFrame, place_pct: pd.Series) -> float:
+    return float(((place_pct / 100 - (d.place <= 3)) ** 2).groupby(d.race).mean().mean())
 
 
 def _powers(d: pd.DataFrame) -> np.ndarray:
@@ -98,11 +101,13 @@ def measure(d: pd.DataFrame) -> dict:
     out: dict = {"races": int(d.race.nunique()), "through": str(d.date.max()), "scores": {}}
     for m, z in d.groupby("minutes", sort=False):
         share = rule.V2_SHARE[z.stage.iloc[0]]
-        (pw, pp), (vw, vp), (hw, hp) = (_score(z, s) for s in (0, 1, share))
+        (pw, _), (vw, vp), (hw, hp) = (_score(z, s) for s in (0, 1, share))
         grid = {s / 20: _score(z, s / 20) for s in range(21)}
         out["scores"][int(m)] = {
             "price": round(pw, 3), "v2": round(vw, 3), "half": round(hw, 3),
-            "pool_place": round(pp, 4), "v2_place": round(vp, 4), "half_place": round(hp, 4),
+            "pool_place": round(_brier(z, z.pool_place_pct), 4),
+            "win_place": round(_brier(z, z.win_place_pct), 4),
+            "v2_place": round(vp, 4), "half_place": round(hp, 4),
             "best_share": min(grid, key=lambda s: grid[s][0]),
             "best_share_place": min(grid, key=lambda s: grid[s][1])}
     return out
@@ -123,10 +128,12 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     got = measure(d)
     print(f"{got['races']} races, {d.date.nunique()} meetings, {d.date.min()} to {got['through']}")
-    print("minutes out: win price / v2 / mixed (best share) | places pool / v2 / mixed (best share)")
+    print("minutes out: win price / v2 / mixed (best share) | "
+          "places pool / win price / v2 / mixed (best share)")
     for m, s in got["scores"].items():
         print(f"  {m:>4}  {s['price']:.3f} {s['v2']:.3f} {s['half']:.3f} ({s['best_share']:.2f}) | "
-              f"{s['pool_place']:.4f} {s['v2_place']:.4f} {s['half_place']:.4f} "
+              f"{s['pool_place']:.4f} {s['win_place']:.4f} {s['v2_place']:.4f} "
+              f"{s['half_place']:.4f} "
               f"({s['best_share_place']:.2f})")
     dates = sorted(d.date.unique())
     cut = dates[int(len(dates) * .6)]
