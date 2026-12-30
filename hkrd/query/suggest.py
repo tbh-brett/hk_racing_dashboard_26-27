@@ -52,15 +52,16 @@ from typing import Any
 from hkrd.query import banker_brief, banker_record, book_tier
 from hkrd.query.banker_facts import evidence
 from hkrd.query.market import NO_PRICE
-from hkrd.query.ticket_build import (ENGINE, ENGINE_FROM, FLAGS, PARTNERS, UNIT_STAKE,
-                                     NotOnCard, TicketError, book, build, from_book)
+from hkrd.query.ticket_build import (ENGINE, ENGINE_FROM, FLAGS, MODEL_TOP, PARTNERS,
+                                     UNIT_STAKE, NotOnCard, TicketError, book, build,
+                                     from_book)
 from hkrd.store import tickets as store
 from hkrd.store.connect import Connection, get_conn
 from hkrd.store.tips import races_gone_off
 
 __all__ = ["ENGINE", "ENGINE_FROM", "UNIT_STAKE", "PARTNERS", "LEAD_MINUTES", "FLAGS",
            "TicketError", "NotOnCard", "book", "build", "evidence", "ticket", "paper",
-           "meeting"]
+           "meeting", "form_reads"]
 
 # The paper ticket reads prices from at least this long before the pool shut:
 # what a person could still have bet on. The same comparison read at the close
@@ -186,8 +187,8 @@ def ticket(date: str, race_no: int, banker_no: int, *, k: int | None = None,
         out = _assemble(date, race_no, banker_no, prices,
                         tiers.get((race_no, banker_no)), k=k, unit_stake=unit_stake,
                         partners=partners)
-        out["banker"].update(_reads(_form_reads(conn, date), race_no, banker_no,
-                                    prices["book"]["by_no"][banker_no]))
+        _add_reads(out, form_reads(conn, date), race_no, banker_no,
+                   prices["book"]["by_no"][banker_no])
         out["gone"] = race_no in races_gone_off(conn, date)
         out["decision"] = _decision(store.decision(conn, date, race_no, banker_no))
         banker_brief.attach(conn, [out], _market(date, race_no, prices),
@@ -213,38 +214,57 @@ def _runners(bk: dict[str, Any], tiers: dict[tuple, dict], race_no: int,
         t = tiers.get((race_no, h))
         out.append({"horse_no": h, "horse_name": r.get("horse_name"), "draw": r.get("draw"),
                     "jockey": r.get("jockey"), "win_odds": bk["win"].get(h),
+                    "place_odds": bk["place"].get(h),
                     "market_rank": bk["market_rank"].get(h),
                     "tier": t["tier"] if t else None, **_reads(reads, race_no, h, r)})
     return out
 
 
-def _form_reads(conn: Connection, date: str) -> dict[str, dict]:
+def form_reads(conn: Connection, date: str) -> dict[str, dict]:
     """Two things the desk compares candidates on that a ticket does not
     carry, read once for the card: the pace model's chance of leading at the
     first call (`runner_shape`, what the Speed Map shows) and the fundamental
-    model's rank in the race (`runner_gbm`, as the page showed it). A runner
-    either model has not scored is absent, never a guess."""
+    model's rank in the race with the chances behind it (`runner_gbm`, as the page
+    showed it). A runner either model has not scored is absent, never a guess."""
     lead = {(r["race_no"], r["horse_no"]): r["p_lead"] for r in conn.execute(
         "SELECT race_no, horse_no, p_lead FROM runner_shape WHERE race_date = ? "
         "AND p_lead IS NOT NULL", (date,))}
     p: dict[int, dict[int, float]] = {}
+    win: dict[tuple[int, int], float] = {}
+    place: dict[tuple[int, int], float] = {}
     # a score made for the horse a standby replaced is not this runner's
-    for r in conn.execute("SELECT g.race_no, g.horse_no, g.p_win FROM runner_gbm g "
+    for r in conn.execute("SELECT g.race_no, g.horse_no, g.p_win, g.p_place FROM runner_gbm g "
                           "JOIN runners u ON u.race_date = g.race_date AND u.race_no = g.race_no "
                           "AND u.horse_no = g.horse_no AND u.horse_name = g.horse_name "
                           "WHERE g.race_date = ? AND g.stage = 'latest'", (date,)):
-        p.setdefault(r["race_no"], {})[r["horse_no"]] = r["p_win"]
+        k = (r["race_no"], r["horse_no"])
+        p.setdefault(k[0], {})[k[1]] = win[k] = r["p_win"]
+        if r["p_place"] is not None:
+            place[k] = r["p_place"]
     rank = {(n, h): i + 1 for n, m in p.items()
             for i, h in enumerate(sorted(m, key=lambda x: (-m[x], x)))}
-    return {"lead": lead, "rank": rank}
+    return {"lead": lead, "rank": rank, "win": win, "place": place}
 
 
 def _reads(reads: dict[str, dict], race_no: int, horse_no: int,
            runner: dict[str, Any]) -> dict[str, Any]:
-    lead = reads["lead"].get((race_no, horse_no))
-    return {"lead_pct": None if lead is None else round(100 * lead, 1),
-            "model_rank": reads["rank"].get((race_no, horse_no)),
+    k = (race_no, horse_no)
+    pct = {name: None if (v := reads[name].get(k)) is None else round(100 * v, 1)
+           for name in ("lead", "win", "place")}
+    return {"lead_pct": pct["lead"], "model_rank": reads["rank"].get(k),
+            "model_win_pct": pct["win"], "model_place_pct": pct["place"],
             "finish": runner.get("place")}
+
+
+def _add_reads(t: dict[str, Any], reads: dict[str, dict], race_no: int, horse_no: int,
+               runner: dict[str, Any]) -> None:
+    """Put both models' reads on a ticket's banker, and warn where the model has it
+    below its top three."""
+    t["banker"].update(_reads(reads, race_no, horse_no, runner))
+    rank = t["banker"]["model_rank"]
+    if rank is not None and rank > MODEL_TOP:
+        t["flags"].append({"code": "model_below_top", "detail": f"the model has it #{rank}",
+                           "basis": FLAGS["model_below_top"]})
 
 
 def _results(conn: Connection, date: str) -> dict[int, dict[str, Any]]:
@@ -341,7 +361,8 @@ def meeting(date: str, *, conn: Connection | None = None) -> dict[str, Any]:
         tiers = book_tier.for_meeting(date, conn=conn, with_record=False) if races else {}
         decided = {(r["race_no"], r["banker_no"]) for r in conn.execute(
             "SELECT race_no, banker_no FROM ticket_decision WHERE race_date = ?", (date,))}
-        reads = _form_reads(conn, date) if races else {"lead": {}, "rank": {}}
+        reads = (form_reads(conn, date) if races
+                 else {"lead": {}, "rank": {}, "win": {}, "place": {}})
         results = _results(conn, date) if gone else {}
         out, every, market = [], [], {}
         for race in races:
@@ -360,7 +381,7 @@ def meeting(date: str, *, conn: Connection | None = None) -> dict[str, Any]:
             on_card = {r["horse_no"] for r in field}
             for h in {h for (rn, h) in set(tiers) | decided if rn == n and h in on_card}:
                 t = _assemble(date, n, h, prices, tiers.get((n, h)))
-                t["banker"].update(_reads(reads, n, h, prices["book"]["by_no"][h]))
+                _add_reads(t, reads, n, h, prices["book"]["by_no"][h])
                 t["decision"] = (_decision(store.decision(conn, date, n, h))
                                  if (n, h) in decided else None)
                 entry["candidates"].append(t)

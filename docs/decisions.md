@@ -1848,3 +1848,14 @@ reason for it is the horses above, not the average.
   - The 99 whose place pool stood below it placed 59%, which is what the win price said. The check gave
     them 49%, so it is still too low on a short-priced horse whose place price is long.
 - **Where no place price was captured, the place is read from the win price and says so.** It was blank.
+
+## The desk is for one bet a day, and the ticket moves behind a click
+
+30 Dec 2026. The desk's first box was the multi and every horse opened onto a quinella ticket with four
+partners. The owner asked for one place bet a day instead: the horse he would make his main horse that the
+model likes best, if it has it in its top three. `docs/one-a-day.md` has the measurements and the rule.
+
+- **The list and the stake close with the first race.** `day_list` keeps the model's figures as he saw them,
+  so a later score or a change of mind cannot move what the day's bet was.
+- **The record starts on 1 Jan 2027.** The 24 days the rule was found on are quoted beside it, not counted.
+- **Kelvin's book keeps the multi and the open ticket.**

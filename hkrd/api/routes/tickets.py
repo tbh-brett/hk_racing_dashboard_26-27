@@ -13,7 +13,7 @@ import datetime as dt
 
 from fastapi import APIRouter, Body, HTTPException
 
-from hkrd.query import banker_record, suggest
+from hkrd.query import banker_record, day_one, suggest
 from hkrd.query import ticket_ledger, ticket_record
 
 router = APIRouter()
@@ -63,11 +63,29 @@ def scorecard(account: str | None = None) -> dict:
 @router.get("/api/tickets/{date}")
 def meeting(date: str) -> dict:
     """One card: each race's candidate bankers with the ticket the engine
-    builds around each from the latest capture."""
+    builds around each from the latest capture, the day's one bet as it stands
+    and how that rule has done."""
     out = suggest.meeting(_day(date, "date"))
     if not out["races"]:
         raise HTTPException(404, f"no card stored for {date}")
-    return out
+    return {**out, "day": day_one.today(date), "score": day_one.score()}
+
+
+@router.post("/api/tickets/{date}/stake")
+def stake(date: str, body: dict = Body(...)) -> dict:
+    """Set what goes on the day's one bet. 409 once the first race has gone."""
+    from hkrd.jobs import day_one as job
+
+    try:
+        return job.set_stake(_day(date, "date"), body["stake"])
+    except KeyError as exc:
+        raise HTTPException(422, f"missing field: {exc.args[0]}") from exc
+    except suggest.NotOnCard as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except job.DayClosed as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @router.get("/api/tickets/{date}/{race_no}/{banker_no}")
@@ -89,7 +107,8 @@ def ticket(date: str, race_no: int, banker_no: int, partners: str | None = None,
 @router.post("/api/tickets/{date}/{race_no}/{banker_no}/decision")
 def decide(date: str, race_no: int, banker_no: int, body: dict = Body(...)) -> dict:
     """Record what the owner did with a ticket: `accept` (with `partners` of
-    his own, it is stored as edited) or `reject`, with any `reasons` tapped,
+    his own, it is stored as edited; with `bet` "place", the horse alone) or
+    `reject`, with any `reasons` tapped,
     a line of his own in `reason` and how sure he is in `confidence` -- the
     last two are also the horse's claim on the banker review. Writes no bet."""
     from hkrd.jobs import decide_ticket as job
@@ -102,6 +121,7 @@ def decide(date: str, race_no: int, banker_no: int, body: dict = Body(...)) -> d
             unit_stake=(float(body["unit_stake"])
                         if body.get("unit_stake") is not None else None),
             account=body.get("account"), reason=body.get("reason"),
+            bet=body.get("bet") or "ticket",
             reasons=body.get("reasons") or [], confidence=body.get("confidence"))
     except KeyError as exc:
         raise HTTPException(422, f"missing field: {exc.args[0]}") from exc
