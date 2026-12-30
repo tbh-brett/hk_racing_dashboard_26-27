@@ -277,7 +277,12 @@ export class Picks {
     return b;
   }
 
+  /** A yes that is not on the day's list, and why. One already a bet, or next in
+   *  line, stays what it was when it was answered though the model has since rated
+   *  the card again. */
   othersText() {
-    return this.got.picks.others.map((x) => `You also said yes to R${x.race_no} ${x.horse_name}, which can’t be a bet: ${whyNot(x)}.`).join(' ');
+    const { day, picks } = this.got;
+    const listed = new Set([...day.strikes, ...day.next].map(keyOf));
+    return picks.others.filter((x) => !listed.has(keyOf(x))).map((x) => `You also said yes to R${x.race_no} ${x.horse_name}, which can’t be a bet: ${whyNot(x)}.`).join(' ');
   }
 }
