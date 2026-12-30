@@ -5,7 +5,7 @@ the same day, and that evening "three yeses, no roll" (docs/strikes.md has the
 measurements). A strike needs all three:
 
   THE NOTE    the horse is in the owner's book, or the owner wrote a run note on its
-              last start (`banker_facts.evidence`, `race_note`). A trial note alone
+              last start (`banker_facts.evidence`, `noted`). A trial note alone
               is not one;
   THE MODEL   has it in its top three for the race (`MODEL_TOP`);
   THE CHOICE  the owner TAKES it on the desk, before the day's first race, as a horse
@@ -16,7 +16,7 @@ as many as are played (`STRIKES`). Each is a quarter to win, half to place, and 
 quarter on the quinella place with the two shortest-priced others (`SPLIT`).
 
 THE NOTE AND THE CHOICE DO THE WORK. From 1 Apr to 29 Dec 2026 the owner's main horses
-with a race note placed 80 of 172 where the price expected 58.5, and the ones without 75
+with the note placed 80 of 172 where the price expected 58.5, and the ones without 75
 of 221 where it expected 80. Horses with the note that the model liked and the owner
 passed over ran to their price: 136 of 288 against 132.8. The model's cut makes the strikes
 steadier and not richer: the noted horses it leaves out returned as much, on a few
@@ -53,7 +53,6 @@ from typing import Any
 from hkrd.derive.probability import actual_over_expected
 from hkrd.query import banker_review, book_tier, review_record, suggest, ticket_ledger
 from hkrd.query.banker_facts import evidence
-from hkrd.query.market import NO_PRICE
 from hkrd.query.pools import PLACE_PAYING_FIELD
 from hkrd.query.ticket_build import BESIDE, MODEL_TOP, shortest_others
 from hkrd.store.connect import Connection, get_conn
@@ -93,8 +92,8 @@ def amounts(total: float, *, qpl: bool = True) -> dict[str, float]:
 
 
 def to_list(conn: Connection, date: str) -> list[dict[str, Any]]:
-    """The horses with all three yeses as they stand now: taken, carrying a race
-    note of the owner's, and in the model's top three. With how sure the owner is
+    """The horses with all three yeses as they stand now: taken, carrying the
+    owner's note, and in the model's top three. With how sure the owner is
     of each. Kelvin's tickets are not strikes."""
     reads = suggest.form_reads(conn, date)
     taken = [dict(r) for r in conn.execute(
@@ -114,7 +113,7 @@ def to_list(conn: Connection, date: str) -> list[dict[str, Any]]:
         k = (r["race_no"], r["horse_no"])
         rank = reads["rank"].get(k)
         ev = evidence(tiers.get((r["race_date"], *k)))
-        if rank is not None and rank <= MODEL_TOP and ev and ev["race_note"]:
+        if rank is not None and rank <= MODEL_TOP and ev and ev["noted"]:
             out.append({"race_no": k[0], "horse_no": k[1], "horse_name": r["horse_name"],
                         "p_win": reads["win"][k], "p_place": reads["place"].get(k),
                         "model_rank": rank, "confidence": r["confidence"]})
@@ -163,25 +162,29 @@ def _plan(plans: list[dict[str, Any]], date: str) -> dict[str, Any]:
 
 
 def _races(conn: Connection, keys: set[tuple[str, int]]) -> dict[tuple, dict[str, Any]]:
-    """What settling a strike needs of its race: the field, whether it has run,
-    the last win prices before it went, and what the three pools paid per $1."""
+    """What a strike needs of its race: the field and its names, whether it has run,
+    the last win prices before it went, and what the three pools paid per $1. A race
+    still to run also carries the place prices and the quinella place ones, which is
+    what the page shows a strike returning."""
     out = {}
     for d, n in keys:
-        size, ran = conn.execute(
-            "SELECT count(*), max(place) IS NOT NULL FROM runners WHERE race_date = ? AND "
-            "race_no = ? AND coalesce(place_code, '') NOT LIKE 'W%'", (d, n)).fetchone()
-        win = {r[0]: r[1] for r in conn.execute(
-            "SELECT horse_no, win_odds FROM odds_snapshots WHERE race_date = ? AND race_no = ? "
-            "AND win_odds < ? AND captured_at = (SELECT max(captured_at) FROM odds_snapshots "
-            " WHERE race_date = ? AND race_no = ? AND win_odds < ?)",
-            (d, n, NO_PRICE, d, n, NO_PRICE))}
+        field = conn.execute(
+            "SELECT horse_no, horse_name, place FROM runners WHERE race_date = ? AND "
+            "race_no = ? AND coalesce(place_code, '') NOT LIKE 'W%'", (d, n)).fetchall()
+        ran = any(r["place"] is not None for r in field)
+        names = {r["horse_no"]: r["horse_name"] for r in field}
+        _, win, place = suggest.win_capture(conn, d, n)
+        # a horse withdrawn since the capture is nobody's partner
+        win = {h: o for h, o in win.items() if h in names}
+        qpl = {} if ran else suggest.pair_capture(conn, d, n, "QPL")[1]
         paid: dict[str, dict[frozenset, float]] = {}
         for pool, combo, div in conn.execute(
                 "SELECT pool, combination, max(dividend_per_10) FROM dividends WHERE race_date = ? "
                 "AND race_no = ? AND pool IN ('WIN', 'PLACE', 'QPL') AND dividend_per_10 IS NOT "
                 "NULL GROUP BY 1, 2", (d, n)):
             paid.setdefault(pool, {})[frozenset(map(int, re.findall(r"\d+", combo)))] = div / 10.0
-        out[(d, n)] = {"size": size, "ran": bool(ran), "win": win, "paid": paid}
+        out[(d, n)] = {"size": len(field), "ran": ran, "win": win, "place": place, "qpl": qpl,
+                       "names": names, "paid": paid}
     return out
 
 
@@ -201,11 +204,22 @@ def _play(strikes: list[dict[str, Any]], plan: dict[str, Any],
         qpl = race["size"] >= PLACE_PAYING_FIELD
         beside = shortest_others(race["win"], s["horse_no"]) if qpl else []
 
+        def price(pool: str, other: int | None) -> float | None:
+            if race["ran"]:
+                return None
+            h = s["horse_no"]
+            if pool != "QPL":
+                return race["win" if pool == "WIN" else "place"].get(h)
+            return other and race["qpl"].get((min(h, other), max(h, other)))
+
         def pays(total: float) -> tuple[list[dict[str, Any]], float, float | None]:
             put = amounts(total, qpl=qpl)
             parts = [{"pool": p, "beside": None, "amount": put[p]} for p in ("WIN", "PLACE")]
             parts += [{"pool": "QPL", "beside": h, "amount": put["QPL"]}
                       for h in (beside or [None] * BESIDE if qpl else [])]
+            for p in parts:
+                p["name"] = race["names"].get(p["beside"])
+                p["odds"] = price(p["pool"], p["beside"])
             staked = sum(p["amount"] for p in parts)
             # The placings land minutes before the dividends: a race without
             # its dividends cannot say a strike went unpaid.

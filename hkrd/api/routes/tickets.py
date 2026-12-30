@@ -13,7 +13,7 @@ import datetime as dt
 
 from fastapi import APIRouter, Body, HTTPException
 
-from hkrd.query import banker_record, day_one, suggest
+from hkrd.query import banker_record, day_one, day_picks, suggest
 from hkrd.query import ticket_ledger, ticket_record
 
 router = APIRouter()
@@ -60,6 +60,11 @@ def scorecard(account: str | None = None) -> dict:
     return banker_record.record(account=account)
 
 
+def _day_parts(date: str) -> dict:
+    return {"day": day_one.today(date), "score": day_one.score(),
+            "picks": day_picks.waiting(date)}
+
+
 @router.get("/api/tickets/{date}")
 def meeting(date: str) -> dict:
     """One card: each race's candidate bankers with the ticket the engine
@@ -68,15 +73,15 @@ def meeting(date: str) -> dict:
     out = suggest.meeting(_day(date, "date"))
     if not out["races"]:
         raise HTTPException(404, f"no card stored for {date}")
-    return {**out, "day": day_one.today(date), "score": day_one.score()}
+    return {**out, **_day_parts(date)}
 
 
 @router.get("/api/tickets/{date}/day")
 def day(date: str) -> dict:
-    """The strikes and their record alone: what the desk asks for again while a
-    meeting is on, to show a roll as soon as the race before it has paid."""
-    date = _day(date, "date")
-    return {"day": day_one.today(date), "score": day_one.score()}
+    """The horses waiting for a yes, the strikes and their record, without the
+    card: the Briefing's top segment, and what the desk asks for again while a
+    meeting is on, to show what a strike paid as soon as it is in."""
+    return _day_parts(_day(date, "date"))
 
 
 @router.post("/api/tickets/{date}/stake")

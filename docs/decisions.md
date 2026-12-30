@@ -1856,11 +1856,11 @@ partners. The owner asked for one place bet a day, then for a few strikes with w
 portions, and that evening, with the season replayed, for "three yeses, no roll". `docs/strikes.md` has the
 measurements and the rule.
 
-- **A strike needs a race note, the model's top three and the owner's TAKE.** Main horses with a race note placed 80
+- **A strike needs the owner's note, the model's top three and the owner's yes.** Main horses with the note placed 80
   times where the price expected 58.5, the ones without 75 against 80, and noted horses that were passed over ran to
   their price. The model's cut makes it steadier and not richer.
-- **A race note is asked for by name, never by tier.** A fresh trial note outranks the entry under it in `book_tier`, so
-  the tier hides one; `evidence()` now says `race_note`.
+- **The note is asked for by name, never by tier.** A fresh trial note outranks the entry under it in `book_tier`, so
+  the tier hides one; `evidence()` says `noted`: in the book, off a race or a trial, or a run note.
 - **Everything closes with the first race.** `day_list` and `day_stake` keep it, so a later score, a change of mind or a
   winner cannot move a strike except by the rule.
 - **The roll is there and starts off.** Every share of the last strike's profit came out behind the same stake each
@@ -1869,3 +1869,20 @@ measurements and the rule.
   tells those from the full table.
 - **The record starts on 1 Jan 2027.** The 57 strikes the rule was tried on are quoted beside it, not counted.
 - **Kelvin's book keeps the multi and the open ticket.**
+
+## The horses to decide on are the top of the Briefing, and the Desk is built around them
+
+30 Dec 2026. The owner found the Desk unintuitive and asked for it on the Briefing, "so I can go through them as soon as
+analysis has been made". Before a horse was reached the Desk showed two paragraphs, twelve loose chips and a settings bar;
+the note a bet rests on was two taps away; and the bets appeared at the top while the deciding went on at the bottom.
+
+- **One section, two pages.** `picks.js` draws the list and the bets on the Briefing and on the Desk from one answer
+  (`/api/tickets/{date}/day`), so they cannot disagree. The Briefing shows six and folds; the Desk shows all.
+- **The note is on the row and the answer is beside it.** YES and NO where TAKE and PASS were; how sure on the row once it
+  is a yes; the reason, the taps, the ticket and the record one tap down.
+- **Likeliest winner first,** the order the bets are picked in, so the two highest yeses are the bets.
+- **An answer does not move the list,** and a no given on an earlier visit is one line.
+- **After race 1 the bets are what is left:** across the page with what they paid, the list folded and without buttons.
+- **It stays behind the Bets password.** The Briefing does not, and other people read it: without the password it shows
+  one line with a way in. It is a read of its own, so the Briefing never waits for it.
+- **The bankers' record by fact is folded.** Its marks could not be told from noise (20 Nov).
