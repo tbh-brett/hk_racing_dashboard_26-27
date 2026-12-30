@@ -104,6 +104,7 @@ def decide(date: str, race_no: int, banker_no: int, *, decision: str,
         seen = suggest.ticket(date, race_no, banker_no, k=k, unit_stake=unit_stake,
                               conn=conn)
         prior = seen.pop("decision")
+        seen.pop("line")
         late = bool(seen["gone"])
         if late and prior and not prior["late"]:
             raise DecisionClosed(
@@ -119,6 +120,7 @@ def decide(date: str, race_no: int, banker_no: int, *, decision: str,
             mine = suggest.ticket(date, race_no, banker_no, partners=partners,
                                   unit_stake=unit_stake, conn=conn)
             mine.pop("decision")
+            mine.pop("line")
             kind = "edited" if mine["edited"] else "accepted"
             chosen = [p["horse_no"] for p in mine["partners"]]
         else:
@@ -152,7 +154,9 @@ def decide(date: str, race_no: int, banker_no: int, *, decision: str,
         stored = tickets.decision(conn, date, race_no, banker_no)
         stored.pop("seen_json")
         stored["late"] = bool(stored["late"])
-        return {"decision": stored, "ticket": {**mine, "decision": stored},
+        # Read again rather than patched: a line says what was decided on it.
+        after = suggest.ticket(date, race_no, banker_no, conn=conn)["line"]
+        return {"decision": stored, "ticket": {**mine, "decision": stored, "line": after},
                 "day": day_one.today(date, conn=conn)}
     finally:
         conn.close()

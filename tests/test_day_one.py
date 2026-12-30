@@ -3,10 +3,10 @@
 Under test, each because the easy version would quietly break the rule:
 
   * the strikes are the likeliest winners among the horses the owner TOOK that
-    carry a race note of the owner's and that the model has in its top three, one
-    to a race, as many as are played;
-  * a trial note alone is not a race note, and never hides one either: the tier
-    of a horse with both reads NOTE;
+    are noted (the owner's book, or a run note) and that the model has in its top
+    three, one to a race, as many as are played;
+  * a trial note alone is not that, and never hides it either: the tier of a horse
+    with both reads NOTE;
   * the list, the stake, the number and the roll close with the day's first
     race: a take, a pass, a new score or a new stake after it changes nothing;
   * the roll is off until it is turned on; then a winner puts part of its PROFIT on
@@ -53,7 +53,7 @@ def db(tmp_path, monkeypatch):
         _card(conn, DAY)
         _card(conn, NEXT)
         for name in {name for runners in CARD.values() for _, name, _ in runners}:
-            _book(conn, name)                                    # a race note on every horse
+            _book(conn, name)                                    # every horse is noted
     yield conn
     conn.close()
 
@@ -175,7 +175,7 @@ def test_a_horse_the_model_has_fourth_or_lower_is_taken_but_never_struck(db):
     (["run"], True, None),
     (["system", "run"], True, None),                             # whoever booked it
     (["book", "trial"], True, None)])                            # reads NOTE, and still counts
-def test_a_strike_needs_a_race_note_and_a_trial_note_is_not_one(db, notes, struck, said):
+def test_a_strike_needs_the_owners_note_and_a_trial_note_is_not_one(db, notes, struck, said):
     db.execute("DELETE FROM blackbook WHERE horse_name = 'R1H1'")
     for kind in notes:
         {"trial": _trial_note, "run": _run_note, "book": _book,
@@ -186,8 +186,8 @@ def test_a_strike_needs_a_race_note_and_a_trial_note_is_not_one(db, notes, struc
     assert day["taken"] == 1 and _names(day) == (["R1H1"] if struck else [])
     t = suggest.ticket(DAY, 1, 1, conn=db)
     flags = {f["code"]: f["detail"] for f in t["flags"]}
-    assert flags.get("no_race_note") == said
-    assert bool(t["evidence"] and t["evidence"]["race_note"]) is struck
+    assert flags.get("not_noted") == said
+    assert bool(t["evidence"] and t["evidence"]["noted"]) is struck
 
 
 def test_a_run_note_written_after_the_off_is_not_one(db):
@@ -496,7 +496,7 @@ def test_the_card_carries_the_day_and_its_record(client):
 def test_the_day_can_be_asked_for_alone_while_a_meeting_is_on(client, db):
     _take(1, 1)
     body = client.get(f"/api/tickets/{DAY}/day").json()
-    assert set(body) == {"day", "score"} and _names(body["day"]) == ["R1H1"]
+    assert set(body) == {"day", "score", "picks"} and _names(body["day"]) == ["R1H1"]
     assert client.get("/api/tickets/yesterday/day").status_code == 422
 
 

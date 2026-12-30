@@ -72,16 +72,16 @@ def evidence(tier: dict[str, Any] | None) -> dict[str, Any] | None:
     is shown and is not his -- unless he wrote a run note on its last start,
     which is his eye on the horse whoever booked it.
 
-    `race_note` is the part of it that came from a race: the entry or the run
-    note. A trial note alone is the owner's and is not one, and the tier cannot say so:
-    a fresh trial note outranks the entry under it, so a horse with both reads
-    NOTE (`query/book_tier`). The day's strikes need this one (`query/day_one`)."""
+    `noted` is the part of it a strike needs (`query/day_one`): the entry, whether a
+    race or a trial prompted it, or the run note. A trial note alone is the owner's
+    and is not that, and the tier cannot say so: a fresh trial note outranks the
+    entry under it, so a horse with both reads NOTE (`query/book_tier`)."""
     if tier is None:
         return None
     booking = tier.get("booking") or {}
-    race_note = (tier["tier"] == "RUN_NOTE" or booking.get("origin") == "owner"
-                 or bool(booking.get("adopted_date")) or bool(tier.get("run_note")))
-    return {**tier, "own": race_note or tier["tier"] == "NOTE", "race_note": race_note}
+    noted = (tier["tier"] == "RUN_NOTE" or booking.get("origin") == "owner"
+             or bool(booking.get("adopted_date")) or bool(tier.get("run_note")))
+    return {**tier, "own": noted or tier["tier"] == "NOTE", "noted": noted}
 
 
 def _marks(n: int) -> str:

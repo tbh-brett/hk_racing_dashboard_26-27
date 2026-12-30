@@ -51,6 +51,7 @@ from typing import Any
 
 from hkrd.query import banker_brief, banker_record, book_tier
 from hkrd.query.banker_facts import evidence
+from hkrd.query.desk_line import line, trial_days
 from hkrd.query.market import NO_PRICE
 from hkrd.query.ticket_build import (ENGINE, ENGINE_FROM, FLAGS, MODEL_TOP, PARTNERS,
                                      UNIT_STAKE, NotOnCard, TicketError, book, build,
@@ -60,8 +61,8 @@ from hkrd.store.connect import Connection, get_conn
 from hkrd.store.tips import races_gone_off
 
 __all__ = ["ENGINE", "ENGINE_FROM", "UNIT_STAKE", "PARTNERS", "LEAD_MINUTES", "FLAGS",
-           "TicketError", "NotOnCard", "book", "build", "evidence", "ticket", "paper",
-           "meeting", "form_reads"]
+           "MODEL_TOP", "TicketError", "NotOnCard", "book", "build", "evidence", "ticket",
+           "paper", "meeting", "form_reads", "win_capture", "pair_capture"]
 
 # The paper ticket reads prices from at least this long before the pool shut:
 # what a person could still have bet on. The same comparison read at the close
@@ -87,8 +88,8 @@ def _field(conn: Connection, date: str, race_no: int) -> list[dict[str, Any]]:
         "ORDER BY horse_no", (date, race_no))]
 
 
-def _win_capture(conn: Connection, date: str, race_no: int, before: str | None
-                 ) -> tuple[str | None, dict[int, float], dict[int, float]]:
+def win_capture(conn: Connection, date: str, race_no: int, before: str | None = None
+                ) -> tuple[str | None, dict[int, float], dict[int, float]]:
     """The latest capture holding a real win price, at or before `before`."""
     sql = ("SELECT max(captured_at) FROM odds_snapshots WHERE race_date = ? "
            "AND race_no = ? AND win_odds IS NOT NULL AND win_odds < ?")
@@ -111,8 +112,9 @@ def _win_capture(conn: Connection, date: str, race_no: int, before: str | None
     return captured, win, place
 
 
-def _pair_capture(conn: Connection, date: str, race_no: int, pool: str,
-                  before: str | None) -> tuple[str | None, dict[tuple[int, int], float]]:
+def pair_capture(conn: Connection, date: str, race_no: int, pool: str,
+                 before: str | None = None
+                 ) -> tuple[str | None, dict[tuple[int, int], float]]:
     """One whole capture of a pair pool, never two mixed (`pools.latest_pair_odds`)."""
     sql = ("SELECT max(captured_at) FROM odds_pairs WHERE race_date = ? "
            "AND race_no = ? AND pool = ?")
@@ -144,9 +146,9 @@ def _read(conn: Connection, date: str, race_no: int, field: list[dict[str, Any]]
           before: str | None) -> dict[str, Any]:
     """One race's prices at one moment, read and worked out once for every
     banker asked about in it."""
-    win_at, win, place = _win_capture(conn, date, race_no, before)
-    qin_at, qin = _pair_capture(conn, date, race_no, "QIN", before)
-    qpl_at, qpl = _pair_capture(conn, date, race_no, "QPL", before)
+    win_at, win, place = win_capture(conn, date, race_no, before)
+    qin_at, qin = pair_capture(conn, date, race_no, "QIN", before)
+    qpl_at, qpl = pair_capture(conn, date, race_no, "QPL", before)
     return {"book": book(field, win, place, qin, qpl), "win_at": win_at,
             "pair_at": {"QPL pool": qpl_at, "QIN pool": qin_at}}
 
@@ -171,12 +173,12 @@ def _assemble(date: str, race_no: int, banker_no: int, prices: dict[str, Any],
                        "not in your book, and no trial or run note of yours since "
                        "its last run"),
             "basis": FLAGS["no_own_evidence"]})
-    if not (ev and ev["race_note"]):
+    if not (ev and ev["noted"]):
         t["flags"].append({
-            "code": "no_race_note",
+            "code": "not_noted",
             "detail": ("only a trial note of yours on it" if ev and ev["own"] else
                        "only the system's entry on it" if ev else "no note of yours on it"),
-            "basis": FLAGS["no_race_note"]})
+            "basis": FLAGS["not_noted"]})
     return {"race_date": date, "race_no": race_no, **t, "evidence": ev,
             "captured": {"win": prices["win_at"],
                          "pairs": prices["pair_at"].get(t["partner_source"])}}
@@ -199,16 +201,29 @@ def ticket(date: str, race_no: int, banker_no: int, *, k: int | None = None,
         out = _assemble(date, race_no, banker_no, prices,
                         tiers.get((race_no, banker_no)), k=k, unit_stake=unit_stake,
                         partners=partners)
-        _add_reads(out, form_reads(conn, date), race_no, banker_no,
-                   prices["book"]["by_no"][banker_no])
+        runner, reads = prices["book"]["by_no"][banker_no], form_reads(conn, date)
+        _add_reads(out, reads, race_no, banker_no, runner)
         out["gone"] = race_no in races_gone_off(conn, date)
         out["decision"] = _decision(store.decision(conn, date, race_no, banker_no))
+        off = conn.execute("SELECT off_time FROM races WHERE race_date = ? AND race_no = ?",
+                           (date, race_no)).fetchone()
+        out["line"] = _line(conn, {"race_no": race_no, "off_time": off and off[0]}, runner, out,
+                            reads, prices, out["gone"])
         banker_brief.attach(conn, [out], _market(date, race_no, prices),
                             banker_record.record(conn=conn))
         return out
     finally:
         if own:
             conn.close()
+
+
+def _line(conn: Connection, race: dict[str, Any], runner: dict[str, Any], t: dict[str, Any],
+          reads: dict[str, dict], prices: dict[str, Any], gone: bool) -> dict[str, Any]:
+    """The candidate as the one line every list draws (`query/desk_line`)."""
+    ev = t["evidence"]
+    return line(race, runner, ev, reads, win=prices["book"]["win"],
+                place=prices["book"]["place"], gone=gone, decision=t["decision"],
+                trials=trial_days(conn, [(runner.get("horse_name") or "", ev)]))
 
 
 def _market(date: str, race_no: int, prices: dict[str, Any]) -> dict[tuple, int]:
@@ -330,11 +345,11 @@ def paper(date: str, race_no: int, *, lead: float = LEAD_MINUTES,
         before = lead_used = None
         if closed:
             cut = (_ts(closed) - dt.timedelta(minutes=lead)).isoformat(timespec="seconds")
-            got = _win_capture(conn, date, race_no, cut)[0]
+            got = win_capture(conn, date, race_no, cut)[0]
             # A race captured too thinly to have a price that early is read at
             # its last one, and says how late that was.
             before = cut if got else closed
-            used = got or _win_capture(conn, date, race_no, closed)[0]
+            used = got or win_capture(conn, date, race_no, closed)[0]
             lead_used = (round((_ts(closed) - _ts(used)).total_seconds() / 60.0, 1)
                          if used else None)
         prices = _read(conn, date, race_no, field, before)
@@ -396,6 +411,8 @@ def meeting(date: str, *, conn: Connection | None = None) -> dict[str, Any]:
                 _add_reads(t, reads, n, h, prices["book"]["by_no"][h])
                 t["decision"] = (_decision(store.decision(conn, date, n, h))
                                  if (n, h) in decided else None)
+                t["line"] = _line(conn, race, prices["book"]["by_no"][h], t, reads, prices,
+                                  n in gone)
                 entry["candidates"].append(t)
                 every.append(t)
             entry["candidates"].sort(key=_candidate_order)

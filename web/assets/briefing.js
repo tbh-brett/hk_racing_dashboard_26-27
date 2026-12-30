@@ -9,13 +9,19 @@
  * is due and when; the night before the voices land; on race day it re-reads
  * every minute until the last race, and a race that has run collapses to its
  * winner and opens to the Screen beside where each horse finished. Below it,
- * every source's record this season (briefing-record). It is a briefing, not
- * a bet slip, and it re-ranks nothing.
+ * every source's record this season (briefing-record). It re-ranks nothing.
+ *
+ * At the top, since 30 Dec 2026 and at the owner's request, the horses waiting
+ * for a yes and the bets those make (picks.js, the Desk's own top section): they
+ * can be gone through here as soon as the model has rated the card. It is a
+ * separate read behind the Bets password, on a clock of its own, so the briefing
+ * is never held up by it and a browser without the password sees one line.
  */
 import { api } from './api.js';
 import { context } from './context.js';
 import { install as installPalette } from './palette.js';
 import { $, el, renderNav } from './vocab.js';
+import { Picks } from './picks.js';
 import { buildView } from './briefing-model.js';
 import { renderDesk, renderPanels } from './briefing-desk.js';
 import { renderPhone } from './briefing-phone.js';
@@ -73,6 +79,8 @@ async function load({ quiet = false } = {}) {
   }
   if (!date) { render(); return; }
   if (!quiet) { state.error = null; render(); }
+  // Pinned to a past moment the page is for reading, not for deciding.
+  if (!quiet && !asOf) picks.load(date);
   try {
     const first = early && early.date === date ? await early.read : null;
     early = null;
@@ -129,6 +137,28 @@ const act = {
       ?.scrollIntoView({ block: 'start' });
   },
 };
+
+/* ── your horses, on top ────────────────────────────────────────────────── */
+
+/** Open a horse in its race below, on whichever list this width shows. */
+function see(race, horse) {
+  Object.assign(state.ui, { urlRace: null, openD: race, openM: race });
+  state.ui.openR[race] = horse;
+  state.ui.openRM[race] = horse;
+  render();
+  [...document.querySelectorAll(`.bf-race[data-race="${race}"], .bf-prace[data-race="${race}"]`)]
+    .find((n) => n.offsetParent)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+
+const picks = new Picks({
+  page: 'briefing', redraw: () => picks.draw($('bf-picks')), onSee: see,
+  links: (x) => {
+    const b = el('button', 'pk-link', 'See it in its race below');
+    b.type = 'button';
+    b.addEventListener('click', () => see(x.race_no, x.horse_no));
+    return [b];
+  },
+});
 
 /* ── the page ───────────────────────────────────────────────────────────── */
 
@@ -218,7 +248,7 @@ async function main() {
     if (what === 'date' || what === 'meeting') load();
   });
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && state.data) load({ quiet: true });
+    if (!document.hidden && state.data) { load({ quiet: true }); picks.again(); }
   });
   await load();
 }

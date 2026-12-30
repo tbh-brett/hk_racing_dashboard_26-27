@@ -34,7 +34,7 @@ ENGINE = "ticket-1.0"
 ENGINE_FROM = "2026-11-17"
 UNIT_STAKE = 10.0          # HKJC's minimum a line
 PARTNERS = 4               # the owner's median this season; nothing measured prefers another
-# Of the owner's main horses with a race note, the ones the model has this high or
+# Of the owner's noted main horses, the ones the model has this high or
 # higher placed more often and swung less; the rest paid as well, on a few long prices
 # (docs/strikes.md). `query/day_one` leaves the rest off the day's list.
 MODEL_TOP = 3
@@ -57,11 +57,10 @@ FLAGS = {
     "qin_only": "HKJC runs no quinella place pool in a field under seven",
     "no_market": "no price has been captured for this race yet, so nothing is ranked",
     "banker_unpriced": "the market is open and this runner has no price",
-    "no_race_note": "from 1 Apr to 29 Dec 2026 your main horses with a race note placed 80 of "
-                    "172 where the price expected 58.5, and the ones without placed 75 of 221 "
-                    "where it expected 80. Thirteen of those had only a trial note, and one "
-                    "placed",
-    "model_below_top": "of your main horses with a race note from 1 Apr to 29 Dec 2026, those in "
+    "not_noted": "from 1 Apr to 29 Dec 2026 your main horses in your blackbook or with a run note "
+                 "placed 80 of 172 where the price expected 58.5, and the rest placed 75 of 221 "
+                 "where it expected 80. Thirteen of those had only a trial note, and one placed",
+    "model_below_top": "of your noted main horses from 1 Apr to 29 Dec 2026, those in "
                        "its top three placed 46 of 71 where the price expected 31, and the rest "
                        "34 of 101 where it expected 27. The rest paid as well, on a few "
                        "long-priced winners, so this keeps the strikes steadier, not richer",

@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="../assets/tokens.css">
 <link rel="stylesheet" href="../assets/pages.css">
 <link rel="stylesheet" href="../assets/briefing.css">
+<link rel="stylesheet" href="../assets/picks.css">
 <link rel="stylesheet" href="../assets/background.css">
 <link rel="stylesheet" href="../assets/briefing-after.css">
 <link rel="stylesheet" href="../assets/book-tier.css">
@@ -32,6 +33,10 @@
 <link rel="modulepreload" href="../assets/context.js">
 <link rel="modulepreload" href="../assets/overlay.js">
 <link rel="modulepreload" href="../assets/palette.js">
+<link rel="modulepreload" href="../assets/picks-bets.js">
+<link rel="modulepreload" href="../assets/picks-format.js">
+<link rel="modulepreload" href="../assets/picks-row.js">
+<link rel="modulepreload" href="../assets/picks.js">
 <link rel="modulepreload" href="../assets/recent-form.js">
 <link rel="modulepreload" href="../assets/record-panel.js">
 <link rel="modulepreload" href="../assets/vocab.js">
@@ -50,6 +55,10 @@
 <!-- Race day only: the race running, the next off, how much of the card has
      run, how old the prices are. -->
 <div class="bf-now" id="bf-now" hidden></div>
+
+<!-- Your horses with their yes or no, and the bets those make: picks.js, the
+     same section as the top of the Desk. Behind the Bets password. -->
+<div id="bf-picks"></div>
 
 <div class="bf-stage" id="bf-stage"></div>
 <div class="bf-status" id="bf-status">Reading the card…</div>

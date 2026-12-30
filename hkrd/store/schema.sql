@@ -1305,7 +1305,7 @@ CREATE TABLE IF NOT EXISTS ticket_reason (
 -- ── the day's strikes (docs/strikes.md) ──────────────────────────────────────
 
 -- The horses with all three yeses before the day's first race: taken on the desk,
--- a race note of the owner's on it, and in the model's top three. With the model's
+-- the owner's note on it, and in the model's top three. With the model's
 -- figures and how sure the owner was as they stood then. `query/day_one` reads the day's strikes off it: the
 -- likeliest winners still running, one to a race. Rewritten whole with each
 -- decision until the first race goes, and never after (`jobs/day_one`), so
