@@ -54,7 +54,7 @@ from hkrd.query.banker_facts import evidence
 from hkrd.query.market import NO_PRICE
 from hkrd.query.ticket_build import (ENGINE, ENGINE_FROM, FLAGS, MODEL_TOP, PARTNERS,
                                      UNIT_STAKE, NotOnCard, TicketError, book, build,
-                                     from_book)
+                                     from_book, shortest_others)
 from hkrd.store import tickets as store
 from hkrd.store.connect import Connection, get_conn
 from hkrd.store.tips import races_gone_off
@@ -157,6 +157,12 @@ def _assemble(date: str, race_no: int, banker_no: int, prices: dict[str, Any],
               partners: list[int] | None = None) -> dict[str, Any]:
     t = from_book(banker_no, prices["book"], k=k, unit_stake=unit_stake,
                 partners=partners)
+    bk = prices["book"]
+    # The pair half of a strike on this horse (`query/day_one`).
+    t["beside"] = [{"horse_no": h, "horse_name": bk["by_no"][h].get("horse_name"),
+                    "win_odds": bk["win"][h],
+                    "qpl_odds": bk["qpl"].get((min(h, banker_no), max(h, banker_no)))}
+                   for h in shortest_others(bk["win"], banker_no) if h in bk["by_no"]]
     ev = evidence(tier)
     if not (ev and ev["own"]):
         t["flags"].insert(0, {

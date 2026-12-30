@@ -8,8 +8,9 @@
  *                  marked ▲ (gone better than your usual) or ▼ (worse); the
  *                  number is green at break-even, red below the market. All
  *                  fourteen facts fold out.
- *   the bet        what your stake returns to place, and to win; and whether
- *                  the model has it low enough to leave.
+ *   the strike     what a strike on it puts to win, to place and on the two
+ *                  quinella places, and returns at these prices; and whether the
+ *                  model has it low enough to leave.
  *   the ticket     behind a click (always open in Kelvin's book): the engine's
  *                  partners by the pool that pays them, what each line returns
  *                  alone, the flags; tap runners to change them.
@@ -115,7 +116,7 @@ function sub(title, note) {
 }
 
 /** h: {race, raceDate, gone, all, onAll, taps, note, onNote, sure, onSure, busy,
- *       msg, reasons, runners, stake, isOne, dayClosed, withTicket, onTicket,
+ *       msg, reasons, runners, base, isStrike, dayClosed, withTicket, onTicket,
  *       onReprice(partners|null), onDecide(kind)} */
 export function detailEl(t, h) {
   const box = el('div', 'dk-detail');
@@ -184,22 +185,26 @@ function recordEl(t, h) {
   return box;
 }
 
-/** One horse, at your stake: the place bet first, the win beside it. */
+/** One horse, at your stake before any roll. */
 function betEl(t, h) {
   const b = t.banker;
   const box = el('div', 'dk-bet');
-  box.append(sub('THE BET · ONE HORSE', h.isOne ? 'TODAY’S ONE' : ''));
-  const row = (k, price, chance, main) => {
-    const r = el('div', `dk-bet-row${main ? ' main' : ''}`);
-    r.append(el('span', 'k', k), el('span', 'p', odds(price)), el('span', 'c', chance),
-             el('span', 'v', price ? `${money(h.stake)} returns ${money(h.stake * price)}` : 'no price yet'));
+  box.append(sub('A STRIKE ON IT', h.isStrike ? 'STRUCK' : 'BEFORE ANY ROLL'));
+  const row = (k, amount, price, what) => {
+    const r = el('div', 'dk-bet-row');
+    r.append(el('span', 'k', k), el('span', 'p', money(amount)), el('span', 'c', what),
+             el('span', 'v', price ? `at ${odds(price)} returns ${money(amount * price)}` : 'no price yet'));
     box.append(r);
   };
-  row('PLACE', b.place_odds, b.place_pct === null ? DASH : `${pct(b.place_pct)} · ${b.place_source}`, true);
-  row('WIN', b.win_odds, b.win_pct === null ? DASH : `${pct(b.win_pct)} · win pool`, false);
+  row('WIN', h.base.WIN, b.win_odds, b.win_pct === null ? DASH : `${pct(b.win_pct)} · win pool`);
+  row('PLACE', h.base.PLACE, b.place_odds, b.place_pct === null ? DASH : `${pct(b.place_pct)} · ${b.place_source}`);
+  if (t.pools.includes('QPL')) {
+    (t.beside?.length ? t.beside : [null, null]).forEach((o) => row('QPL', h.base.QPL, o?.qpl_odds,
+      o ? `with #${o.horse_no} ${o.horse_name}` : 'with one of the two shortest-priced others'));
+  }
   const low = t.flags.find((f) => f.code === 'model_below_top');
   if (low) {
-    const flag = el('div', 'dk-flag', `LEAVE IT · ${low.detail}, so it cannot be today’s one: ${low.basis}.`);
+    const flag = el('div', 'dk-flag', `LEAVE IT · ${low.detail}, so it is not struck: ${low.basis}.`);
     box.append(flag);
   }
   const more = el('button', 'act ghost dk-more', h.withTicket ? 'HIDE THE Q + QP TICKET' : 'Q + QP TICKET WITH PARTNERS');
@@ -329,7 +334,7 @@ function decideEl(t, h) {
   box.append(acts);
   if (h.msg) box.append(el('div', 'no-match', h.msg));
   if (h.dayClosed) {
-    box.append(el('div', 'dk-quiet', 'The first race has gone, so today’s one stands. Taking or passing this '
+    box.append(el('div', 'dk-quiet', 'The first race has gone, so today’s strikes stand. Taking or passing this '
       + 'is for your record.'));
   }
   box.append(el('div', 'caveat', 'Nothing here places a bet. Strike it with HKJC; the statement '

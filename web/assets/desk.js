@@ -5,16 +5,17 @@
  * at all intuitive (infinite scroll)", purpose unclear. He decides race by
  * race and compares his horses with each other, so that is the page:
  *
- *   today's one      the day's single place bet, its stake, and how the rule
- *                    has done (desk-one.js). Kelvin's book has the multi here.
+ *   the strikes      the day's few bets, what goes on each and what rolls, and
+ *                    how they have done (desk-one.js). Kelvin's book has the
+ *                    multi here.
  *   the race chips   one per race, with how many of your horses run, a ✓ once
- *                    you have decided and a ◆ on the race of today's one; the
- *                    next race to run opens first.
+ *                    you have decided and a ◆ on a race with a strike in it;
+ *                    the next race to run opens first.
  *   the table        your candidates side by side: how strong your evidence is
  *                    and when you wrote it, the place pool's chance, the pace
  *                    model's chance of leading, and the model's rank and chance
  *                    of winning: LEAVE on one it has fourth or lower.
- *   one row opened   your words, your record, the place bet, TAKE or PASS, and
+ *   one row opened   your words, your record, the strike, TAKE or PASS, and
  *                    the Q + QP ticket behind a click (desk-detail.js).
  *   the multi        how often the bankers you have taken would ALL place —
  *                    one miss loses the whole ticket — beside the likeliest of
@@ -33,7 +34,7 @@
 import { el, DASH } from './vocab.js';
 import { api } from './api.js';
 import { detailEl, evidenceCell, odds, ordinal, pct } from './desk-detail.js';
-import { oneEl, scoreEl } from './desk-one.js';
+import { scoreEl, strikesEl } from './desk-one.js';
 import { isBoth } from './book-origin.js';
 
 const S = {
@@ -45,7 +46,7 @@ const S = {
   nominated: new Map(),  // race -> [banker], runners he chose to look at
   taps: new Map(), notes: new Map(), sure: new Map(), busy: new Set(), msg: new Map(),
   withTicket: new Set(),                                  // candidates showing the Q + QP ticket
-  stake: { draft: null, busy: false, msg: null },         // what is being typed for today's one
+  play: { draft: null, busy: false, msg: null },          // how the day is being set
 };
 const key = (n, b) => `${n}-${b}`;
 
@@ -59,7 +60,7 @@ export function renderDesk(host, date, { account, afterRace, chipNote, firstRace
     S.error = null;
     S.race = null;
     S.open = null;
-    S.stake = { draft: null, busy: false, msg: null };
+    S.play = { draft: null, busy: false, msg: null };
     [S.all, S.tickets, S.nominated, S.taps, S.notes, S.sure, S.msg, S.withTicket].forEach((m) => m.clear());
     load();
   }
@@ -82,6 +83,22 @@ async function load() {
   draw();
 }
 
+/* A roll is worth seeing only before the race it goes on, so while a strike is
+ * still to settle the day is asked for again on its own. Never while something
+ * is being typed: the page is drawn whole, and that would take the cursor. */
+const AGAIN_MS = 45000;
+async function again() {
+  const { data, date } = S;
+  if (!data || document.hidden || kelvins() || !data.day.strikes.some((s) => s.back === null)) return;
+  if (S.host?.contains(document.activeElement) && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
+  let got;
+  try { got = await api.deskDay(date); } catch { return; }      // the next one will do
+  if (S.date !== date || S.data !== data || JSON.stringify(got.day) === JSON.stringify(data.day)) return;
+  Object.assign(S.data, got);
+  draw();
+}
+setInterval(again, AGAIN_MS);
+
 function candidates(race) {
   const list = race.candidates.map((c) => S.tickets.get(key(race.race_no, c.banker.horse_no)) ?? c);
   (S.nominated.get(race.race_no) ?? []).forEach((b) => {
@@ -93,10 +110,10 @@ function candidates(race) {
 
 const taken = (t) => t.decision && !t.decision.late && t.decision.decision !== 'rejected';
 const kelvins = () => S.account === 'kelvin';
-/** A horse the model has below its top three: it can be taken, never today's one. */
+/** A horse the model has below its top three: it can be taken, never a strike. */
 const leave = (b) => Boolean(b.model_rank) && b.model_rank > S.data.day.top;
-const isOne = (raceNo, horseNo) => !kelvins() && S.data.day.one?.race_no === raceNo
-  && S.data.day.one.horse_no === horseNo;
+const strikeIn = (raceNo) => (kelvins() ? undefined : S.data.day.strikes.find((s) => s.race_no === raceNo));
+const isStrike = (raceNo, horseNo) => strikeIn(raceNo)?.horse_no === horseNo;
 const go = (raceNo, horseNo) => { S.race = raceNo; S.open = key(raceNo, horseNo); draw(); };
 
 /* ── the page ───────────────────────────────────────────────────────────── */
@@ -115,7 +132,7 @@ function draw() {
         + 'lead. Open one, say in a line what has to happen, how sure you are, and TAKE or PASS. '
         + 'After it: one tap for what decided each of your bankers.'
       : 'Before the first race: open your horses, say in a line what has to happen and how sure you are, '
-        + 'and TAKE the ones you would make your main horse. One of them becomes the day’s only bet. '
+        + 'and TAKE the ones you would make your main horse. The likeliest of them become the day’s strikes. '
         + 'After each race: one tap for what decided each of your bankers.'));
   if (S.error) { host.append(el('div', 'no-match', `DESK FAILED TO LOAD — ${S.error}`)); return; }
   if (!S.data) { host.append(el('div', 'empty-line', 'LOADING')); return; }
@@ -131,27 +148,36 @@ function draw() {
 
 function todayEl() {
   const { day } = S.data;
-  const find = (raceNo, horseNo) => S.data.races.find((r) => r.race_no === raceNo)
-    ?.runners.find((r) => r.horse_no === horseNo);
+  const race = (n) => S.data.races.find((r) => r.race_no === n);
+  const runner = (n, b) => race(n)?.runners.find((r) => r.horse_no === b);
+  // The pair prices ride on the horse's own ticket, which a taken horse always has.
+  const beside = (s) => (race(s.race_no) ? candidates(race(s.race_no)) : [])
+    .find((c) => c.banker.horse_no === s.horse_no)?.beside ?? [];
   const shortlist = S.data.races.filter((r) => !r.gone).flatMap((r) => candidates(r)
     .filter((c) => c.evidence?.own && !c.decision && c.banker.model_rank && !leave(c.banker))
     .map((c) => ({ race_no: r.race_no, ...c.banker })))
     .sort((a, b) => b.model_win_pct - a.model_win_pct);
-  return oneEl(day, {
-    shortlist, onGo: go, placePrice: (n, b) => find(n, b)?.place_odds ?? null,
-    stakeDraft: S.stake.draft, stakeBusy: S.stake.busy, stakeMsg: S.stake.msg,
-    onStakeDraft: (v) => { S.stake.draft = v; }, onStake: setStake,
+  return strikesEl(day, {
+    shortlist, onGo: go, nameOf: (n, b) => runner(n, b)?.horse_name,
+    prices: (s) => ({
+      win: runner(s.race_no, s.horse_no)?.win_odds ?? null,
+      place: runner(s.race_no, s.horse_no)?.place_odds ?? null,
+      qpl: (h) => beside(s).find((x) => x.horse_no === h)?.qpl_odds ?? null,
+    }),
+    ...S.play, onDraft: (v) => { S.play.draft = v; }, onPlan: setPlan,
   });
 }
 
-async function setStake(value) {
-  S.stake = { draft: value, busy: true, msg: null };
+async function setPlan(plan) {
+  const { draft } = S.play;
+  S.play = { draft, busy: true, msg: null };
   draw();
   try {
-    S.data.day = await api.deskStake(S.date, Number(value));
-    S.stake = { draft: null, busy: false, msg: null };
+    S.data.day = await api.deskPlan(S.date, plan);
+    // A stake half typed is kept when it was the number or the roll that changed.
+    S.play = { draft: plan.stake === undefined ? draft : null, busy: false, msg: null };
   } catch (err) {
-    S.stake = { draft: value, busy: false, msg: err.message };
+    S.play = { draft, busy: false, msg: err.message };
   }
   draw();
 }
@@ -169,11 +195,11 @@ function chipsEl() {
     // Once the race has run, the chip says what is left to judge instead.
     const note = r.gone ? S.hooks?.chipNote?.(r) : null;
     if (decided && !note) b.append(el('span', 'ok', '✓'));
-    const one = !kelvins() && S.data.day.one?.race_no === r.race_no;
-    if (one) b.append(el('span', 'one', '◆'));
+    const struck = Boolean(strikeIn(r.race_no));
+    if (struck) b.append(el('span', 'one', '◆'));
     if (note) b.append(el('span', note.cls, note.text));
     b.title = `${r.off_time ?? ''} · ${yours} of your horses${r.gone ? ' · gone off' : ''}`
-      + (one ? ' · today’s one runs here' : '')
+      + (struck ? ' · a strike runs here' : '')
       + (note?.title ? ` · ${note.title}` : '');
     b.addEventListener('click', () => { S.race = r.race_no; S.open = null; draw(); });
     box.append(b);
@@ -322,7 +348,7 @@ function lastTd(race, t) {
   }
   if (d) td.append(el('span', `dk-state ${d.decision}${d.late ? ' late' : ''}`,
     d.decision === 'rejected' ? 'PASSED'
-      : isOne(race.race_no, t.banker.horse_no) ? 'TODAY’S ONE' : 'TAKEN'));
+      : isStrike(race.race_no, t.banker.horse_no) ? 'STRIKE' : 'TAKEN'));
   else if (!race.gone) td.append(el('span', 'dk-quiet-in', DASH));
   return td;
 }
@@ -336,7 +362,7 @@ function openEl(race, t) {
     race, raceDate: S.date, gone: race.gone, all: S.all.has(k), runners: race.runners,
     reasons: S.data.reasons, taps: S.taps.get(k), note: S.notes.get(k), busy: S.busy.has(k),
     sure: S.sure.get(k), onSure: (v) => { S.sure.set(k, v); draw(); },
-    msg: S.msg.get(k), stake: S.data.day.stake.amount, isOne: isOne(race.race_no, t.banker.horse_no),
+    msg: S.msg.get(k), base: S.data.day.base, isStrike: isStrike(race.race_no, t.banker.horse_no),
     dayClosed: !kelvins() && S.data.day.closed, withTicket: kelvins() || S.withTicket.has(k),
     onTicket: kelvins() ? null : () => {
       if (S.withTicket.has(k)) S.withTicket.delete(k); else S.withTicket.add(k);

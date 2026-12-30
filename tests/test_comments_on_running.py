@@ -66,9 +66,9 @@ def _meeting(db, date: str, *, races: int = 2, results: bool = True,
              "section_times": "24.13; 22.33; 22.13"}
             for n in range(1, races + 1) for h in (1, 2)])
         upsert.upsert_dividends(conn, [
-            {"race_date": date, "race_no": n, "pool": "WIN",
-             "combination": "1", "dividend": 25.0}
-            for n in range(1, races + 1)])
+            {"race_date": date, "race_no": n, "pool": pool,
+             "combination": combo, "dividend": 25.0}
+            for n in range(1, races + 1) for pool, combo in (("WIN", "1"), ("TRIO", "1,2,3"))])
         rows = []
         for n in range(1, races + 1):
             for h in (1, 2):

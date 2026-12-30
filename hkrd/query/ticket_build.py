@@ -23,8 +23,8 @@ from hkrd.derive.probability import (devig, market_pair_probability,
                                      place_from_win)
 from hkrd.query.pools import PLACE_PAYING_FIELD, places_paid
 
-__all__ = ["ENGINE", "ENGINE_FROM", "UNIT_STAKE", "PARTNERS", "MODEL_TOP", "FLAGS", "TicketError",
-           "NotOnCard", "book", "from_book", "build"]
+__all__ = ["ENGINE", "ENGINE_FROM", "UNIT_STAKE", "PARTNERS", "MODEL_TOP", "BESIDE", "FLAGS", "TicketError",
+           "NotOnCard", "book", "from_book", "build", "shortest_others"]
 
 ENGINE = "ticket-1.0"
 # The day these rules were written. They were written after looking at every
@@ -34,9 +34,14 @@ ENGINE = "ticket-1.0"
 ENGINE_FROM = "2026-11-17"
 UNIT_STAKE = 10.0          # HKJC's minimum a line
 PARTNERS = 4               # the owner's median this season; nothing measured prefers another
-# His horses the model has this high or higher have paid their way; below it they
-# have not (docs/one-a-day.md). `query/day_one` leaves the rest off the day's list.
+# His horses the model has this high or higher have placed more than their prices
+# said; below it they have not (docs/strikes.md, and September went the other
+# way). `query/day_one` leaves the rest off the day's list.
 MODEL_TOP = 3
+# A strike's quinella place is with this many of the shortest-priced others. Over
+# 30,642 horses since 2019 a pair with those two returned 0.87 on the dollar,
+# against 0.84 to win or to place.
+BESIDE = 2
 
 # What each flag has been measured to mean, dated: a figure here is the day's
 # measurement and not a live one (docs/ticket-desk.md has the working).
@@ -52,9 +57,10 @@ FLAGS = {
     "qin_only": "HKJC runs no quinella place pool in a field under seven",
     "no_market": "no price has been captured for this race yet, so nothing is ranked",
     "banker_unpriced": "the market is open and this runner has no price",
-    "model_below_top": "your main horses the model had fourth or lower placed 23 of 105 "
-                       "where the price expected 26, and in its top three 60 of 104 "
-                       "where it expected 45 (1 Oct to 29 Dec 2026)",
+    "model_below_top": "from 6 Sep to 29 Dec 2026 your main horses the model had fourth or "
+                       "lower placed 32 of 127 where the price expected 34, and in its top "
+                       "three 64 of 116 where it expected 50. September went the other way: "
+                       "8 of the 22 it had fourth or lower won",
 }
 
 
@@ -65,6 +71,10 @@ class TicketError(ValueError):
 class NotOnCard(TicketError):
     """The race, or the runner in it, is not stored."""
 
+
+def shortest_others(win: dict[int, float], horse_no: int, n: int = BESIDE) -> list[int]:
+    """The `n` shortest-priced runners beside one horse, shortest first."""
+    return sorted((h for h in win if h != horse_no), key=lambda h: (win[h], h))[:n]
 
 
 def _pair(odds: dict[tuple[int, int], float], a: int, b: int) -> float | None:

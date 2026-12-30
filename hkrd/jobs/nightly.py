@@ -31,6 +31,7 @@ from hkrd.ingest import corunning, racecard
 from hkrd.ingest._client import FetchError, NotFound
 from hkrd.ingest.standards import StandardsError
 from hkrd.jobs import derive_all, fit_gbm, record_screen, score_gbm, scrape_corunning, scrape_standards, scrape_meeting as scrape_job
+from hkrd.jobs.fetch_run_races import PAID_POOLS
 from hkrd.jobs.nightly_report import NightlyReport, Plan
 from hkrd.store import job_log
 from hkrd.store.connect import db_path, get_conn, init_db
@@ -121,7 +122,14 @@ def _decide(conn, date: str, *, future: bool, far: bool = False,
         # Up ending on it is still settled on its page (14 Nov 2026 race 6), and
         # counting that as paid would make a race that never ran wait for a result.
         "         EXISTS (SELECT 1 FROM dividends d WHERE d.race_date = ra.race_date"
-        "                  AND d.race_no = ra.race_no AND d.pool = 'WIN') AS paid,"
+        "                  AND d.race_no = ra.race_no AND d.pool = 'WIN')"
+        # And one pool the minute-by-minute fetch leaves out. It stores the four a
+        # strike is paid from while the meeting is still on (`fetch_run_races`), and
+        # on WIN alone the whole table would never be read. All 6,099 races with a
+        # win dividend from Sep 2019 to Dec 2026 have one outside the four.
+        "         AND EXISTS (SELECT 1 FROM dividends d WHERE d.race_date = ra.race_date"
+        "                  AND d.race_no = ra.race_no AND d.pool NOT IN"
+        f"                 ({', '.join(repr(p) for p in PAID_POOLS)})) AS paid,"
         "         EXISTS (SELECT 1 FROM runners rs WHERE rs.race_date = ra.race_date"
         "                  AND rs.race_no = ra.race_no"
         "                  AND rs.section_times IS NOT NULL AND rs.section_times != '')"
