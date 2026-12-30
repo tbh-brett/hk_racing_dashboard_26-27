@@ -255,6 +255,7 @@ export const api = {
     + (partners && partners.length ? `?partners=${partners.join(',')}` : '')),
   deskDecide: (date, no, banker, body) => post(
     `/tickets/${date}/${no}/${banker}/decision`, body),
+  deskStake: (date, stake) => post(`/tickets/${date}/stake`, { stake }),
   bankerScorecard: (account) => get(
     `/tickets/scorecard${account ? `?account=${encodeURIComponent(account)}` : ''}`),
   // The banker review (docs/banker-review.md): under /bets, behind its password.

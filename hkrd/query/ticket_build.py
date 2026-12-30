@@ -23,7 +23,7 @@ from hkrd.derive.probability import (devig, market_pair_probability,
                                      place_from_win)
 from hkrd.query.pools import PLACE_PAYING_FIELD, places_paid
 
-__all__ = ["ENGINE", "ENGINE_FROM", "UNIT_STAKE", "PARTNERS", "FLAGS", "TicketError",
+__all__ = ["ENGINE", "ENGINE_FROM", "UNIT_STAKE", "PARTNERS", "MODEL_TOP", "FLAGS", "TicketError",
            "NotOnCard", "book", "from_book", "build"]
 
 ENGINE = "ticket-1.0"
@@ -34,6 +34,9 @@ ENGINE = "ticket-1.0"
 ENGINE_FROM = "2026-11-17"
 UNIT_STAKE = 10.0          # HKJC's minimum a line
 PARTNERS = 4               # the owner's median this season; nothing measured prefers another
+# His horses the model has this high or higher have paid their way; below it they
+# have not (docs/one-a-day.md). `query/day_one` leaves the rest off the day's list.
+MODEL_TOP = 3
 
 # What each flag has been measured to mean, dated: a figure here is the day's
 # measurement and not a live one (docs/ticket-desk.md has the working).
@@ -49,6 +52,9 @@ FLAGS = {
     "qin_only": "HKJC runs no quinella place pool in a field under seven",
     "no_market": "no price has been captured for this race yet, so nothing is ranked",
     "banker_unpriced": "the market is open and this runner has no price",
+    "model_below_top": "your main horses the model had fourth or lower placed 23 of 105 "
+                       "where the price expected 26, and in its top three 60 of 104 "
+                       "where it expected 45 (1 Oct to 29 Dec 2026)",
 }
 
 

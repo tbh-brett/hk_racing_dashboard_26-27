@@ -8,8 +8,11 @@
  *                  marked ▲ (gone better than your usual) or ▼ (worse); the
  *                  number is green at break-even, red below the market. All
  *                  fourteen facts fold out.
- *   the ticket     the engine's partners by the pool that pays them, what each
- *                  line returns alone, the flags; tap runners to change them.
+ *   the bet        what your stake returns to place, and to win; and whether
+ *                  the model has it low enough to leave.
+ *   the ticket     behind a click (always open in Kelvin's book): the engine's
+ *                  partners by the pool that pays them, what each line returns
+ *                  alone, the flags; tap runners to change them.
  *   the decision   TAKE or PASS with taps for what the database cannot see,
  *                  a line of your own and how sure you are: the line and the
  *                  confidence are the horse's claim on the REVIEW view, graded
@@ -112,13 +115,15 @@ function sub(title, note) {
 }
 
 /** h: {race, raceDate, gone, all, onAll, taps, note, onNote, sure, onSure, busy,
- *       msg, reasons, runners, onReprice(partners|null), onDecide(kind)} */
+ *       msg, reasons, runners, stake, isOne, dayClosed, withTicket, onTicket,
+ *       onReprice(partners|null), onDecide(kind)} */
 export function detailEl(t, h) {
   const box = el('div', 'dk-detail');
   const left = el('div', 'dk-col');
   left.append(evidenceEl(t, h), recordEl(t, h));
   const right = el('div', 'dk-col');
-  right.append(ticketEl(t, h));
+  if (h.onTicket) right.append(betEl(t, h));
+  if (h.withTicket) right.append(ticketEl(t, h));
   right.append(h.gone ? goneEl(t) : decideEl(t, h));
   box.append(left, right);
   return box;
@@ -179,6 +184,31 @@ function recordEl(t, h) {
   return box;
 }
 
+/** One horse, at your stake: the place bet first, the win beside it. */
+function betEl(t, h) {
+  const b = t.banker;
+  const box = el('div', 'dk-bet');
+  box.append(sub('THE BET · ONE HORSE', h.isOne ? 'TODAY’S ONE' : ''));
+  const row = (k, price, chance, main) => {
+    const r = el('div', `dk-bet-row${main ? ' main' : ''}`);
+    r.append(el('span', 'k', k), el('span', 'p', odds(price)), el('span', 'c', chance),
+             el('span', 'v', price ? `${money(h.stake)} returns ${money(h.stake * price)}` : 'no price yet'));
+    box.append(r);
+  };
+  row('PLACE', b.place_odds, b.place_pct === null ? DASH : `${pct(b.place_pct)} · ${b.place_source}`, true);
+  row('WIN', b.win_odds, b.win_pct === null ? DASH : `${pct(b.win_pct)} · win pool`, false);
+  const low = t.flags.find((f) => f.code === 'model_below_top');
+  if (low) {
+    const flag = el('div', 'dk-flag', `LEAVE IT · ${low.detail}, so it cannot be today’s one: ${low.basis}.`);
+    box.append(flag);
+  }
+  const more = el('button', 'act ghost dk-more', h.withTicket ? 'HIDE THE Q + QP TICKET' : 'Q + QP TICKET WITH PARTNERS');
+  more.type = 'button';
+  more.addEventListener('click', h.onTicket);
+  box.append(more);
+  return box;
+}
+
 function ticketEl(t, h) {
   const box = el('div', 'dk-ticket');
   box.append(sub(`THE TICKET · ${t.pools.join(' + ')} · ${t.lines} LINES · ${money(t.cost)}`,
@@ -211,7 +241,7 @@ function ticketEl(t, h) {
     tab.append(tbody);
     box.append(tab);
   }
-  t.flags.filter((f) => f.code !== 'no_own_evidence').forEach((f) => {
+  t.flags.filter((f) => !['no_own_evidence', 'model_below_top'].includes(f.code)).forEach((f) => {
     const row = el('div', 'dk-flag', `${f.code.replace(/_/g, ' ').toUpperCase()} · ${f.detail}`);
     row.title = f.basis;
     box.append(row);
@@ -284,7 +314,8 @@ function decideEl(t, h) {
   note.addEventListener('input', () => h.onNote(note.value));
   box.append(note);
   const acts = el('div', 'dk-acts');
-  const take = el('button', 'act primary', t.edited ? 'TAKE WITH YOUR PARTNERS' : 'TAKE');
+  const take = el('button', 'act primary', !h.withTicket ? 'TAKE AS A MAIN HORSE'
+    : t.edited ? 'TAKE WITH YOUR PARTNERS' : h.onTicket ? 'TAKE WITH THIS TICKET' : 'TAKE');
   const pass = el('button', 'act', 'PASS');
   [take, pass].forEach((b) => { b.type = 'button'; b.disabled = h.busy; });
   take.addEventListener('click', () => h.onDecide('accept'));
@@ -297,6 +328,10 @@ function decideEl(t, h) {
   }
   box.append(acts);
   if (h.msg) box.append(el('div', 'no-match', h.msg));
+  if (h.dayClosed) {
+    box.append(el('div', 'dk-quiet', 'The first race has gone, so today’s one stands. Taking or passing this '
+      + 'is for your record.'));
+  }
   box.append(el('div', 'caveat', 'Nothing here places a bet. Strike it with HKJC; the statement '
     + 'import brings it into the ledger, and the desk matches it there.'));
   return box;

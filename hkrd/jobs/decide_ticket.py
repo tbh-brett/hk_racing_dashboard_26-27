@@ -34,6 +34,14 @@ HOW SURE, AND THE SENTENCE, ARE HIS CLAIM. `confidence` (strong, fair, weak) and
 Only a decision made in time writes one: a claim is a forecast, and the review
 keeps the ones written after the off apart.
 
+TAKING THE HORSE WITHOUT A TICKET. `bet="place"` takes it as his main horse and
+no more: no partners, so it needs no price and can be done the evening before,
+and it is stored as an accepted decision with nobody beside it, which
+`query/ticket_record` counts as a banker taken and never as a ticket struck.
+
+EVERY DECISION BEFORE THE FIRST RACE rewrites the day's list (`jobs/day_one`),
+in the same transaction.
+
 A flag never blocks a decision. What is refused is a ticket that describes
 nothing -- a banker not in the race, no partner, a partner named twice -- and a
 reason that is not in the vocabulary, which would be a tap nothing can score.
@@ -45,14 +53,15 @@ import json
 from pathlib import Path
 from typing import Any
 
-from hkrd.jobs import review_banker
-from hkrd.query import banker_record, suggest
+from hkrd.jobs import day_one as day_job, review_banker
+from hkrd.query import banker_record, day_one, suggest
 from hkrd.store import tickets
 from hkrd.store.connect import get_conn, transaction
 
-__all__ = ["decide", "DECISIONS", "DecisionClosed"]
+__all__ = ["decide", "DECISIONS", "BETS", "DecisionClosed"]
 
 DECISIONS = ("accept", "reject")
+BETS = ("ticket", "place")
 
 
 class DecisionClosed(RuntimeError):
@@ -63,14 +72,20 @@ def decide(date: str, race_no: int, banker_no: int, *, decision: str,
            partners: list[int] | None = None, unit_stake: float | None = None,
            account: str | None = None, reason: str | None = None,
            reasons: list[str] | None = None, confidence: str | None = None,
-           db: Path | None = None, now: dt.datetime | None = None) -> dict[str, Any]:
-    """Record one decision. Returns the decision as stored and the ticket it
-    was made on. Raises `suggest.TicketError` for a ticket that describes
-    nothing (`suggest.NotOnCard` when the race or runner is not stored) and
+           bet: str = "ticket", db: Path | None = None,
+           now: dt.datetime | None = None) -> dict[str, Any]:
+    """Record one decision. Returns the decision as stored, the ticket it was
+    made on and the day's one bet as it then stands. Raises
+    `suggest.TicketError` for a ticket that describes nothing
+    (`suggest.NotOnCard` when the race or runner is not stored) and
     `DecisionClosed` for a change after the pool shut."""
     if decision not in DECISIONS:
         raise suggest.TicketError(
             f"decision must be one of {', '.join(DECISIONS)}: {decision!r}")
+    if bet not in BETS:
+        raise suggest.TicketError(f"bet must be one of {', '.join(BETS)}: {bet!r}")
+    if bet == "place" and partners:
+        raise suggest.TicketError("a place bet is one horse: it has no partners")
     taps = sorted({str(x).strip() for x in reasons or []})
     unknown = [x for x in taps if x not in banker_record.REASON_LABEL]
     if unknown:
@@ -98,6 +113,8 @@ def decide(date: str, race_no: int, banker_no: int, *, decision: str,
         mine = seen
         if decision == "reject":
             kind, chosen = "rejected", []
+        elif bet == "place":
+            kind, chosen = "accepted", []
         elif partners:
             mine = suggest.ticket(date, race_no, banker_no, partners=partners,
                                   unit_stake=unit_stake, conn=conn)
@@ -126,14 +143,16 @@ def decide(date: str, race_no: int, banker_no: int, *, decision: str,
             tickets.save_decision(conn, {
                 "race_date": date, "race_no": race_no, "banker_no": banker_no,
                 "decision": kind, "account": account,
-                "unit_stake": mine["unit_stake"] if kind != "rejected" else None,
+                "unit_stake": mine["unit_stake"] if chosen else None,
                 "reason": (reason or "").strip() or None, "late": late,
                 "seen_json": json.dumps(seen, sort_keys=True),
                 "engine": suggest.ENGINE, "decided_at": stamp, "partners": chosen,
                 "reasons": taps})
+            day_job.relist(conn, date, now=now)
         stored = tickets.decision(conn, date, race_no, banker_no)
         stored.pop("seen_json")
         stored["late"] = bool(stored["late"])
-        return {"decision": stored, "ticket": {**mine, "decision": stored}}
+        return {"decision": stored, "ticket": {**mine, "decision": stored},
+                "day": day_one.today(date, conn=conn)}
     finally:
         conn.close()
