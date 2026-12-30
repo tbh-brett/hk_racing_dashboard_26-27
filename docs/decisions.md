@@ -1849,13 +1849,23 @@ reason for it is the horses above, not the average.
     them 49%, so it is still too low on a short-priced horse whose place price is long.
 - **Where no place price was captured, the place is read from the win price and says so.** It was blank.
 
-## The desk is for one bet a day, and the ticket moves behind a click
+## The desk is for a few strikes a day, and the ticket moves behind a click
 
 30 Dec 2026. The desk's first box was the multi and every horse opened onto a quinella ticket with four
-partners. The owner asked for one place bet a day instead: the horse he would make his main horse that the
-model likes best, if it has it in its top three. `docs/one-a-day.md` has the measurements and the rule.
+partners. The owner asked for one place bet a day, then for a few strikes with win, place and quinella place in
+portions, and that evening, with the season replayed, for "three yeses, no roll". `docs/strikes.md` has the
+measurements and the rule.
 
-- **The list and the stake close with the first race.** `day_list` keeps the model's figures as he saw them,
-  so a later score or a change of mind cannot move what the day's bet was.
-- **The record starts on 1 Jan 2027.** The 24 days the rule was found on are quoted beside it, not counted.
+- **A strike needs a race note, the model's top three and the owner's TAKE.** Main horses with a race note placed 80
+  times where the price expected 58.5, the ones without 75 against 80, and noted horses that were passed over ran to
+  their price. The model's cut makes it steadier and not richer.
+- **A race note is asked for by name, never by tier.** A fresh trial note outranks the entry under it in `book_tier`, so
+  the tier hides one; `evidence()` now says `race_note`.
+- **Everything closes with the first race.** `day_list` and `day_stake` keep it, so a later score, a change of mind or a
+  winner cannot move a strike except by the rule.
+- **The roll is there and starts off.** Every share of the last strike's profit came out behind the same stake each
+  time, and a running total gave the gain back.
+- **Dividends come in during the meeting,** four pools of them, because the roll needs them. `jobs/nightly` now
+  tells those from the full table.
+- **The record starts on 1 Jan 2027.** The 57 strikes the rule was tried on are quoted beside it, not counted.
 - **Kelvin's book keeps the multi and the open ticket.**

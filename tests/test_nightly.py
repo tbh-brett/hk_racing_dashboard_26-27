@@ -52,9 +52,9 @@ def _meeting(db, date: str, venue: str, *, races: int = 3,
             for n in range(1, races + 1) for h in (1, 2)])
         if dividends:
             upsert.upsert_dividends(conn, [
-                {"race_date": date, "race_no": n, "pool": "WIN",
-                 "combination": "1", "dividend": 25.0}
-                for n in range(1, races + 1)])
+                {"race_date": date, "race_no": n, "pool": pool,
+                 "combination": combo, "dividend": 25.0}
+                for n in range(1, races + 1) for pool, combo in (("WIN", "1"), ("TRIO", "1,2,3"))])
         # HKJC serves this exact sentence for every runner until the stewards'
         # comments are published, so an unpublished meeting has rows and no
         # content. Storing it and calling the meeting settled is what left
@@ -145,6 +145,22 @@ def test_a_double_settled_on_a_void_race_does_not_make_it_a_race_that_ran(db):
     conn.close()
     p = _plans(db)["2026-08-23"]
     assert not p.act and "settled, 3 races" in p.reason
+
+
+def test_the_four_pools_stored_during_the_meeting_are_not_the_whole_table(db):
+    """`fetch_run_races` stores win, place, quinella and quinella place minutes after
+    each race, for the desk. Read as "this race has paid", the evening's scrape
+    would never come for the tierce, the trio, the doubles or the Six Up."""
+    _meeting(db, "2026-08-25", "ST", dividends=False)
+    conn = get_conn(db)
+    with transaction(conn):
+        upsert.upsert_dividends(conn, [
+            {"race_date": "2026-08-25", "race_no": n, "pool": pool, "combination": combo,
+             "dividend_per_10": 25.0} for n in (1, 2, 3)
+            for pool, combo in (("WIN", "1"), ("PLACE", "1"), ("QIN", "1,2"), ("QPL", "1,2"))])
+    conn.close()
+    p = _plans(db)["2026-08-25"]
+    assert p.act and not p.comments_only and "3 without dividends" in p.reason
 
 
 def test_a_race_still_waiting_on_last_nights_results_is_not_void(db):

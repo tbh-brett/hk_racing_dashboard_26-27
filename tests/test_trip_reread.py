@@ -39,8 +39,9 @@ def db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
                                       "place": str(h), "win_odds": 3.0 * h, "running_positions": f"{h} {h} {h}",
                                       "section_times": "24.13; 22.33; 22.13"}
                                      for n in (1, 2) for h in (1, 2, 3)])
-        upsert.upsert_dividends(conn, [{"race_date": DATE, "race_no": n, "pool": "WIN", "combination": "1",
-                                        "dividend": 25.0} for n in (1, 2)])
+        upsert.upsert_dividends(conn, [{"race_date": DATE, "race_no": n, "pool": pool, "combination": combo,
+                                        "dividend": 25.0} for n in (1, 2)
+                                       for pool, combo in (("WIN", "1"), ("TRIO", "1,2,3"))])
     conn.close()
     _comments(path, PLACEHOLDER)
     rebuild_trip.rebuild(path, date=DATE)          # results night: the trips read from the placeholder

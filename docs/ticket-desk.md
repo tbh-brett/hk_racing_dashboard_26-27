@@ -5,7 +5,7 @@ the trials and the book and suggests Quinella + Quinella Place banker bets; I
 accept or reject; the bets are recorded, reviewed and scored after the results;
 I can say why one worked or failed, and whether that was the screen's fault.*
 
-*Since 30 Dec 2026 the desk opens on one place bet a day, and this ticket is behind a click: `docs/one-a-day.md`.*
+*Since 30 Dec 2026 the desk opens on the day's strikes, and this ticket is behind a click: `docs/strikes.md`.*
 
 This is the backend of the first part: the ticket, the decision and the record.
 There is no page yet, no tags or comments, and nothing learned.

@@ -63,23 +63,31 @@ def scorecard(account: str | None = None) -> dict:
 @router.get("/api/tickets/{date}")
 def meeting(date: str) -> dict:
     """One card: each race's candidate bankers with the ticket the engine
-    builds around each from the latest capture, the day's one bet as it stands
-    and how that rule has done."""
+    builds around each from the latest capture, the day's strikes as they stand
+    and how they have done."""
     out = suggest.meeting(_day(date, "date"))
     if not out["races"]:
         raise HTTPException(404, f"no card stored for {date}")
     return {**out, "day": day_one.today(date), "score": day_one.score()}
 
 
+@router.get("/api/tickets/{date}/day")
+def day(date: str) -> dict:
+    """The strikes and their record alone: what the desk asks for again while a
+    meeting is on, to show a roll as soon as the race before it has paid."""
+    date = _day(date, "date")
+    return {"day": day_one.today(date), "score": day_one.score()}
+
+
 @router.post("/api/tickets/{date}/stake")
 def stake(date: str, body: dict = Body(...)) -> dict:
-    """Set what goes on the day's one bet. 409 once the first race has gone."""
+    """Set how the day is played: any of `stake`, `strikes` and `roll`. 409 once
+    the first race has gone."""
     from hkrd.jobs import day_one as job
 
     try:
-        return job.set_stake(_day(date, "date"), body["stake"])
-    except KeyError as exc:
-        raise HTTPException(422, f"missing field: {exc.args[0]}") from exc
+        return job.set_plan(_day(date, "date"), stake=body.get("stake"),
+                            strikes=body.get("strikes"), roll=body.get("roll"))
     except suggest.NotOnCard as exc:
         raise HTTPException(404, str(exc)) from exc
     except job.DayClosed as exc:

@@ -1302,14 +1302,15 @@ CREATE TABLE IF NOT EXISTS ticket_reason (
     REFERENCES ticket_decision(race_date, race_no, banker_no)
 );
 
--- ── one bet a day (docs/one-a-day.md) ────────────────────────────────────────
+-- ── the day's strikes (docs/strikes.md) ──────────────────────────────────────
 
--- The horses he had taken on the desk before the day's first race that the
--- model had in its top three, with the model's figures as they stood then.
--- `query/day_one` reads today's one off it: the likeliest winner still running.
--- Rewritten whole with each decision until the first race goes, and never after
--- (`jobs/day_one`), so neither a change of mind at three o'clock nor a later
--- score can move what the day's bet was.
+-- The horses with all three yeses before the day's first race: taken on the desk,
+-- a race note of the owner's on it, and in the model's top three. With the model's
+-- figures and how sure the owner was as they stood then. `query/day_one` reads the day's strikes off it: the
+-- likeliest winners still running, one to a race. Rewritten whole with each
+-- decision until the first race goes, and never after (`jobs/day_one`), so
+-- neither a change of mind at three o'clock nor a later score can move them.
+-- `confidence` sets how much of a winner rolls onto the horse.
 CREATE TABLE IF NOT EXISTS day_list (
   race_date  TEXT    NOT NULL,
   race_no    INTEGER NOT NULL,
@@ -1319,17 +1320,21 @@ CREATE TABLE IF NOT EXISTS day_list (
   p_place    REAL,
   model_rank INTEGER NOT NULL,
   listed_at  TEXT    NOT NULL,           -- ISO-8601 UTC
+  confidence TEXT,                       -- strong | fair | weak, NULL where he did not say
   PRIMARY KEY (race_date, race_no, horse_no),
   FOREIGN KEY (race_date, race_no, horse_no)
     REFERENCES runners(race_date, race_no, horse_no)
 );
 
--- What he puts on it. RAW, his: set before the first race and refused after it.
--- A day with no row takes the last one set.
+-- How he plays them: the stake on each before any roll, how many a day, and
+-- whether a winner rolls. RAW, his: set before the first race and refused after
+-- it. A day with no row takes the last one set.
 CREATE TABLE IF NOT EXISTS day_stake (
   race_date TEXT PRIMARY KEY,
   stake     REAL NOT NULL CHECK (stake > 0),
-  set_at    TEXT NOT NULL                -- ISO-8601 UTC
+  set_at    TEXT NOT NULL,               -- ISO-8601 UTC
+  strikes   INTEGER NOT NULL DEFAULT 2,
+  roll      INTEGER NOT NULL DEFAULT 0   -- 1: part of a winner goes on the next strike that day
 );
 
 -- ── the banker review (docs/banker-review.md) ────────────────────────────────

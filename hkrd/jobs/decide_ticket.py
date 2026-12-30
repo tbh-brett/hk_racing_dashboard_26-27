@@ -75,7 +75,7 @@ def decide(date: str, race_no: int, banker_no: int, *, decision: str,
            bet: str = "ticket", db: Path | None = None,
            now: dt.datetime | None = None) -> dict[str, Any]:
     """Record one decision. Returns the decision as stored, the ticket it was
-    made on and the day's one bet as it then stands. Raises
+    made on and the day's strikes as they then stand. Raises
     `suggest.TicketError` for a ticket that describes nothing
     (`suggest.NotOnCard` when the race or runner is not stored) and
     `DecisionClosed` for a change after the pool shut."""

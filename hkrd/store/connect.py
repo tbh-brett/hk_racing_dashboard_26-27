@@ -155,6 +155,19 @@ def _migrate(conn: sqlite3.Connection) -> None:
         _migrate_race_tempo_day(conn)
         _migrate_runner_lane_probs(conn)
         _migrate_dividends_kind(conn)
+        _migrate_day_strikes(conn)
+
+
+def _migrate_day_strikes(conn: sqlite3.Connection) -> None:
+    """`day_list.confidence`, `day_stake.strikes` and `.roll` (docs/strikes.md): the tables were a
+    day old, and one bet a day, when the desk became a few strikes with a roll."""
+    if "confidence" not in (_columns(conn, "day_list") or {"confidence"}):
+        conn.execute("ALTER TABLE day_list ADD COLUMN confidence TEXT")
+    have = _columns(conn, "day_stake")
+    if have and "strikes" not in have:
+        conn.execute("ALTER TABLE day_stake ADD COLUMN strikes INTEGER NOT NULL DEFAULT 2")
+    if have and "roll" not in have:
+        conn.execute("ALTER TABLE day_stake ADD COLUMN roll INTEGER NOT NULL DEFAULT 0")
 
 
 def _migrate_dividends_kind(conn: sqlite3.Connection) -> None:

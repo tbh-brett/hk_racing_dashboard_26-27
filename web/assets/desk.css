@@ -26,7 +26,7 @@
 .dk-chips .race-chip .ok { color: var(--win); margin-left: 5px; font-size: var(--fs-xs); }
 .dk-chips .race-chip .one { color: var(--book); margin-left: 5px; font-size: var(--fs-xs); }
 
-/* ── today's one (desk-one.js) ──────────────────────────────────────────── */
+/* ── the day's strikes (desk-one.js) ────────────────────────────────────── */
 .dk-one { margin-bottom: var(--sp-3); border: 1px solid var(--line-2); font-family: var(--font-mono); font-size: var(--fs-sm); }
 .dk-one > div { padding: 8px 12px; border-top: 1px solid var(--line); }
 .dk-one > div:first-child { border-top: 0; }
@@ -36,16 +36,23 @@
 .dk-one-hd .what, .dk-one-hd .at { color: var(--text-dim); font-size: var(--fs-xs); letter-spacing: .08em; }
 .dk-one-hd .at { margin-left: auto; }
 .dk-one > .dk-one-none { padding-right: max(12px, calc(100% - 96ch)); color: var(--text-2); font-family: var(--font); font-size: var(--fs); line-height: 1.5; }
-.dk-one-horse { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-4); }
-.dk-one-horse button {
+.dk-strike-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-4); }
+.dk-strike-top .i { width: 10px; color: var(--text-dim); }
+.dk-strike-top button {
   padding: 0; border: 0; background: none; color: var(--text); cursor: pointer;
-  font: 600 17px/1.4 var(--font-mono); text-align: left;
+  font: 600 16px/1.4 var(--font-mono); text-align: left;
 }
-.dk-one-horse button:hover { text-decoration: underline; text-underline-offset: 3px; }
-.dk-one-horse .m { color: var(--text-muted); }
-.dk-one-horse .bet { margin-left: auto; color: var(--text-2); }
-.dk-one-horse .bet b { color: var(--text); font-weight: 600; }
-.dk-one-horse .bet b.won { color: var(--win); }
+.dk-strike-top button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.dk-strike-top .m { color: var(--text-muted); }
+.dk-strike-top .end { margin-left: auto; }
+.dk-strike-top .end b { color: var(--text); font-weight: 600; }
+.dk-strike-top .end b.won { color: var(--win); }
+.dk-strike-parts { display: flex; flex-wrap: wrap; gap: 3px var(--sp-6); margin: 5px 0 1px 24px; color: var(--text-2); }
+.dk-strike-parts .k { margin-right: 7px; }
+.dk-strike-parts b { color: var(--text); font-weight: 600; }
+.dk-strike-parts .w { color: var(--text-muted); }
+.dk-strike-parts .n { color: var(--text-dim); }
+.dk-strike-note { margin: 3px 0 0 24px; color: var(--text-dim); font-size: var(--fs-xs); }
 .dk-one-next { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
 .dk-one-next .v { color: var(--text-muted); }
 .dk-one-short .chips { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: 6px; padding: 0; }
@@ -56,6 +63,9 @@
   color: var(--text); font-family: var(--font-mono); font-size: var(--fs-sm);
 }
 .dk-one-stake .n { color: var(--text-dim); font-size: var(--fs-xs); }
+.dk-one-stake .gap { margin-left: var(--sp-5); }
+.dk-one-stake .act.on { color: var(--page-accent); border-color: var(--page-accent-ground); }
+.dk-one-stake .rule { flex-basis: 100%; color: var(--text-dim); font-size: var(--fs-xs); }
 .dk-score {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--sp-4); margin: 0 0 var(--sp-4);
   color: var(--text-2); font-family: var(--font-mono); font-size: var(--fs-sm);
@@ -181,9 +191,8 @@
   font-family: var(--font-mono); font-size: var(--fs-sm);
 }
 .dk-bet-row .p, .dk-bet-row .v { text-align: right; }
+.dk-bet-row .p { color: var(--text); font-weight: 600; }
 .dk-bet-row .c { color: var(--text-dim); }
-.dk-bet-row.main { color: var(--text); font-weight: 600; }
-.dk-bet-row.main .c { color: var(--text-muted); font-weight: 400; }
 
 .dk-lines td, .dk-lines th { padding: 3px 6px; }
 .dk-under { color: var(--text-faint); }
