@@ -34,9 +34,9 @@ ENGINE = "ticket-1.0"
 ENGINE_FROM = "2026-11-17"
 UNIT_STAKE = 10.0          # HKJC's minimum a line
 PARTNERS = 4               # the owner's median this season; nothing measured prefers another
-# His horses the model has this high or higher have placed more than their prices
-# said; below it they have not (docs/strikes.md, and September went the other
-# way). `query/day_one` leaves the rest off the day's list.
+# Of the owner's main horses with a race note, the ones the model has this high or
+# higher placed more often and swung less; the rest paid as well, on a few long prices
+# (docs/strikes.md). `query/day_one` leaves the rest off the day's list.
 MODEL_TOP = 3
 # A strike's quinella place is with this many of the shortest-priced others. Over
 # 30,642 horses since 2019 a pair with those two returned 0.87 on the dollar,
@@ -57,10 +57,14 @@ FLAGS = {
     "qin_only": "HKJC runs no quinella place pool in a field under seven",
     "no_market": "no price has been captured for this race yet, so nothing is ranked",
     "banker_unpriced": "the market is open and this runner has no price",
-    "model_below_top": "from 6 Sep to 29 Dec 2026 your main horses the model had fourth or "
-                       "lower placed 32 of 127 where the price expected 34, and in its top "
-                       "three 64 of 116 where it expected 50. September went the other way: "
-                       "8 of the 22 it had fourth or lower won",
+    "no_race_note": "from 1 Apr to 29 Dec 2026 your main horses with a race note placed 80 of "
+                    "172 where the price expected 58.5, and the ones without placed 75 of 221 "
+                    "where it expected 80. Thirteen of those had only a trial note, and one "
+                    "placed",
+    "model_below_top": "of your main horses with a race note from 1 Apr to 29 Dec 2026, those in "
+                       "its top three placed 46 of 71 where the price expected 31, and the rest "
+                       "34 of 101 where it expected 27. The rest paid as well, on a few "
+                       "long-priced winners, so this keeps the strikes steadier, not richer",
 }
 
 

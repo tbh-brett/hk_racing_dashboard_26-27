@@ -1304,9 +1304,9 @@ CREATE TABLE IF NOT EXISTS ticket_reason (
 
 -- ── the day's strikes (docs/strikes.md) ──────────────────────────────────────
 
--- The horses he had taken on the desk before the day's first race that the
--- model had in its top three, with the model's figures and how sure he was as
--- they stood then. `query/day_one` reads the day's strikes off it: the
+-- The horses with all three yeses before the day's first race: taken on the desk,
+-- a race note of the owner's on it, and in the model's top three. With the model's
+-- figures and how sure the owner was as they stood then. `query/day_one` reads the day's strikes off it: the
 -- likeliest winners still running, one to a race. Rewritten whole with each
 -- decision until the first race goes, and never after (`jobs/day_one`), so
 -- neither a change of mind at three o'clock nor a later score can move them.
@@ -1334,7 +1334,7 @@ CREATE TABLE IF NOT EXISTS day_stake (
   stake     REAL NOT NULL CHECK (stake > 0),
   set_at    TEXT NOT NULL,               -- ISO-8601 UTC
   strikes   INTEGER NOT NULL DEFAULT 2,
-  roll      INTEGER NOT NULL DEFAULT 1   -- 1: part of a winner goes on the next strike that day
+  roll      INTEGER NOT NULL DEFAULT 0   -- 1: part of a winner goes on the next strike that day
 );
 
 -- ── the banker review (docs/banker-review.md) ────────────────────────────────

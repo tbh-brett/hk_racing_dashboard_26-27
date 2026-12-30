@@ -9,8 +9,9 @@
  *                  number is green at break-even, red below the market. All
  *                  fourteen facts fold out.
  *   the strike     what a strike on it puts to win, to place and on the two
- *                  quinella places, and returns at these prices; and whether the
- *                  model has it low enough to leave.
+ *                  quinella places, and returns at these prices; and why it cannot
+ *                  be one, with no race note of yours or fourth or lower with the
+ *                  model.
  *   the ticket     behind a click (always open in Kelvin's book): the engine's
  *                  partners by the pool that pays them, what each line returns
  *                  alone, the flags; tap runners to change them.
@@ -116,7 +117,7 @@ function sub(title, note) {
 }
 
 /** h: {race, raceDate, gone, all, onAll, taps, note, onNote, sure, onSure, busy,
- *       msg, reasons, runners, base, isStrike, dayClosed, withTicket, onTicket,
+ *       msg, reasons, runners, base, rolls, isStrike, dayClosed, withTicket, onTicket,
  *       onReprice(partners|null), onDecide(kind)} */
 export function detailEl(t, h) {
   const box = el('div', 'dk-detail');
@@ -185,11 +186,14 @@ function recordEl(t, h) {
   return box;
 }
 
+/** What keeps a horse from being a strike (query/day_one). It can still be taken. */
+const NOT_A_STRIKE = ['no_race_note', 'model_below_top'];
+
 /** One horse, at your stake before any roll. */
 function betEl(t, h) {
   const b = t.banker;
   const box = el('div', 'dk-bet');
-  box.append(sub('A STRIKE ON IT', h.isStrike ? 'STRUCK' : 'BEFORE ANY ROLL'));
+  box.append(sub('A STRIKE ON IT', h.isStrike ? 'STRUCK' : h.rolls ? 'BEFORE ANY ROLL' : ''));
   const row = (k, amount, price, what) => {
     const r = el('div', 'dk-bet-row');
     r.append(el('span', 'k', k), el('span', 'p', money(amount)), el('span', 'c', what),
@@ -202,11 +206,9 @@ function betEl(t, h) {
     (t.beside?.length ? t.beside : [null, null]).forEach((o) => row('QPL', h.base.QPL, o?.qpl_odds,
       o ? `with #${o.horse_no} ${o.horse_name}` : 'with one of the two shortest-priced others'));
   }
-  const low = t.flags.find((f) => f.code === 'model_below_top');
-  if (low) {
-    const flag = el('div', 'dk-flag', `LEAVE IT · ${low.detail}, so it is not struck: ${low.basis}.`);
-    box.append(flag);
-  }
+  t.flags.filter((f) => NOT_A_STRIKE.includes(f.code)).forEach((f) => {
+    box.append(el('div', 'dk-flag', `LEAVE IT · ${f.detail}, so it is not struck: ${f.basis}.`));
+  });
   const more = el('button', 'act ghost dk-more', h.withTicket ? 'HIDE THE Q + QP TICKET' : 'Q + QP TICKET WITH PARTNERS');
   more.type = 'button';
   more.addEventListener('click', h.onTicket);
@@ -246,7 +248,7 @@ function ticketEl(t, h) {
     tab.append(tbody);
     box.append(tab);
   }
-  t.flags.filter((f) => !['no_own_evidence', 'model_below_top'].includes(f.code)).forEach((f) => {
+  t.flags.filter((f) => !['no_own_evidence', ...NOT_A_STRIKE].includes(f.code)).forEach((f) => {
     const row = el('div', 'dk-flag', `${f.code.replace(/_/g, ' ').toUpperCase()} · ${f.detail}`);
     row.title = f.basis;
     box.append(row);

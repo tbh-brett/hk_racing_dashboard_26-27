@@ -1,13 +1,17 @@
-"""The day's strikes: his horses, the model's cut, a split fixed before racing, a roll.
+"""The day's strikes: three yeses, a split fixed before racing, a roll that starts off.
 
 Under test, each because the easy version would quietly break the rule:
 
-  * the strikes are the likeliest winners among the horses HE TOOK that the
-    model has in its top three, one to a race, as many as he plays;
+  * the strikes are the likeliest winners among the horses the owner TOOK that
+    carry a race note of the owner's and that the model has in its top three, one
+    to a race, as many as are played;
+  * a trial note alone is not a race note, and never hides one either: the tier
+    of a horse with both reads NOTE;
   * the list, the stake, the number and the roll close with the day's first
     race: a take, a pass, a new score or a new stake after it changes nothing;
-  * a winner rolls part of its PROFIT onto the next strike that day, by how sure
-    he was before racing; a loser rolls nothing, and a new day starts at the stake;
+  * the roll is off until it is turned on; then a winner puts part of its PROFIT on
+    the next strike that day, by how sure the owner was before racing; a loser
+    rolls nothing, and a new day starts at the stake;
   * a roll waiting for a dividend says so and never guesses;
   * every stake is in HKJC's $10 units, and settles at the final dividends;
   * a horse can be taken with no price and no partners, and that is a banker
@@ -48,6 +52,8 @@ def db(tmp_path, monkeypatch):
     with transaction(conn):
         _card(conn, DAY)
         _card(conn, NEXT)
+        for name in {name for runners in CARD.values() for _, name, _ in runners}:
+            _book(conn, name)                                    # a race note on every horse
     yield conn
     conn.close()
 
@@ -60,6 +66,27 @@ def _card(conn, date):
             conn.execute("INSERT INTO runners (race_date, race_no, horse_no, horse_name) "
                          "VALUES (?, ?, ?, ?)", (date, n, h, name))
             _score(conn, date, n, h, p)
+
+
+def _book(conn, name, origin="owner", adopted=None):
+    conn.execute("INSERT INTO blackbook (id, horse_name, added_date, status, reasoning, origin, "
+                 "adopted_date) VALUES (?, ?, '2026-11-01', 'active', 'checked in the straight', "
+                 "?, ?)", (f"bb_{name}", name, origin, adopted))
+
+
+def _trial_note(conn, name):
+    conn.execute("INSERT INTO trial_notes (horse_name, trial_date, trial_no, note, written_at) "
+                 "VALUES (?, '2026-12-20', 1, 'moved well', '2026-12-20T08:00:00+00:00')", (name,))
+
+
+def _run_note(conn, name, written="2026-12-21T08:00:00+00:00"):
+    """A note on its last start, which was on 20 Dec."""
+    conn.execute("INSERT OR IGNORE INTO races (race_date, race_no, venue, distance, off_time) "
+                 "VALUES ('2026-12-20', 1, 'ST', 1200, '12:30')")
+    conn.execute("INSERT INTO runners (race_date, race_no, horse_no, horse_name, place) "
+                 "VALUES ('2026-12-20', 1, 1, ?, 5)", (name,))
+    conn.execute("INSERT INTO run_notes VALUES (?, '2026-12-20', 1, 'never clear', ?)",
+                 (name, written))
 
 
 def _score(conn, date, n, h, p):
@@ -134,8 +161,39 @@ def test_a_horse_the_model_has_fourth_or_lower_is_taken_but_never_struck(db):
     assert day["taken"] == 1 and day["strikes"] == [] and day["next"] == []
     flags = {f["code"]: f for f in suggest.ticket(DAY, 1, 4, conn=db)["flags"]}
     assert flags["model_below_top"]["detail"] == "the model has it #4"
-    assert "September went the other way" in flags["model_below_top"]["basis"]
+    assert "steadier, not richer" in flags["model_below_top"]["basis"]
     assert "model_below_top" not in {f["code"] for f in suggest.ticket(DAY, 1, 3, conn=db)["flags"]}
+
+
+@pytest.mark.parametrize("notes, struck, said", [
+    ([], False, "no note of yours on it"),
+    (["trial"], False, "only a trial note of yours on it"),
+    (["system"], False, "only the system's entry on it"),
+    (["system", "trial"], False, "only a trial note of yours on it"),
+    (["book"], True, None),
+    (["adopted"], True, None),                                   # the system's, kept by the owner
+    (["run"], True, None),
+    (["system", "run"], True, None),                             # whoever booked it
+    (["book", "trial"], True, None)])                            # reads NOTE, and still counts
+def test_a_strike_needs_a_race_note_and_a_trial_note_is_not_one(db, notes, struck, said):
+    db.execute("DELETE FROM blackbook WHERE horse_name = 'R1H1'")
+    for kind in notes:
+        {"trial": _trial_note, "run": _run_note, "book": _book,
+         "system": lambda c, n: _book(c, n, origin="system"),
+         "adopted": lambda c, n: _book(c, n, origin="system", adopted="2026-12-01"),
+         }[kind](db, "R1H1")
+    day = _take(1, 1)["day"]
+    assert day["taken"] == 1 and _names(day) == (["R1H1"] if struck else [])
+    t = suggest.ticket(DAY, 1, 1, conn=db)
+    flags = {f["code"]: f["detail"] for f in t["flags"]}
+    assert flags.get("no_race_note") == said
+    assert bool(t["evidence"] and t["evidence"]["race_note"]) is struck
+
+
+def test_a_run_note_written_after_the_off_is_not_one(db):
+    db.execute("DELETE FROM blackbook WHERE horse_name = 'R1H1'")
+    _run_note(db, "R1H1", written=f"{DAY}T04:31:00+00:00")       # 12:31, a minute after it went
+    assert _take(1, 1)["day"]["strikes"] == []
 
 
 def test_passing_it_or_filing_it_to_kelvin_takes_it_off(db):
@@ -218,6 +276,11 @@ def test_the_quinella_place_is_with_the_two_shortest_priced_others(db):
 
 # ── the roll ─────────────────────────────────────────────────────────────────
 
+@pytest.fixture()
+def rolling(db):
+    job.set_plan(DAY, roll=True)
+
+
 def _won(db, n=1, **kw):
     """Race n won by its #1: $80 at 4.2, $160 at 1.4, $40 on the pair with #2 at 3."""
     _shut(db, n, **kw)
@@ -230,7 +293,7 @@ PROFIT = 80 * 4.2 + 160 * 1.4 + 40 * 3.0 - 320                   # 360
 
 @pytest.mark.parametrize("sure, share", [("strong", 1 / 2), ("fair", 1 / 3), ("weak", 1 / 4),
                                          (None, 1 / 4)])
-def test_a_winner_rolls_part_of_its_profit_by_how_sure_he_is_of_the_next(db, sure, share):
+def test_a_winner_rolls_part_of_its_profit_by_how_sure_he_is_of_the_next(db, rolling, sure, share):
     _take(1, 1, confidence="weak")
     _take(3, 2, confidence=sure)
     _won(db)
@@ -241,7 +304,7 @@ def test_a_winner_rolls_part_of_its_profit_by_how_sure_he_is_of_the_next(db, sur
     assert second["staked"] == want["WIN"] + want["PLACE"] + 2 * want["QPL"] > 320
 
 
-def test_a_loser_rolls_nothing_and_a_new_day_starts_again(db):
+def test_a_loser_rolls_nothing_and_a_new_day_starts_again(db, rolling):
     _take(1, 2, confidence="strong")
     _take(3, 2, confidence="strong")
     _shut(db, 1)
@@ -254,7 +317,7 @@ def test_a_loser_rolls_nothing_and_a_new_day_starts_again(db):
     assert day_one.today(NEXT, conn=db)["strikes"][0]["staked"] == 320.0
 
 
-def test_a_roll_waits_for_the_dividend_and_says_so(db):
+def test_a_roll_waits_for_the_dividend_and_says_so(db, rolling):
     _take(1, 1, confidence="strong")
     _take(3, 2, confidence="strong")
     _shut(db, 1)
@@ -265,15 +328,23 @@ def test_a_roll_waits_for_the_dividend_and_says_so(db):
     assert second["staked"] == 320.0
 
 
-def test_the_roll_can_be_turned_off(db):
+def test_the_roll_starts_off(db):
     _take(1, 1)
     _take(3, 2, confidence="strong")
-    job.set_plan(DAY, roll=False)
     _won(db)
-    assert [s["roll"] for s in day_one.today(DAY, conn=db)["strikes"]] == [None, None]
+    first, second = day_one.today(DAY, conn=db)["strikes"]
+    assert first["profit"] == PROFIT and second["roll"] is None and second["staked"] == 320.0
+    got = day_one.score(conn=db)["strikes"]
+    assert got["flat"] == got["rolled"] == PROFIT
 
 
-def test_there_is_no_cap_on_a_roll(db):
+def test_the_roll_stays_as_it_was_left(db, rolling):
+    assert day_one.today(NEXT, conn=db)["plan"]["roll"] is True
+    job.set_plan(DAY, roll=False)
+    assert day_one.today(NEXT, conn=db)["plan"]["roll"] is False
+
+
+def test_there_is_no_cap_on_a_roll(db, rolling):
     _take(1, 1)
     _take(3, 2, confidence="strong")
     _shut(db, 1)
@@ -300,10 +371,10 @@ def test_nothing_after_the_first_race_moves_a_strike(db):
 
 def test_how_it_is_played_is_fixed_by_the_first_race_and_carries_to_the_next_day(db):
     assert day_one.today(DAY, conn=db)["plan"] == {
-        "stake": 320.0, "strikes": 2, "roll": True, "source": "usual", "set_for": None}
+        "stake": 320.0, "strikes": 2, "roll": False, "source": "usual", "set_for": None}
     job.set_plan(DAY, stake=160)
     assert job.set_plan(DAY, strikes=3)["plan"] == {                # the stake is kept
-        "stake": 160.0, "strikes": 3, "roll": True, "source": "today", "set_for": DAY}
+        "stake": 160.0, "strikes": 3, "roll": False, "source": "today", "set_for": DAY}
     _shut(db, 1)
     with pytest.raises(job.DayClosed, match=r"\$160 a strike stands"):
         job.set_plan(DAY, stake=5000)
@@ -338,13 +409,13 @@ def test_a_day_old_table_gains_its_columns(tmp_path):
     conn.execute("INSERT INTO day_stake VALUES (?, 120, 'x')", (DAY,))
     init_db(conn)
     init_db(conn)
-    assert tuple(conn.execute("SELECT stake, strikes, roll FROM day_stake").fetchone()) == (120, 2, 1)
+    assert tuple(conn.execute("SELECT stake, strikes, roll FROM day_stake").fetchone()) == (120, 2, 0)
     conn.close()
 
 
 # ── the record ───────────────────────────────────────────────────────────────
 
-def test_the_record_settles_flat_and_rolled_at_the_final_dividends(db):
+def test_the_record_settles_flat_and_rolled_at_the_final_dividends(db, rolling):
     empty = day_one.score(conn=db)["strikes"]
     assert (empty["n"], empty["waiting"], empty["per_dollar"], empty["flat"]) == (0, 0, None, 0)
     _take(1, 1, confidence="strong")
@@ -416,7 +487,7 @@ def client(db):
 def test_the_card_carries_the_day_and_its_record(client):
     body = client.get(f"/api/tickets/{DAY}").json()
     assert body["day"]["first_off"] == "12:30" and body["day"]["strikes"] == []
-    assert body["score"]["since"] == day_one.START and body["score"]["found"]["strikes"] == 56
+    assert body["score"]["since"] == day_one.START and body["score"]["found"]["strikes"] == 57
     got = client.post(f"/api/tickets/{DAY}/1/1/decision", json={"decision": "accept",
                                                               "bet": "place"})
     assert got.status_code == 200 and _names(got.json()["day"]) == ["R1H1"]
@@ -431,7 +502,7 @@ def test_the_day_can_be_asked_for_alone_while_a_meeting_is_on(client, db):
 
 def test_the_stake_route_refuses_with_real_status_codes(client, db):
     url = f"/api/tickets/{DAY}/stake"
-    assert client.post(url, json={"stake": 160, "roll": False}).json()["plan"]["roll"] is False
+    assert client.post(url, json={"stake": 160, "roll": True}).json()["plan"]["roll"] is True
     assert client.post(url, json={}).status_code == 422
     assert client.post(url, json={"stake": 0}).status_code == 422
     assert client.post("/api/tickets/2031-01-01/stake", json={"stake": 50}).status_code == 404

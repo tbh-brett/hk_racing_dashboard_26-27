@@ -14,7 +14,8 @@
  *   the table        your candidates side by side: how strong your evidence is
  *                    and when you wrote it, the place pool's chance, the pace
  *                    model's chance of leading, and the model's rank and chance
- *                    of winning: LEAVE on one it has fourth or lower.
+ *                    of winning. NO RACE NOTE and LEAVE mark the ones that cannot
+ *                    be a strike: no race note of yours, or fourth or lower.
  *   one row opened   your words, your record, the strike, TAKE or PASS, and
  *                    the Q + QP ticket behind a click (desk-detail.js).
  *   the multi        how often the bankers you have taken would ALL place —
@@ -110,8 +111,12 @@ function candidates(race) {
 
 const taken = (t) => t.decision && !t.decision.late && t.decision.decision !== 'rejected';
 const kelvins = () => S.account === 'kelvin';
-/** A horse the model has below its top three: it can be taken, never a strike. */
-const leave = (b) => Boolean(b.model_rank) && b.model_rank > S.data.day.top;
+/** The two things that keep a horse from being a strike, though it can still be
+ *  taken: the model has it below its top three, or it carries no race note of yours
+ *  (a trial note alone is not one). Kelvin's book has no strikes, so no notes to miss. */
+const low = (b) => Boolean(b.model_rank) && b.model_rank > S.data.day.top;
+const unnoted = (t) => !kelvins() && !t.evidence?.race_note;
+const basis = (t, code) => t.flags.find((f) => f.code === code)?.basis ?? '';
 const strikeIn = (raceNo) => (kelvins() ? undefined : S.data.day.strikes.find((s) => s.race_no === raceNo));
 const isStrike = (raceNo, horseNo) => strikeIn(raceNo)?.horse_no === horseNo;
 const go = (raceNo, horseNo) => { S.race = raceNo; S.open = key(raceNo, horseNo); draw(); };
@@ -132,7 +137,8 @@ function draw() {
         + 'lead. Open one, say in a line what has to happen, how sure you are, and TAKE or PASS. '
         + 'After it: one tap for what decided each of your bankers.'
       : 'Before the first race: open your horses, say in a line what has to happen and how sure you are, '
-        + 'and TAKE the ones you would make your main horse. The likeliest of them become the day’s strikes. '
+        + 'and TAKE the ones you would make your main horse. One with your race note that the model has in its '
+        + 'top three can be a strike. '
         + 'After each race: one tap for what decided each of your bankers.'));
   if (S.error) { host.append(el('div', 'no-match', `DESK FAILED TO LOAD — ${S.error}`)); return; }
   if (!S.data) { host.append(el('div', 'empty-line', 'LOADING')); return; }
@@ -154,7 +160,7 @@ function todayEl() {
   const beside = (s) => (race(s.race_no) ? candidates(race(s.race_no)) : [])
     .find((c) => c.banker.horse_no === s.horse_no)?.beside ?? [];
   const shortlist = S.data.races.filter((r) => !r.gone).flatMap((r) => candidates(r)
-    .filter((c) => c.evidence?.own && !c.decision && c.banker.model_rank && !leave(c.banker))
+    .filter((c) => c.evidence?.race_note && !c.decision && c.banker.model_rank && !low(c.banker))
     .map((c) => ({ race_no: r.race_no, ...c.banker })))
     .sort((a, b) => b.model_win_pct - a.model_win_pct);
   return strikesEl(day, {
@@ -300,7 +306,7 @@ function tableEl(race, list, topLead) {
   list.forEach((t) => {
     const b = t.banker;
     const k = key(race.race_no, b.horse_no);
-    const tr = el('tr', `dk-row${S.open === k ? ' open' : ''}${leave(b) ? ' leave' : ''}`);
+    const tr = el('tr', `dk-row${S.open === k ? ' open' : ''}${low(b) || unnoted(t) ? ' leave' : ''}`);
     tr.append(el('td', 'caret', S.open === k ? '▾' : '▸'));
     const name = el('td', 'name');
     name.append(el('span', null, `#${b.horse_no} ${b.horse_name ?? ''}`));
@@ -314,6 +320,11 @@ function tableEl(race, list, topLead) {
     evTd.append(el('span', null, e.text));
     if (e.when) evTd.append(el('span', 'w', e.when));
     evTd.title = e.title;
+    if (unnoted(t)) {
+      const none = el('span', 'dk-leave', 'NO RACE NOTE');
+      none.title = basis(t, 'no_race_note');
+      evTd.append(none);
+    }
     tr.append(evTd);
     const pl = el('td', 'num');
     pl.append(el('b', null, pct(b.place_pct)));
@@ -324,9 +335,9 @@ function tableEl(race, list, topLead) {
     const md = el('td', 'num');
     md.append(el('b', null, b.model_rank ? `#${b.model_rank}` : DASH));
     if (b.model_rank) md.append(el('span', 'n', ` ${pct(b.model_win_pct)}`));
-    if (leave(b)) md.append(el('span', 'dk-leave', 'LEAVE'));
+    if (low(b)) md.append(el('span', 'dk-leave', 'LEAVE'));
     md.title = !b.model_rank ? 'the model has not scored it'
-      : leave(b) ? t.flags.find((f) => f.code === 'model_below_top')?.basis ?? ''
+      : low(b) ? basis(t, 'model_below_top')
         : 'the model’s rank in the race, and its chance of winning';
     tr.append(md);
     tr.append(lastTd(race, t));
@@ -362,7 +373,8 @@ function openEl(race, t) {
     race, raceDate: S.date, gone: race.gone, all: S.all.has(k), runners: race.runners,
     reasons: S.data.reasons, taps: S.taps.get(k), note: S.notes.get(k), busy: S.busy.has(k),
     sure: S.sure.get(k), onSure: (v) => { S.sure.set(k, v); draw(); },
-    msg: S.msg.get(k), base: S.data.day.base, isStrike: isStrike(race.race_no, t.banker.horse_no),
+    msg: S.msg.get(k), base: S.data.day.base, rolls: S.data.day.plan.roll,
+    isStrike: isStrike(race.race_no, t.banker.horse_no),
     dayClosed: !kelvins() && S.data.day.closed, withTicket: kelvins() || S.withTicket.has(k),
     onTicket: kelvins() ? null : () => {
       if (S.withTicket.has(k)) S.withTicket.delete(k); else S.withTicket.add(k);

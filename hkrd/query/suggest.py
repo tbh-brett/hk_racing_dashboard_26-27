@@ -171,6 +171,12 @@ def _assemble(date: str, race_no: int, banker_no: int, prices: dict[str, Any],
                        "not in your book, and no trial or run note of yours since "
                        "its last run"),
             "basis": FLAGS["no_own_evidence"]})
+    if not (ev and ev["race_note"]):
+        t["flags"].append({
+            "code": "no_race_note",
+            "detail": ("only a trial note of yours on it" if ev and ev["own"] else
+                       "only the system's entry on it" if ev else "no note of yours on it"),
+            "basis": FLAGS["no_race_note"]})
     return {"race_date": date, "race_no": race_no, **t, "evidence": ev,
             "captured": {"win": prices["win_at"],
                          "pairs": prices["pair_at"].get(t["partner_source"])}}

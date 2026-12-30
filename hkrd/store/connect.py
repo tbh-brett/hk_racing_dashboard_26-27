@@ -167,7 +167,7 @@ def _migrate_day_strikes(conn: sqlite3.Connection) -> None:
     if have and "strikes" not in have:
         conn.execute("ALTER TABLE day_stake ADD COLUMN strikes INTEGER NOT NULL DEFAULT 2")
     if have and "roll" not in have:
-        conn.execute("ALTER TABLE day_stake ADD COLUMN roll INTEGER NOT NULL DEFAULT 1")
+        conn.execute("ALTER TABLE day_stake ADD COLUMN roll INTEGER NOT NULL DEFAULT 0")
 
 
 def _migrate_dividends_kind(conn: sqlite3.Connection) -> None:

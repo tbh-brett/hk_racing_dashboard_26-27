@@ -1,14 +1,15 @@
 /* desk-one.js — the day's strikes, at the top of the desk.
  *
- * The rule is the server's (query/day_one, docs/strikes.md): of the horses you
- * TAKE before the first race, the likeliest winners among those the model has
- * in its top three, one to a race. Each is part win, part place and part
- * quinella place with the two shortest-priced others, and part of a winner's
- * profit rolls onto the next strike that day, by how sure you were. This draws
- * them in the order they run, what to put on each, what came back, how you are
- * playing the day until the first race fixes it, and how the strikes have done
- * since the rule was written down. Until the first race it also lists your
- * horses still to decide that the model has in its top three.
+ * The rule is the server's (query/day_one, docs/strikes.md). A strike needs three
+ * yeses: a race note of yours, the model's top three, and your TAKE before the
+ * first race. The likeliest winners of those are struck, one to a race. Each is
+ * part win, part place and part quinella place with the two shortest-priced
+ * others; the roll starts off, and turned on it puts part of a winner's profit on
+ * the next strike that day, by how sure you were. This draws them in the order
+ * they run, what to put on each, what came back, how you are playing the day until
+ * the first race fixes it, and how the strikes have done since the rule was
+ * written down. Until the first race it also lists your horses that have the
+ * first two yeses and wait for the third.
  *
  * Kelvin's book keeps the multi here instead (desk.js): his tickets are multis.
  */
@@ -32,14 +33,15 @@ function headEl(day) {
 /** What to say while there is no horse to show. */
 function nothing(day) {
   if (day.closed) {
-    return day.taken ? 'No horse you took before the first race was in the model’s top three: no strikes today.'
+    return day.taken ? 'No horse you took before the first race had all three yeses: no strikes today.'
       : 'Nothing was taken before the first race: no strikes today.';
   }
   const n = day.plan.strikes;
-  return day.taken ? `You have taken ${day.taken}, none of them in the model’s top three: no strike yet.`
-    : 'Open your horses, say how sure you are and TAKE the ones you would make your main horse. '
-      + (n === 1 ? 'The one the model thinks likeliest to win, if it has it in its top three, is your strike.'
-        : `The ${n === 2 ? 'two' : 'three'} the model thinks likeliest to win, of those it has in its top three, are your strikes.`);
+  return day.taken ? `You have taken ${day.taken}, none with both your race note and the model’s top three: no strike yet.`
+    : 'A strike needs three yeses: your race note, the model’s top three, and you. '
+      + 'TAKE the horses you would make your main horse. '
+      + (n === 1 ? 'Of those with all three, the one likeliest to win is your strike.'
+        : `Of those with all three, the ${n === 2 ? 'two' : 'three'} likeliest to win are your strikes.`);
 }
 
 /** Where a strike's stake comes from: the base, and any roll from the one before. */
@@ -99,17 +101,17 @@ function nextEl(day) {
   return box;
 }
 
-/** The ones still to decide stay up until the first race: the rule is about
- *  every horse you would make your main horse, not the first ones you take. */
+/** The ones with your race note and the model's top three, waiting for you. They
+ *  stay up until the first race: the rule is about every horse you would make your
+ *  main horse, not the first ones you take. */
 function shortlistEl(day, h) {
   const box = el('div', 'dk-one-short');
   if (!h.shortlist.length) {
-    box.append(el('span', 'k', day.taken ? 'NONE OF YOUR OTHER HORSES IS IN THE MODEL’S TOP THREE'
-      : 'NONE OF YOUR HORSES IS IN THE MODEL’S TOP THREE'));
+    box.append(el('span', 'k', `NONE OF YOUR ${day.taken ? 'OTHER ' : ''}HORSES HAS BOTH YOUR RACE NOTE AND THE MODEL’S TOP THREE`));
     return box;
   }
-  box.append(el('span', 'k', `${day.taken ? 'STILL TO DECIDE' : 'YOUR HORSES'} IN THE MODEL’S TOP THREE · `
-    + `${h.shortlist.length} · CHANCE OF WINNING`));
+  box.append(el('span', 'k', `${day.taken ? 'STILL TO DECIDE' : 'WAITING FOR YOUR YES'} · YOUR RACE NOTE AND THE `
+    + `MODEL’S TOP THREE · ${h.shortlist.length} · CHANCE OF WINNING`));
   const chips = el('div', 'chips');
   h.shortlist.forEach((r) => {
     const c = el('button', 'chip', `${label(r)} ${pct(r.model_win_pct)}`);
@@ -190,7 +192,8 @@ export function scoreEl(score) {
   box.append(el('span', 'since', `SINCE ${DAY(score.since).toUpperCase()}`));
   line('STRIKES', o.n
     ? `${o.placed} placed of ${o.n}${o.expected === null ? '' : `, the price expected ${o.expected.toFixed(1)}`} · `
-      + `$1 returned $${o.per_dollar.toFixed(2)} · ${gain(o.flat)} flat, ${gain(o.rolled)} rolled`
+      + `$1 returned $${o.per_dollar.toFixed(2)} · ${o.rolled === o.flat ? gain(o.flat)
+        : `${gain(o.flat)} flat, ${gain(o.rolled)} rolled`}`
       + `${o.thin ? ' · too few to judge' : ''}`
     : 'none settled yet',
   o.ae === null ? '' : `placed against expected ${o.ae} [${o.ae_lo}, ${o.ae_hi}]`);
@@ -198,8 +201,8 @@ export function scoreEl(score) {
     ? `${s.placed} of ${s.priced} v ${Number(s.expected ?? 0).toFixed(1)}` : '0',
   `Horses you called ${s.confidence} before the off: placed, of how many, against what the price expected`));
   const f = score.found;
-  box.append(el('span', 'found', `Two flat strikes a day returned $${f.per_dollar.toFixed(2)} on the dollar over `
-    + `${f.strikes} strikes from ${DAY(f.from)} to ${DAY(f.to)}, and only $${f.september.toFixed(2)} in September. `
-    + 'Those are not counted here.'));
+  box.append(el('span', 'found', `Looking back, two strikes a day like these returned $${f.per_dollar.toFixed(2)} on the `
+    + `dollar over ${f.strikes} strikes from ${DAY(f.from)} to ${DAY(f.to)}, and only $${f.first.per_dollar.toFixed(2)} on the `
+    + `${f.first.strikes} before August. Those are not counted here.`));
   return box;
 }

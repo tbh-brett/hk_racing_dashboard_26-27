@@ -1,32 +1,40 @@
 """The day's strikes: which horses, what is on each, and how they are doing.
 
-Asked for on 2026-12-30 as one place bet a day, and made a few strikes with a
-roll the same day (docs/strikes.md has the measurements). The rule:
+Asked for on 2026-12-30 as one place bet a day, made a few strikes with a roll
+the same day, and that evening "three yeses, no roll" (docs/strikes.md has the
+measurements). A strike needs all three:
 
-  1. before the day's first race he TAKES on the desk every horse he would make
-     his main horse, and says how sure he is;
-  2. the ones the model has fourth or lower are left out;
-  3. the likeliest winners of the rest, by the model, are the day's strikes, one
-     to a race, as many as he plays (`STRIKES`);
-  4. each is a quarter to win, half to place, and a quarter on the quinella
-     place with the two shortest-priced others (`SPLIT`);
-  5. where the strike before it that day made money, part of that PROFIT goes on
-     top: half when he is strong on the horse, a third when fair, a quarter when
-     weak or he did not say (`ROLL`). No cap. Each day starts at the stake.
+  THE NOTE    the horse is in the owner's book, or the owner wrote a run note on its
+              last start (`banker_facts.evidence`, `race_note`). A trial note alone
+              is not one;
+  THE MODEL   has it in its top three for the race (`MODEL_TOP`);
+  THE CHOICE  the owner TAKES it on the desk, before the day's first race, as a horse
+              to make the main one.
 
-HE CHOOSES AND THE MODEL CUTS; NEITHER DOES IT ALONE, and the cut is not safe:
-over 6 Sep to 29 Dec 2026 his main horses in the model's top three placed 64 of
-116 where the price expected 50, the rest 32 of 127 where it expected 34, and
-in September it was the rest that won.
+The likeliest winners of those, by the model, are the day's strikes, one to a race,
+as many as are played (`STRIKES`). Each is a quarter to win, half to place, and a
+quarter on the quinella place with the two shortest-priced others (`SPLIT`).
+
+THE NOTE AND THE CHOICE DO THE WORK. From 1 Apr to 29 Dec 2026 the owner's main horses
+with a race note placed 80 of 172 where the price expected 58.5, and the ones without 75
+of 221 where it expected 80. Horses with the note that the model liked and the owner
+passed over ran to their price: 136 of 288 against 132.8. The model's cut makes the strikes
+steadier and not richer: the noted horses it leaves out returned as much, on a few
+long-priced winners.
+
+THE ROLL IS THERE AND STARTS OFF. Turned on, part of the PROFIT of the strike before it
+that day goes on top: half on a horse called strong, a third when fair, a quarter when
+weak or not said (`ROLL`). No cap. Each day starts at the stake. Every share
+tried came out behind the same stake each time.
 
 EVERYTHING HE DECIDES CLOSES WITH THE FIRST RACE: the horses, how sure he was,
 the stake, how many, and whether they roll (`day_list`, `day_stake`). After that
 a stake moves only by the rule, on what the strike before it paid. "Gone" is
 HKJC shutting the pool or a result, never the clock (`store/tips.races_gone_off`).
 
-THE ROLL IS THE LAST STRIKE'S PROFIT, NOT A RUNNING TOTAL. Both were asked about.
-On the 56 strikes of last autumn a share of the running total gave back all of
-a $1,586 gain and more than doubled the worst slide.
+THE ROLL IS THE LAST STRIKE'S PROFIT, NOT A RUNNING TOTAL. Both were asked about. On
+the strikes of last autumn, before the note was asked for, a share of the running total
+gave back all of the gain and more than doubled the worst slide.
 
 THIS IS THE RULE'S ACCOUNT, NOT HIS. It takes each strike as struck, at the final
 dividends; what he bet reaches the ledger from the statement. A horse withdrawn
@@ -43,7 +51,8 @@ from collections import defaultdict
 from typing import Any
 
 from hkrd.derive.probability import actual_over_expected
-from hkrd.query import banker_review, review_record, suggest, ticket_ledger
+from hkrd.query import banker_review, book_tier, review_record, suggest, ticket_ledger
+from hkrd.query.banker_facts import evidence
 from hkrd.query.market import NO_PRICE
 from hkrd.query.pools import PLACE_PAYING_FIELD
 from hkrd.query.ticket_build import BESIDE, MODEL_TOP, shortest_others
@@ -58,8 +67,12 @@ STAKE = 320.0              # each strike before any roll, until he sets one
 STRIKES, MOST = 2, 3       # how many a day until he says, and the most he can ask for
 SPLIT = {"WIN": 0.25, "PLACE": 0.50, "QPL": 0.25}
 ROLL = {"strong": 1 / 2, "fair": 1 / 3, "weak": 1 / 4, None: 1 / 4}
-FOUND = {"from": "2026-09-06", "to": "2026-12-29", "strikes": 56, "placed": 31,
-         "expected": 26.8, "per_dollar": 1.09, "september": 0.60}
+# Off until it is turned on, and then as it was left (`day_stake`).
+ROLLS = False
+# The rule replayed over the days it was found on, April to July and September to
+# December, at prices five minutes before each pool shut; `first` is April to July alone.
+FOUND = {"from": "2026-04-01", "to": "2026-12-29", "strikes": 57, "placed": 37,
+         "expected": 25.4, "per_dollar": 1.18, "first": {"strikes": 13, "per_dollar": 0.94}}
 _END = "9999-12-31"
 _POOLS = ("WIN", "PLACE", "QPL")
 
@@ -80,22 +93,28 @@ def amounts(total: float, *, qpl: bool = True) -> dict[str, float]:
 
 
 def to_list(conn: Connection, date: str) -> list[dict[str, Any]]:
-    """The horses he has taken that the model has in its top three, and how sure
-    he is of each, as they stand now. Kelvin's tickets are not his strikes."""
+    """The horses with all three yeses as they stand now: taken, carrying a race
+    note of the owner's, and in the model's top three. With how sure the owner is
+    of each. Kelvin's tickets are not strikes."""
     reads = suggest.form_reads(conn, date)
+    taken = [dict(r) for r in conn.execute(
+        "SELECT d.race_date, d.race_no, d.banker_no AS horse_no, u.horse_name, a.off_time, "
+        " b.confidence FROM ticket_decision d "
+        "JOIN races a ON a.race_date = d.race_date AND a.race_no = d.race_no "
+        "JOIN runners u ON u.race_date = d.race_date AND u.race_no = d.race_no "
+        " AND u.horse_no = d.banker_no "
+        "LEFT JOIN banker_review b ON b.race_date = d.race_date AND b.race_no = d.race_no "
+        " AND b.horse_no = d.banker_no "
+        "WHERE d.race_date = ? AND d.late = 0 AND d.decision IN ('accepted', 'edited') "
+        " AND lower(coalesce(d.account, 'brett')) <> 'kelvin' "
+        " AND coalesce(u.place_code, '') NOT LIKE 'W%' ORDER BY 2, 3", (date,))]
+    tiers = book_tier.tiers_for(taken, conn=conn)
     out = []
-    for r in conn.execute(
-            "SELECT d.race_no, d.banker_no, u.horse_name, b.confidence FROM ticket_decision d "
-            "JOIN runners u ON u.race_date = d.race_date AND u.race_no = d.race_no "
-            " AND u.horse_no = d.banker_no "
-            "LEFT JOIN banker_review b ON b.race_date = d.race_date AND b.race_no = d.race_no "
-            " AND b.horse_no = d.banker_no "
-            "WHERE d.race_date = ? AND d.late = 0 AND d.decision IN ('accepted', 'edited') "
-            " AND lower(coalesce(d.account, 'brett')) <> 'kelvin' "
-            " AND coalesce(u.place_code, '') NOT LIKE 'W%' ORDER BY 1, 2", (date,)):
-        k = (r["race_no"], r["banker_no"])
+    for r in taken:
+        k = (r["race_no"], r["horse_no"])
         rank = reads["rank"].get(k)
-        if rank is not None and rank <= MODEL_TOP:
+        ev = evidence(tiers.get((r["race_date"], *k)))
+        if rank is not None and rank <= MODEL_TOP and ev and ev["race_note"]:
             out.append({"race_no": k[0], "horse_no": k[1], "horse_name": r["horse_name"],
                         "p_win": reads["win"][k], "p_place": reads["place"].get(k),
                         "model_rank": rank, "confidence": r["confidence"]})
@@ -136,7 +155,7 @@ def _plan(plans: list[dict[str, Any]], date: str) -> dict[str, Any]:
     """What he set for the day, or the last day he set one for, or the usual."""
     held = [p for p in plans if p["race_date"] <= date]
     if not held:
-        return {"stake": STAKE, "strikes": STRIKES, "roll": True, "source": "usual",
+        return {"stake": STAKE, "strikes": STRIKES, "roll": ROLLS, "source": "usual",
                 "set_for": None}
     p = held[-1]
     return {"stake": p["stake"], "strikes": p["strikes"], "roll": bool(p["roll"]),
