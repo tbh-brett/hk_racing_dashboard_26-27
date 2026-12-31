@@ -530,6 +530,24 @@ CREATE TABLE IF NOT EXISTS trial_notes (
   PRIMARY KEY (horse_name, trial_date, trial_no)
 );
 
+-- What a run note or a trial note said before its words were changed, and when that
+-- was written. A note counts for a race only if it was written before it, and new
+-- words are a new date, so without this a correction after the horse had run again
+-- took the note away from the race it had been there for. Each race reads the words
+-- that stood at its own off (`query/note_history`). RAW: a version is written once
+-- and never changed; deleting the note deletes its versions with it.
+CREATE TABLE IF NOT EXISTS note_history (
+  kind       TEXT    NOT NULL,        -- run | trial
+  horse_name TEXT    NOT NULL,
+  noted_date TEXT    NOT NULL,        -- the run's or the trial's day
+  noted_no   INTEGER NOT NULL,        -- race number, or batch number
+  note       TEXT    NOT NULL,
+  written_at TEXT    NOT NULL,
+  asked      INTEGER,                 -- a trial note's two taps, as they stood
+  response   TEXT,
+  PRIMARY KEY (kind, horse_name, noted_date, noted_no, written_at)
+);
+
 CREATE TABLE IF NOT EXISTS blackbook_tag_definitions (
   tag        TEXT PRIMARY KEY,
   definition TEXT

@@ -14,6 +14,11 @@ destroy its value as a tracked signal -- so `save_note` never creates an entry,
 and `write_book.promote_to_blackbook` is a separate call the user makes
 deliberately. What it does save them is the typing: the note text and the run
 arrive pre-filled.
+
+A note's date is what proves it came before a race. It moves when the WORDS do, and only
+then, and the words it replaces are kept with their own date (`note_history`): a race
+reads what stood at its own off, so correcting a note later takes nothing away from the
+races it was there for (`query/note_history`).
 """
 from __future__ import annotations
 
@@ -29,6 +34,40 @@ __all__ = ["save_note", "delete_note", "save_trial_note",
 RESPONSES = ("strong", "fair", "none")
 
 
+# kind -> table, its date column, its number column, its two taps
+_TABLES = {"run": ("run_notes", "race_date", "race_no", "NULL, NULL"),
+           "trial": ("trial_notes", "trial_date", "trial_no", "asked, response")}
+
+
+def _keep_words(conn, kind: str, horse: str, date: str, number: int, text: str) -> None:
+    """Keep the words a save is about to replace, inside the caller's transaction.
+    Nothing to keep when they are the same, or when there was no note."""
+    table, date_col, number_col, taps = _TABLES[kind]
+    conn.execute(
+        "INSERT INTO note_history (kind, horse_name, noted_date, noted_no, note, "
+        f"written_at, asked, response) SELECT ?, horse_name, {date_col}, {number_col}, "
+        f"note, written_at, {taps} FROM {table} WHERE horse_name = ? AND {date_col} = ? "
+        f"AND {number_col} = ? AND note <> ? "
+        "ON CONFLICT (kind, horse_name, noted_date, noted_no, written_at) DO NOTHING",
+        (kind, horse, date, number, text))
+
+
+def _delete(horse_name: str, date: str, number: int, *, kind: str, db: Path | None) -> bool:
+    """A note and everything it said before."""
+    table, date_col, number_col, _ = _TABLES[kind]
+    horse = horse_name.strip().upper()
+    conn = get_conn(db if db is not None else db_path())
+    try:
+        with transaction(conn):
+            gone = conn.execute(f"DELETE FROM {table} WHERE horse_name = ? AND {date_col} = ? "
+                                f"AND {number_col} = ?", (horse, date, number)).rowcount
+            conn.execute("DELETE FROM note_history WHERE kind = ? AND horse_name = ? "
+                         "AND noted_date = ? AND noted_no = ?", (kind, horse, date, number))
+        return gone > 0
+    finally:
+        conn.close()
+
+
 def save_note(horse_name: str, race_date: str, race_no: int, note: str, *,
               db: Path | None = None) -> dict:
     """Write or replace the note on one run. Returns what was stored."""
@@ -40,12 +79,18 @@ def save_note(horse_name: str, race_date: str, race_no: int, note: str, *,
     try:
         written = _now()
         with transaction(conn):
+            _keep_words(conn, "run", horse, race_date, race_no, text)
             conn.execute(
                 "INSERT INTO run_notes (horse_name, race_date, race_no, note, "
                 "written_at) VALUES (?, ?, ?, ?, ?) "
                 "ON CONFLICT (horse_name, race_date, race_no) DO UPDATE SET "
-                "note = excluded.note, written_at = excluded.written_at",
+                "written_at = CASE WHEN run_notes.note = excluded.note "
+                "THEN run_notes.written_at ELSE excluded.written_at END, "
+                "note = excluded.note",
                 (horse, race_date, race_no, text, written))
+            written = conn.execute(
+                "SELECT written_at FROM run_notes WHERE horse_name = ? AND race_date = ? "
+                "AND race_no = ?", (horse, race_date, race_no)).fetchone()[0]
         return {"horse_name": horse, "race_date": race_date, "race_no": race_no,
                 "note": text, "written_at": written}
     finally:
@@ -54,15 +99,7 @@ def save_note(horse_name: str, race_date: str, race_no: int, note: str, *,
 
 def delete_note(horse_name: str, race_date: str, race_no: int, *,
                 db: Path | None = None) -> bool:
-    conn = get_conn(db if db is not None else db_path())
-    try:
-        with transaction(conn):
-            cur = conn.execute(
-                "DELETE FROM run_notes WHERE horse_name = ? AND race_date = ? "
-                "AND race_no = ?", (horse_name.strip().upper(), race_date, race_no))
-        return cur.rowcount > 0
-    finally:
-        conn.close()
+    return _delete(horse_name, race_date, race_no, kind="run", db=db)
 
 
 def save_trial_note(horse_name: str, trial_date: str, trial_no: int,
@@ -96,6 +133,7 @@ def save_trial_note(horse_name: str, trial_date: str, trial_no: int,
     try:
         written = _now()
         with transaction(conn):
+            _keep_words(conn, "trial", horse, trial_date, trial_no, text)
             conn.execute(
                 "INSERT INTO trial_notes (horse_name, trial_date, trial_no, "
                 "note, written_at, asked, response) VALUES (?, ?, ?, ?, ?, ?, ?) "
@@ -118,16 +156,7 @@ def save_trial_note(horse_name: str, trial_date: str, trial_no: int,
 
 def delete_trial_note(horse_name: str, trial_date: str, trial_no: int, *,
                       db: Path | None = None) -> bool:
-    conn = get_conn(db if db is not None else db_path())
-    try:
-        with transaction(conn):
-            cur = conn.execute(
-                "DELETE FROM trial_notes WHERE horse_name = ? "
-                "AND trial_date = ? AND trial_no = ?",
-                (horse_name.strip().upper(), trial_date, trial_no))
-        return cur.rowcount > 0
-    finally:
-        conn.close()
+    return _delete(horse_name, trial_date, trial_no, kind="trial", db=db)
 
 
 #: How a note the system wrote begins, so it never reads as the owner's own.

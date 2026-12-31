@@ -135,7 +135,10 @@ notes won 8 where the price expected 7.6 (1.05) and placed 27 against 22.7
   (strong / fair / none), so "asked and responded" is read as said rather
   than guessed from wording. NULL is "not said". Adding a tap does not move
   the note's `written_at` — that is what proves the note came before the race
-  — new words do.
+  — new words do. **The words they replace are kept** (31 Dec 2026,
+  `note_history`), for run notes and trial notes alike, and each race reads the
+  last version written before its own off. Until then, correcting a note after
+  the horse had run again took it away from the race it had been there for.
 
 ## How to note and book now
 

@@ -67,7 +67,8 @@ import time
 from collections import defaultdict
 from typing import Any
 
-from hkrd.query import blackbook_band, book_state, pool_returns, trials as trials_q
+from hkrd.query import (blackbook_band, book_state, note_history, pool_returns,
+                        trials as trials_q)
 from hkrd.store.connect import Connection, db_file, get_conn
 
 __all__ = ["TIERS", "LABEL", "ACTION", "EXCUSE_TAGS", "TESTED_STARTS",
@@ -107,11 +108,6 @@ def _off_utc(race_date: str, off_time: str | None) -> dt.datetime:
     hh, mm = (off_time or "12:00").split(":")[:2]
     return (dt.datetime.fromisoformat(race_date)
             + dt.timedelta(hours=int(hh), minutes=int(mm)) - _HKT)
-
-
-def _written(ts: str) -> dt.datetime:
-    t = dt.datetime.fromisoformat(ts.replace("Z", "+00:00"))
-    return t.replace(tzinfo=None) - (t.utcoffset() or dt.timedelta(0))
 
 
 def classify(*, entry: dict | None, starts: int, notes: list[dict],
@@ -204,25 +200,6 @@ def _entries(conn: Connection, names: list[str]) -> dict[str, list[dict]]:
     return out
 
 
-def _notes(conn: Connection, names: list[str]) -> dict[str, list[dict]]:
-    out: dict[str, list[dict]] = defaultdict(list)
-    for r in conn.execute(
-            f"SELECT horse_name, trial_date, trial_no, note, written_at, asked, "
-            f"response FROM trial_notes WHERE horse_name IN ({_marks(len(names))}) "
-            f"AND note NOT LIKE '{_SYSTEM_NOTE}%' ORDER BY trial_date DESC, trial_no DESC",
-            names):
-        out[r["horse_name"]].append(dict(r))
-    return out
-
-
-def _run_notes(conn: Connection, names: list[str]) -> dict[tuple[str, str, int], dict]:
-    return {(r["horse_name"], r["race_date"], r["race_no"]): dict(r)
-            for r in conn.execute(
-                f"SELECT horse_name, race_date, race_no, note, written_at FROM run_notes "
-                f"WHERE horse_name IN ({_marks(len(names))}) "
-                f"AND note NOT LIKE '{_SYSTEM_NOTE}%'", names)}
-
-
 def _standouts(conn: Connection, names: list[str], since: str) -> dict[str, list[dict]]:
     """STANDOUT trials per horse, rated by the one engine every page uses."""
     out: dict[str, list[dict]] = defaultdict(list)
@@ -262,8 +239,8 @@ def _tiers(conn: Connection, runs: list[dict], *, detail: bool = False
     earliest = min(r["race_date"] for r in runs)
     history = _runs(conn, names, latest)
     entries = _entries(conn, names)
-    notes = _notes(conn, names)
-    run_notes = _run_notes(conn, names)
+    notes = note_history.trial_notes(conn, names)
+    run_notes = note_history.run_notes(conn, names)
     book_names = [n for n in names if entries.get(n)]
     # A trial since the last run is at most a few months before the race.
     since = (dt.date.fromisoformat(earliest) - dt.timedelta(days=400)).isoformat()
@@ -275,9 +252,11 @@ def _tiers(conn: Connection, runs: list[dict], *, detail: bool = False
         i = bisect.bisect_left(past, (date, 0))
         last = past[i - 1][0] if i else None
         off = _off_utc(date, r.get("off_time"))
-        mine = [n for n in notes.get(name, [])
-                if (last is None or n["trial_date"] > last) and n["trial_date"] < date
-                and _written(n["written_at"]) < off]
+        # Each note in the words it had at this off: written after it is hindsight.
+        mine = [n for trial in notes.get(name, [])
+                if (last is None or trial[0]["trial_date"] > last)
+                and trial[0]["trial_date"] < date
+                and (n := note_history.as_at(trial, off))]
         # The owner's own (or adopted) entry before the system's, the newest
         # first: two sorts, the second stable.
         live = sorted((e for e in entries.get(name, []) if _live(e, date)),
@@ -287,9 +266,8 @@ def _tiers(conn: Connection, runs: list[dict], *, detail: bool = False
         standout = next((s for s in standouts.get(name, [])
                          if (last is None or s["trial_date"] > last)
                          and s["trial_date"] < date), None) if entry else None
-        run_note = run_notes.get((name, last, past[i - 1][1])) if last else None
-        if run_note and _written(run_note["written_at"]) >= off:
-            run_note = None             # written after the off: hindsight
+        run_note = (note_history.as_at(run_notes.get((name, last, past[i - 1][1]), []), off)
+                    if last else None)
         seen.append((r, entry, mine, standout, run_note))
     # Every booked runner's state in one pass: the same rule the band colours
     # the name by, told about the note this tier already counted.
