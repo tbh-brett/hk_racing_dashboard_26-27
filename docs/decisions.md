@@ -1921,3 +1921,20 @@ count only a YES given before race 1. Asked which of nine jobs to build first, t
   moved the next horse's button from under the thumb, so it stays on the page.
 - **A banker is offered on a race call and never asked for.** `notify_race_answer` keeps its five rows and is not written.
 - **One reminder, on race morning, only when nothing at all was answered.** A NO to one horse is an answer.
+
+## Five faults from the audit
+
+31 Dec 2026. Each was a figure or a button that was wrong while everything around it looked right.
+
+- **A row asks how wide its pane is, not its window.** The Form Guide's pen and replay were pushed off every run by a panel that
+  took 296 pixels the row did not know about. What gives way, and in what order, is written down: the gear, then the trip tags,
+  the first tag last of all, and never the two things you press.
+- **One rule for which runs count for an entry,** `blackbook_origin.RUNS_SINCE`. There were three copies, and the one that was put
+  right in September was not the one the money read.
+- **New words on a note are still a new date, and the old words are kept.** The alternative, keeping the first date whatever is
+  written over it, would let a note rewritten after a race stand as if it had been written before. Each race reads the version that
+  stood at its own off.
+- **A trial batch is a date, a course and a number, in the table's key.** Most readers already asked for the course; the ones that
+  forgot were wrong in silence. In the key, there is nothing to forget.
+- **HKJC's word for a race it called off is stored, not inferred.** Three places already guessed it from what was missing, each its
+  own way and none at the time. Race 6 of 14 November was abandoned, not void as the audit read it; the page it came from says so.
