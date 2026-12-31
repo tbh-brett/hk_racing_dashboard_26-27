@@ -12,10 +12,8 @@ the selections read out as numbers, then the top pick named —
     "Anyway, 93 8 and 12. King Miles the selection for Paul in race seven."
 
 The numbers are the picks, in order. Speech-to-text runs them together
-("14612"), so they are split against the race's own field — every number a
-runner, none repeated, three to five of them — and where more than one
-split fits, the one whose first number is the horse named on top wins. If
-none does, the race is held, never guessed.
+("14612"), so `_spoken_picks` reads them against the four horses named just
+before; a race where the two do not settle it is held, never guessed.
 
 Each pick keeps only what was said about it in that closing stretch, a
 sentence or two: "He goes on top shooting to top. I think he's ready to win."
@@ -26,14 +24,15 @@ from __future__ import annotations
 import re
 
 import _scan
+import _spoken_picks
 
 SOURCE = "rtw_preview"
-EXTRACTOR = "rule:rtw-preview-v2"
-VERDICT_WINDOW = 90.0      # seconds before a chapter ends: where the picks are
+EXTRACTOR = "rule:rtw-preview-v3"
+VERDICT_WINDOW = 90.0      # seconds before the numbers: what is said of the picks
+NUMBERS_WINDOW = 240.0     # and how far from a chapter's end they can be read:
+                           # the last race's is followed by the sign-off
 MAX_LINES = 3              # sentences kept per pick
 _PRESENTERS = re.compile(r"^(.+?)\s+preview", re.I)
-_TOP_WORDS = re.compile(r"\bfor [A-Z][a-z]+\b|\bon top\b|\bselection\b|"
-                        r"\bwinning\b")
 _FOR_NAME = re.compile(r"\bfor ([A-Z][a-z]+)\b")
 _WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
           "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11,
@@ -92,43 +91,10 @@ def numbers_said(sentence: str) -> list[str]:
     return list(reversed(run))
 
 
-def splits(tokens: list[str], field: set[int]) -> list[list[int]]:
-    """Every way the spoken tokens read as distinct runners in this field.
-
-    "14612" in a field of fourteen is 1-4-6-12, 14-6-12 or 14-6-1-2; "113"
-    in a field of twelve can only be 11-3.
-    """
-    found: list[list[int]] = []
-
-    def walk(i: int, acc: list[int]) -> None:
-        if i == len(tokens):
-            found.append(acc)
-            return
-        tok = tokens[i]
-        if not tok.isdigit():
-            n = _WORDS[tok.lower()]
-            if n in field and n not in acc:
-                walk(i + 1, acc + [n])
-            return
-
-        def digits(rest: str, acc2: list[int]) -> None:
-            if not rest:
-                walk(i + 1, acc2)
-                return
-            for size in (1, 2):
-                if len(rest) >= size and rest[0] != "0":
-                    n = int(rest[:size])
-                    if n in field and n not in acc2:
-                        digits(rest[size:], acc2 + [n])
-        digits(tok, acc)
-
-    walk(0, [])
-    return [s for s in found if 3 <= len(s) <= 5]
-
-
-def _window(lines: list[dict]) -> list[dict]:
-    end = lines[-1]["t"] if lines else 0
-    return [ln for ln in lines if end - ln["t"] <= VERDICT_WINDOW]
+def _window(lines: list[dict], read_at: float) -> list[dict]:
+    """The verdict: the talk up to the numbers, and the line after them."""
+    return [ln for ln in lines
+            if read_at - VERDICT_WINDOW <= ln["t"] <= read_at + 20]
 
 
 def _is_numbers_line(text: str) -> bool:
@@ -137,43 +103,9 @@ def _is_numbers_line(text: str) -> bool:
 
 
 def picks_in(lines: list[dict], field: list[dict]
-             ) -> tuple[list[int] | None, dict | None, str]:
-    """(the picks in order, the runner named on top, why not if not)."""
-    numbers = {x["horse_no"] for x in field}
-    window = _window(lines)
-
-    top = None
-    for ln in window:
-        named = _scan.english_mentions([ln], field)
-        if len(named) == 1 and _TOP_WORDS.search(ln["text"]):
-            top = named[0].runner
-
-    for ln in reversed(window):
-        if not _is_numbers_line(ln["text"]):
-            continue
-        tokens = numbers_said(ln["text"])
-        # The run can start with the tail of a horse's NAME: "Uh Rainbow 7
-        # 2483" is RAINBOW SEVEN then the picks 2-4-8-3. So readings with
-        # leading tokens dropped are tried too, and the one agreeing with
-        # the horse named on top is preferred.
-        options = [o for k in range(len(tokens))
-                   for o in splits(tokens[k:], numbers)]
-        if top:
-            options = [o for o in options if o[0] == top["horse_no"]] or options
-        options = [o for o in options if len(o) == 4] or options
-        if len({tuple(o) for o in options}) > 1:
-            # Still more than one: the reading using the most of what was
-            # said wins — dropping a token is the exception, not the rule.
-            longest = max(len("".join(map(str, o))) for o in options)
-            options = [o for o in options
-                       if len("".join(map(str, o))) == longest]
-        unique = {tuple(o) for o in options}
-        if len(unique) == 1:
-            return list(unique.pop()), top, ""
-        if unique:
-            return None, top, (f"the numbers {' '.join(tokens)!r} read more "
-                               f"than one way: {sorted(unique)}")
-    return None, top, "no selection numbers in the chapter's closing minute"
+             ) -> tuple[list[int] | None, float | None, str]:
+    """(the picks in order, when they were read out, why not if not)."""
+    return _spoken_picks.read(lines, field, window=NUMBERS_WINDOW)
 
 
 # ── the preview ──────────────────────────────────────────────────────────────
@@ -205,7 +137,7 @@ def preview(rec: dict, card, fetched_at: str
                            if chapter["start"] <= s["t"] < chapter["end"]])
         if not field or not lines:
             continue
-        order, _top, why = picks_in(lines, field)
+        order, read_at, why = picks_in(lines, field)
         if not order:
             held.append({"source": SOURCE, "race_date": rec["race_date"],
                          "race_no": race_no, "reason": "unparsed", "url": url,
@@ -216,7 +148,7 @@ def preview(rec: dict, card, fetched_at: str
         if tipster == show:
             tipster = usual
         by_no = {x["horse_no"]: x for x in field}
-        said = _closing_words(lines, field, order)
+        said = _closing_words(_window(lines, read_at), field, order)
         for rank, no in enumerate(order, start=1):
             kept = said.get(no, [])
             first_t = kept[0]["t"] if kept else lines[-1]["t"]
@@ -277,12 +209,12 @@ def _pundit(lines: list[dict], show: str) -> str:
 
 def _closing_words(lines: list[dict], field: list[dict],
                    order: list[int]) -> dict[int, list[dict]]:
-    """What was said about each pick in the chapter's closing stretch: the
+    """What was said about each pick in the verdict (`_window`): the
     sentence naming it, and the one after if that one names nobody."""
     picked = [x for x in field if x["horse_no"] in order]
     out: dict[int, list[dict]] = {}
     current = None
-    for ln in _window(lines):
+    for ln in lines:
         if _is_numbers_line(ln["text"]):
             current = None
             continue

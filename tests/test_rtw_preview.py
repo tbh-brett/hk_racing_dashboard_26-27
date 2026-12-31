@@ -16,6 +16,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
+import _spoken_picks as spoken                              # noqa: E402
 import extract_rtw_preview as pv                            # noqa: E402
 from _card import Card                                      # noqa: E402
 
@@ -47,16 +48,52 @@ def test_only_the_numbers_a_sentence_ends_with_are_selections(said, tokens):
 
 def test_run_together_numbers_split_against_the_field():
     """「113」 in a field of twelve can only be 11 then 3. 「14612」 in a
-    field of fourteen reads three ways — which is why the horse named on top
-    has to settle it (race 6 below)."""
-    assert pv.splits(["113", "four", "six"], set(range(1, 13))) == \
-        [[11, 3, 4, 6]]
-    assert sorted(map(tuple, pv.splits(["14612"], set(range(1, 15))))) == \
-        [(1, 4, 6, 12), (14, 6, 1, 2), (14, 6, 12)]
+    field of fourteen reads two ways as four picks — which is why the horses
+    named have to settle it (race 6 below)."""
+    assert spoken.readings(["113", "four", "six"], set(range(1, 13))) == \
+        {(11, 3, 4, 6): 0}
+    assert set(spoken.readings(["14612"], set(range(1, 15)))) == \
+        {(1, 4, 6, 12), (14, 6, 1, 2)}
 
 
 def test_a_number_can_appear_only_once():
-    assert pv.splits(["1", "1", "2"], set(range(1, 15))) == []
+    assert spoken.readings(["1", "1", "2", "3"], set(range(1, 15))) == {}
+
+
+def test_the_last_number_said_is_never_dropped():
+    """「11, 10 and five」 heard after a lost 1 is not 11-10-5 and a miss."""
+    assert spoken.readings(["1", "2", "3", "4", "five"], set(range(1, 15))) \
+        == {(2, 3, 4, 5): 1}
+
+
+def test_numbers_are_found_where_the_sentence_runs_on():
+    got = spoken.number_runs("2 8 11 and three eachway playing the second.")
+    assert [tokens for tokens, _, _ in got] == [["2", "8", "11", "three"]]
+
+
+def test_a_distance_is_not_a_selection():
+    assert spoken.number_runs("up to the 1400 meters for the first time") == []
+
+
+# ── the races the old rule read wrong ────────────────────────────────────────
+
+HARD = json.loads((Path(__file__).parent / "fixtures"
+                   / "rtw_preview_numbers.json").read_text(encoding="utf-8"))
+# The numbers and the names disagree, or the recogniser lost a digit and two
+# readings are as good as each other: a person reads these.
+HELD = {("2026-12-20", 1), ("2026-10-04", 9)}
+
+
+@pytest.mark.parametrize("race", HARD, ids=lambda r: f"{r['race_date']} "
+                                                     f"R{r['race_no']}")
+def test_a_hard_race_is_read_right_or_held(race):
+    """Speech-to-text of the closing talk, and the picks read by eye."""
+    order, _t, why = pv.picks_in(pv.sentences(race["segments"]),
+                                 race["runners"])
+    if (race["race_date"], race["race_no"]) in HELD:
+        assert order is None and why
+    else:
+        assert order == race["picks"]
 
 
 # ── the picks, out of the real chapters ──────────────────────────────────────
