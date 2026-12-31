@@ -4,14 +4,17 @@
  * gate is the one thing on this page that is not a projection. Everything else
  * is read against it.
  *
+ * SETTLES AND LEADS are the pace model's (query/lead), the answer the Form Guide,
+ * the Desk, the Briefing and the simulation above all read. Until 31 Dec 2026 this
+ * page drew a formula of its own, and the two halves could name different leaders.
+ *
  * TWO AXES THAT MUST NOT MERGE, and the page's whole shape follows from it:
  *
  *   the BAR   how quickly this horse habitually gets away — the ESZ trait,
  *             ranked inside this race. Nothing else. It is drawn in the amber
  *             edge hue.
- *   PROFILE   its habitual running style, as a chip in the --style-* hues.
- *   PROJ      where it is projected to SETTLE, which folds the bar together
- *             with the gate and the style.
+ *   USUALLY   its habitual running style, as a chip in the --style-* hues.
+ *   SETTLES   where it is expected to be in THIS field from THIS gate.
  *
  * A horse can be quick away and still settle midfield from gate 14, so a bar
  * that quietly included the draw would make the ladder unreadable — the gate is
@@ -26,21 +29,16 @@
  * being conflated, and calling eszCell here would do exactly that.
  */
 import { api } from './api.js';
-import { el, $, DASH, renderNav, styleBadge, drawText } from './vocab.js';
+import { el, $, DASH, renderNav, styleBadge, drawText, ordinal } from './vocab.js';
 import { context } from './context.js';
 import { install as installPalette } from './palette.js';
 import { createDayPanel } from './shape-day.js';
 import { createShapePanel } from './shape-sim.js';
 
-const BAND_TITLE = {
-  LEAD: 'projected to lead or sit outside the leader',
-  PACE: 'projected to race on the pace',
-  MID: 'projected to settle midfield',
-  BACK: 'projected to settle at the back',
-};
+// The thirds the Form Guide's pace map files the field in.
+const THIRD_TITLE = { front: 'the front third', mid: 'the middle third', back: 'the back third' };
 
-const state = { date: null, race: 1, races: [], map: null, mae: null,
-                error: null };
+const state = { date: null, race: 1, races: [], map: null, error: null };
 
 // The race simulation, under the ladder: how the race may be run, from
 // jobs/sim_card's record (shape-sim.js). Re-read only when the race changes.
@@ -63,19 +61,38 @@ function renderStrip() {
   }));
 }
 
-/** The error bar, stated in positions rather than on the normalised scale.
+/** Who is likeliest to lead, and how far to trust it.
  *
- *  Recomputed per race because a 14-runner field and an 8-runner field are not
- *  the same number of positions, and quoting one number for both would be
- *  wrong in the direction that flatters the projection. */
+ *  The error is stated in positions, recomputed per race: a 14-runner field and
+ *  an 8-runner field are not the same number of positions, and quoting one
+ *  number for both would be wrong in the direction that flatters it. */
 function renderPrecision(race) {
-  const n = race?.field_size ?? 0;
-  const places = state.mae !== null && n > 1 ? state.mae * (n - 1) : null;
-  $('precision').textContent = places === null
-    ? 'A PROJECTION, NOT A PREDICTION.'
-    : `A PROJECTION, NOT A PREDICTION — IT CARRIES ABOUT ± ${places.toFixed(1)} `
-      + `POSITIONS OF ERROR IN THIS ${n}-RUNNER FIELD. IT SAYS WHERE THE FIELD `
-      + 'WILL BE AT THE FIRST CALL, NOT WHO WINS.';
+  const likely = $('likely');
+  likely.hidden = !race?.likely?.length;
+  if (!race) { $('precision').textContent = ''; return; }
+  if (!race.scored) {
+    $('precision').textContent = state.date < (state.map.scored_from ?? '')
+      ? `THE PACE MODEL SCORED ITS FIRST CARD ON ${state.map.scored_from}, SO THIS ONE HAS `
+        + 'NO ANSWER ON WHO WOULD LEAD. THE GATE, THE HABIT AND THE EARLY SPEED ARE BELOW.'
+      : 'THE PACE MODEL HAS NOT SCORED THIS RACE YET.';
+    return;
+  }
+  const [first, ...rest] = race.likely;
+  const others = rest.filter((r) => r.pct >= 10).map((r) => `#${r.horse_no} ${r.horse_name} ${r.pct}%`);
+  likely.replaceChildren(
+    el('span', 'k', race.clear ? 'CLEAR LEADER' : 'LIKELIEST TO LEAD'),
+    el('span', 'v', `#${first.horse_no} ${first.horse_name} ${first.pct}%`),
+    el('span', 'o', others.length ? `then ${others.join(' · ')}` : ''));
+  const n = race.field_size ?? 0;
+  const rec = state.map.record;
+  const said = ['IT SAYS WHO GOES FORWARD, NOT WHO WINS.'];
+  if (rec && n > 1) {
+    said.push(`THIS SEASON IT HAS BEEN ABOUT ${(rec.off_share * (n - 1)).toFixed(1)} POSITIONS OUT `
+      + `A HORSE IN A FIELD OF ${n}`
+      + (rec.first_choice_led ? `, AND ITS FIRST CHOICE LED ${Math.round(100 * rec.first_choice_led)}% `
+        + `OF ${rec.races} RACES.` : '.'));
+  }
+  $('precision').textContent = said.join(' ');
 }
 
 
@@ -86,7 +103,7 @@ function renderPrecision(race) {
 function awayBar(runner) {
   const wrap = el('div', 'away');
   if (runner.esz_rank === null || runner.esz_rank === undefined) {
-    wrap.append(el('span', 'away-none', runner.reason ?? 'not projected'));
+    wrap.append(el('span', 'away-none', runner.away_reason ?? 'no early speed'));
     return wrap;
   }
   const share = 1 - runner.esz_rank;
@@ -108,17 +125,24 @@ function awayBar(runner) {
   return wrap;
 }
 
-function bandCell(runner) {
-  if (!runner.settle_band) return el('span', 'band band-none', DASH);
-  const cell = el('span', `band band-${runner.settle_band.toLowerCase()}`,
-                  runner.settle_band);
-  cell.title = BAND_TITLE[runner.settle_band] ?? '';
+function settleCell(runner, field) {
+  if (runner.settle_rank === null) return el('span', 'band band-none', DASH);
+  const cell = el('span', `band band-${runner.third}`, ordinal(runner.settle_rank));
+  cell.title = `expected to settle ${ordinal(runner.settle_rank)} of ${field}: ${THIRD_TITLE[runner.third]}`;
   return cell;
 }
 
-function ladderRow(runner) {
+function leadCell(runner, likely) {
+  if (runner.lead_pct === null) return el('span', 'lead-pct none', DASH);
+  const cell = el('span', `lead-pct${runner.horse_no === likely?.horse_no ? ' first' : ''}`,
+                  `${runner.lead_pct}%`);
+  cell.title = 'its chance of being in front at the first call';
+  return cell;
+}
+
+function ladderRow(runner, race) {
   const row = el('div', 'rung');
-  if (runner.settle === null) row.classList.add('rung-unprojected');
+  if (runner.reason) row.classList.add('rung-unprojected');
 
   row.append(el('div', 'gate', drawText(runner.draw)));
 
@@ -135,8 +159,10 @@ function ladderRow(runner) {
 
   row.append(awayBar(runner));
   const proj = el('div', 'proj');
-  proj.append(bandCell(runner));
-  row.append(proj);
+  proj.append(settleCell(runner, race.projected));
+  const leads = el('div', 'leads');
+  leads.append(leadCell(runner, race.likely[0]));
+  row.append(proj, leads);
   return row;
 }
 
@@ -145,17 +171,17 @@ function renderLadder(race) {
   if (!race || !race.runners.length) {
     host.replaceChildren(el('p', 'empty', state.error
       ? `Could not load the speed map: ${state.error}`
-      : 'No projection stored for this card yet — '
+      : 'Nothing stored for this card yet — '
         + 'jobs.project_card --pending writes it.'));
     return;
   }
   const head = el('div', 'rung rung-head');
   for (const [cls, label] of [['gate', 'GATE'], ['who', 'HORSE'],
-                              ['jockey', 'JOCKEY'], ['profile', 'PROFILE'],
-                              ['away', 'AWAY'], ['proj', 'PROJ']]) {
+                              ['jockey', 'JOCKEY'], ['profile', 'USUALLY'],
+                              ['away', 'AWAY'], ['proj', 'SETTLES'], ['leads', 'LEADS']]) {
     head.append(el('div', cls, label));
   }
-  host.replaceChildren(head, ...race.runners.map(ladderRow));
+  host.replaceChildren(head, ...race.runners.map((r) => ladderRow(r, race)));
 }
 
 /** The runners the model will not place, with the reason for each.
@@ -169,12 +195,12 @@ function renderUnprojected(race) {
   host.hidden = rows.length === 0;
   if (!rows.length) return;
   const head = el('div', 'unproj-head',
-    `${rows.length} RUNNER${rows.length === 1 ? '' : 'S'} NOT PROJECTED`);
+    `${rows.length} RUNNER${rows.length === 1 ? '' : 'S'} WITHOUT AN ANSWER`);
   host.replaceChildren(head, ...rows.map((r) => {
     const line = el('div', 'unproj-row');
     line.append(el('span', 'gate', drawText(r.draw)));
     line.append(el('span', 'name', r.horse_name));
-    line.append(el('span', 'why', r.reason ?? 'no projection'));
+    line.append(el('span', 'why', r.reason));
     return line;
   }));
 }
@@ -188,12 +214,10 @@ async function load() {
   try {
     const out = await api.speedMap(state.date);
     state.map = out;
-    state.mae = out.mae ?? null;
   } catch (e) {
     // Say what went wrong. A silently empty ladder is indistinguishable from a
     // card nobody has projected yet, and those need different fixes.
     state.map = null;
-    state.mae = null;
     state.error = e.message;
   }
   render();
@@ -205,8 +229,8 @@ function render() {
   renderPrecision(race);
   renderLadder(race);
   renderUnprojected(race);
-  $('strip-note').textContent = state.map?.derive_version
-    ? state.map.derive_version.toUpperCase() : '';
+  $('strip-note').textContent = state.map?.pace_model
+    ? `PACE MODEL ${state.map.pace_model.toUpperCase()}` : '';
   const key = `${state.date}/${state.race}`;
   if (shape && key !== shapeShown) {
     shapeShown = key;

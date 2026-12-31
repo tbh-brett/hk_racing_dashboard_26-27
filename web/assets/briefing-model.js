@@ -31,7 +31,7 @@ export const STYLES = ['Leader', 'On-Pace', 'Midfield', 'Closer'];
 /* Which reason leads a race: an interview first, then a disagreement between
  * the kinds of evidence, then the rest. */
 const PRI = { interview: 0, screen_alone: 1, talked_up: 2, price_gap: 3,
-              late_money: 3, market_apart: 3, lone_leader: 4, book: 5,
+              late_money: 3, market_apart: 3, clear_leader: 4, book: 5,
               consensus: 6, case: 7, trial: 8 };
 const STALE_AFTER = 15;          // minutes, for a race-day price
 /* A reason worth less than ×1.15 either way is drawn fainter: ×1.02 must
@@ -240,12 +240,16 @@ function raceView(r, ctx) {
                       kc.priced && `${kc.priced} price`].filter(Boolean).join(' · ')
     || 'nothing to read yet';
 
-  const L = r.pace.leaders || [];
+  // Who leads is the pace model's answer (query/lead); the bar is how the field usually runs.
   const cn = r.pace.counts || {};
-  const paceHead = L.length === 0 ? 'No habitual leader'
-    : L.length === 1 ? `1 leader · #${L[0].horse_no}${r.pace.leader_x ? ` (×${r.pace.leader_x})` : ''}`
-      : `${L.length} leaders · ${L.map((z) => `#${z.horse_no}`).join(' ')}`;
+  const [top, ...next] = r.pace.likely || [];
+  const paceHead = !top ? 'Not scored for pace'
+    : [`${r.pace.clear ? 'Clear leader' : 'Likely leader'} #${top.horse_no} ${top.pct}%`,
+       ...next.filter((z) => z.pct >= 20).map((z) => `#${z.horse_no} ${z.pct}%`)].join(' · ');
+  const usual = (r.pace.usual || []).map((z) => `#${z.horse_no} ${z.horse_name}`).join(', ');
   const pace = { head: paceHead,
+                 tip: 'The chance of being in front at the first call, from the pace model. The bar is how the '
+                   + `field has usually run${usual ? `; usually in front: ${usual}` : ''}.`,
                  segs: STYLES.filter((k) => cn[k]).map((k) => ({ style: k, n: cn[k],
                                                                 t: `${STYLE_SHORT[k]} ${cn[k]}` })) };
 

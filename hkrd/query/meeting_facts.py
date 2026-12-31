@@ -60,16 +60,15 @@ def card_out(conn: Connection, date: str) -> dict[str, Any]:
 
 def eve(conn: Connection, date: str) -> dict[str, Any]:
     """The night before: every race in a line -- how many reasons the Briefing
-    found to read it, the book, a lone leader."""
+    found to read it, the book, a clear leader."""
     b = briefing.meeting(date, conn=conn)
     races = []
     for r in b.get("races", []):
-        leaders = (r.get("pace") or {}).get("leaders") or []
         races.append({"race_no": r["race_no"], "off_time": r.get("off_time"),
                       "distance": r.get("distance"), "race_class": r.get("race_class"),
                       "surface": r.get("surface"), "reasons": len(r.get("reasons") or []),
                       "booked": (r.get("book_line") or {}).get("booked") or 0,
-                      "lone_leader": leaders[0]["horse_no"] if len(leaders) == 1 else None})
+                      "clear_leader": (r.get("pace") or {}).get("clear")})
     return {"race_date": date, "venue": b.get("venue"), "races": races}
 
 

@@ -124,13 +124,14 @@ def facts(monkeypatch, db):
         return {"race_date": date, "race_no": race_no, "venue": "HV", "distance": 1200,
                 "race_class": "4", "surface": "Turf", "off_time": "18:30", "field_size": 2,
                 "runners": [], "pairs": [], "money": {}, "band": None, "watch": [],
-                "reasons": ["#2 is the only habitual leader"],
+                "reasons": ["#2 has a clear chance to lead"],
                 "context": {"field": meeting_facts.race_facts.field(conn, date, race_no)}}
     monkeypatch.setattr(meeting_facts, "eve_race", eve_race)
     monkeypatch.setattr(meeting_facts, "eve", lambda conn, date: {
         "race_date": date, "venue": "HV",
         "races": [{"race_no": 1, "off_time": "18:30", "distance": 1200, "race_class": "4",
-                   "surface": "Turf", "reasons": 3, "booked": 1, "lone_leader": 2}]})
+                   "surface": "Turf", "reasons": 3, "booked": 1,
+                   "clear_leader": {"horse_no": 2, "horse_name": "HORSE 12", "pct": 60}}]})
     monkeypatch.setattr(meeting_facts, "card_out", lambda conn, date: {
         "race_date": date, "venue": "HV", "races": [], "watch": []})
 
@@ -138,7 +139,7 @@ def facts(monkeypatch, db):
 def test_the_eve_keeps_each_field_and_the_morning_compares_with_it(db, facts, phone):
     job.run(now=at("2026-12-08", "21:00"))
     texts = [m["text"] for m in phone["send"]]
-    assert texts[0].startswith("🌙 <b>Tomorrow: HV")
+    assert texts[0].startswith("🌙 <b>Tomorrow: HV") and "1 book · #2 to lead 60%" in texts[0]
     assert sum("Eve · <b>R" in t for t in texts) == 2 and "Why read it" in texts[1]
     assert [m["ping"] for m in phone["send"]] == [True, False, False]
     job.run(now=at(DAY, "14:30"))

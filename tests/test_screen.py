@@ -354,9 +354,25 @@ def test_the_meeting_shortlists_four_by_chance_to_place(db) -> None:
     lone = next(r for r in runners if r["horse_name"] == "LONE SPEED")
     assert any(f["key"] == "pace & sectionals" for f in lone["for"])
     assert [f["key"] for f in lone["flags"]] == ["lone_leader"]
-    assert out["races"][0]["pace"]["leaders"][0]["horse_name"] == "LONE SPEED"
+    assert lone["flags"][0]["label"] == "only usual leader"        # a habit, named as one
+    pace = out["races"][0]["pace"]
+    assert pace["usual"][0]["horse_name"] == "LONE SPEED"
+    assert pace["likely"] == [] and pace["clear"] is None           # the pace model has not scored it
     assert out["version"] == "gbm-test" and out["fit"]["fitted"] == JULY
     assert out["fit"]["top4_has_winner"] == {"screen": 0.6, "market": 0.7}
+
+
+def test_who_leads_is_the_pace_models_and_a_new_score_is_read_at_once(db) -> None:
+    """The habitual leader is not the likeliest one here, and the Screen is kept
+    between requests: a rescore has to reach it without waiting for that to lapse."""
+    assert screen_q.meeting(TODAY, conn=db)["races"][0]["pace"]["likely"] == []
+    for no, p in ((1, 0.10), (3, 0.62), (4, 0.28)):
+        db.execute("INSERT INTO runner_shape (race_date, race_no, horse_no, pred_early, p_lead, "
+                   "model_version, inputs_key, scored_at) VALUES (?, 1, ?, ?, ?, 's', 'k', 't1')",
+                   (TODAY, no, 1 - p, p))
+    pace = screen_q.meeting(TODAY, conn=db)["races"][0]["pace"]
+    assert [(x["horse_no"], x["pct"]) for x in pace["likely"]] == [(3, 62), (4, 28), (1, 10)]
+    assert pace["clear"]["horse_no"] == 3
 
 
 def test_a_card_the_model_has_not_scored_has_no_chances(db) -> None:

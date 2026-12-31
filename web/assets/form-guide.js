@@ -106,7 +106,7 @@ function renderRaceHeader() {
       : p.measured
         ? `measured: ${p.note}`
         : `projected from ${p.field_size - p.unknown} of ${p.field_size} classified `
-          + `runners · pressure ${p.pressure} · leaders: ${p.leaders.join(', ') || 'none'}`
+          + `runners · pressure ${p.pressure} · usually lead: ${p.leaders.join(', ') || 'none'}`
           + (p.confident ? '' : ' · too few classified to read confidently');
   }
   facts.append(pace);

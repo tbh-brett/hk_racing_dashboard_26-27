@@ -116,6 +116,13 @@ DIVERGENCES: dict[str, dict[str, str]] = {
                      "against the field, not expected time against par, after the "
                      "par's race-speed part ranked next-run winners at a coin toss",
     },
+    "Speed Map": {
+        "PROFILE": "renamed USUALLY on 31 Dec 2026: it is how the horse has run before, "
+                   "and it was read as an answer to who leads today",
+        "PROJ": "became SETTLES and LEADS on 31 Dec 2026 at the owner's request: the pace "
+                "model's place and chance to lead, one answer on every page, in place of a "
+                "band from a formula whose first choice led 28% of races against 41%",
+    },
 }
 
 # Artboards with no tabular columns to check, each with the reason. An artboard

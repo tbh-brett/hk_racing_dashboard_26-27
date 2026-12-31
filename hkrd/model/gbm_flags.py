@@ -21,8 +21,10 @@ FLAGS: dict[str, dict[str, str]] = {
     "second_up_bad": {"label": "2nd-up after 7th+",
                       "note": "second run of a preparation after finishing 7th or worse first-up"},
     "awt_form": {"label": "AWT form", "note": "racing on turf with 2 of its last 3 runs on the AWT"},
-    "lone_leader": {"label": "lone leader",
-                    "note": "the only habitual leader in the field -- a lead, not an edge"},
+    # A habit, and named as one: who leads today is the pace model's answer (query/lead).
+    "lone_leader": {"label": "only usual leader",
+                    "note": "the only runner here that usually leads: how it has run before, "
+                            "not who leads today -- a lead, not an edge"},
     "first_up": {"label": "first-up", "note": "the model cannot see its preparation"},
     "no_hk": {"label": "no HK record", "note": "a placeholder, built from the card alone"},
 }

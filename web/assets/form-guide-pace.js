@@ -73,7 +73,7 @@ function describe(view, runner, lens) {
   const lines = [`${runner.horse_no} ${runner.horse_name} · gate ${drawText(runner.draw)}`];
   if (runner.settle_rank) {
     lines.push(`expected to settle ${ordinal(runner.settle_rank)} of ${view.field}`
-      + (runner.source === 'shape' ? ' (shape model)' : ' (its own habit — no shape score)')
+      + (runner.source === 'shape' ? ' (pace model)' : ' (its own habit — the pace model has no score)')
       + (runner.p_lead != null ? ` · leads ${pct(runner.p_lead)} of the time` : ''));
   }
   if (p.early_share != null) {
