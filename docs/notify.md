@@ -160,22 +160,25 @@ has to agree with the result.
 
 | On the phone | What it does |
 |---|---|
-| **Banker #N** under a race call | asks **how sure** (Strong / Fair / Weak), then **who picked it** (Me / Kelvin / Someone else). That takes the desk's ticket on that banker with the engine's partners (`decide_ticket.decide`, no stake), which writes the claim the review grades. |
+| **YES** or **NO** under the evening's list | the Briefing's own YES and NO, for one horse (phase 5, below) |
+| `/picks` | that list, now, for the next meeting |
+| **Take a banker** under a race call | the race's runners to tap one of, then **how sure** (Strong / Fair / Weak), then **who picked it** (Me / Kelvin / Someone else). That takes the desk's ticket on that banker with the engine's partners (`decide_ticket.decide`, no stake), which writes the claim the review grades. |
 | **Reply** to "Why #N?" | the claim's one-line reason |
-| **Other #** | asks for a number by reply, checks the horse is running, then asks how sure |
-| **Pass** | nothing is recorded; the tap is only acknowledged |
 | a **verdict** under a result | the banker review's verdict (`review_banker.save`); the buttons offered depend on whether it placed, and that horse's row goes away once tapped |
 | `/next`, `/race 6` | the race call, now, with its buttons until the off |
 | `/quiet 60`, `/loud` | everything arrives silently for an hour; `/loud` ends it |
 | `/status` | the Freshness strip, anything broken, and today's messages by state |
 
-### Phase 2b: the desk on the phone, every race answered
+### Phase 2b: the desk on the phone
 
 Built 8 Dec 2026, when the desk page had been used once (17 Nov) and the review last on
-20 Nov, against 299 statement bets in October and 196 in November. The owner's rule
-from then on: **every race is answered before the off, Banker or Pass.**
+20 Nov, against 299 statement bets in October and 196 in November. It came with a rule,
+**every race is answered before the off, Banker or Pass**, and a question at T−15 on each
+race that was not. That question went on 31 Dec 2026: 68 asked, 5 answered. The list of
+the evening before took its place (phase 5), and a race call now offers a banker without
+asking for one.
 
-- **Banker flow.** Banker #N → how sure → who picked it → **what it is built on**: the
+- **Banker flow.** Take a banker → which horse → how sure → who picked it → **what it is built on**: the
   desk's ten reasons, tapped on and off, then Done (`banker_record.REASONS`: trial, run,
   pace, rider, stable, market, weak race, draw, class, gut). Done takes the ticket.
   Then:
@@ -185,17 +188,13 @@ from then on: **every race is answered before the off, Banker or Pass.**
 
   Each step calls the desk with the **whole** claim so far (`notify_claim_draft`),
   because the desk replaces a decision whole. Logic: `jobs/notify_desk.py`.
-- **Pass** answers the race. If a banker was taken earlier, it is rejected on the desk.
-- **T−15 reminder.** A race whose call has gone with no Banker or Pass gets one buzz at
-  T−15 (`answer_nudge`), carrying the call's buttons. Answers are kept in
-  `notify_race_answer`.
 - **Circumstances.** A *Circumstances* verdict asks which ones. The stewards' report
   ticks what it names (`derive/circumstances`), and the owner's taps decide. Logic:
   `jobs/notify_review.py`.
 - **Night note.** Under the night summary, "A line on the night?" by reply is saved as
   the night's note (`review_banker.reflect`, race 0).
-- **The night summary** counts the answers (bankers, passes, unanswered races) and lists
-  the bankers still waiting for a verdict.
+- **The night summary** says how each horse he said YES to ran, and lists the bankers
+  still waiting for a verdict.
 
 Past bets with no claim are left alone, as the owner chose.
 
@@ -235,8 +234,9 @@ Built 8 Dec 2026. The checks are in `query/meeting_calls.py`, the facts in
 | Message | When | Buzz? |
 |---|---|---|
 | **Card out** | a stored card up to four days ahead, 08:00–22:00, until the eve takes over. Each race's book line (the Briefing's own words), and up to 8 trials to watch, each with a ✎ button. | yes |
-| **Eve overview** | the night before at 21:00, after the PC's 20:30 tips run. Every race in a line: reasons to read it, book horses, a lone leader. | yes |
+| **Eve overview** | the night before at 21:00, after the PC's 20:30 tips run. Every race in a line: reasons to read it, book horses, a lone leader. | only when the list below does not come with it |
 | **Eve race** | right after the overview, one per race: the race call's facts, plus the Briefing's reasons to read it. Each keeps the field it showed. | silent |
+| **Your horses** | last in that same minute: the horses to say YES or NO to (phase 5) | yes |
 | **Race morning** | four hours before race 1: what changed since the eve showed each field | only if something changed |
 | **Book horses trialled** | a trial day in the last two days with a book horse in it, rated as the Trials page rates it, with ✎ buttons | silent |
 | **Comments in** | HKJC's comments on running, which arrive 4–5 days after a meeting, for the book horses and bankers that ran (bankers and placed horses first, at most 12), plus the auto-book's new entries | silent |
@@ -254,6 +254,35 @@ It is dated when written, which is before the race it will be counted for.
 
 No message can be refused for its length: `notify.fit` cuts at a line, closes a
 `<pre>` left open, and says it cut.
+
+## Phase 5: your horses, YES or NO
+
+Built 31 Dec 2026 (`jobs/notify_picks.py`, `notify/compose_picks.py`). A strike counts only
+a YES given before race 1 (`docs/strikes.md`), and the phone's only question was "Banker or
+Pass?" fifteen minutes before each race. Now it asks once, the evening before.
+
+- **When.** 21:00 the night before, once the model has rated the card. It is that hour's one
+  buzz: the eve overview goes silent beside it. The list is the last message of the minute,
+  so its buttons are at the foot of the chat.
+- **What.** Every horse of his in the model's top three, likeliest winner first: the
+  Briefing's own list in the Briefing's own order (`query/day_picks`). Each has the draw, the
+  rider, the model's win and place chance, what it has done since he booked it, and his own
+  words. No prices, which would be stale by morning, and no money, as in every message.
+- **A tap is the page's own write** (`decide_ticket.decide`): a YES on the phone is a YES on
+  the Briefing and the Desk, and the other way round. A YES said again writes nothing, so a
+  reason or partners given on the Desk stay.
+- **The buttons never move:** one row a horse, whatever was answered. How sure he is stays on
+  the page for that reason.
+- **It keeps itself up to date.** An answer given on the page, a scratching, a new rider, a
+  new rating or a new note shows within a minute, as a silent edit. A minute with nothing new
+  costs one query (`meeting_calls.picks_mark`).
+- **One reminder at most:** four hours before race 1, and only if nothing at all was answered.
+- **The newest copy is the list.** After a reminder or `/picks`, the older copy becomes one
+  line that says there is a newer one.
+- **It locks with race 1,** as the page does: HKJC shutting the pool, or the result, never the
+  clock. The buttons go and the message says what stands.
+- **On race day** a race call names the horses he said YES to and which are the day's bets, and
+  the night summary says how they ran.
 
 ## Booking and noting from a result, and replies that find their question
 
@@ -377,11 +406,11 @@ One bot, in a private group with Telegram's Topics turned on, one topic a stream
 
 | Topic | What goes there |
 |---|---|
-| 🏇 Race day | race calls, the T-15 reminder, results, changes, the night summary (and the night-note question) |
+| 🏇 Race day | your horses to say YES or NO to, race calls, results, changes, the night summary (and the night-note question) |
 | 🌙 Briefings | card out, eve (overview and each race), race morning |
 | 📓 Book & trials | book horses trialled, standout trials, comments on running, auto-book picks, a book horse declared, the Monday sweep |
 | ⚠ System | failures, working again, the race-day check |
-| ✍ Ask & notes | where you type `/horse`, `/book`, `/note`, `/next`, `/status`; answers come back there |
+| ✍ Ask & notes | where you type `/picks`, `/horse`, `/book`, `/note`, `/next`, `/status`; answers come back there |
 
 Each topic can be muted on its own. Keep Race day and System loud.
 

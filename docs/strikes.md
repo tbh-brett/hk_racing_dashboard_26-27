@@ -9,7 +9,8 @@ roll" once the season had been replayed race by race.
 1. **The note.** The horse is in the owner's blackbook, whether a race or a trial put it there, or the owner wrote a
    run note on its last start. A trial note alone is not one. (`banker_facts.evidence`, `noted`)
 2. **The model.** It has the horse in its top three for the race. (`MODEL_TOP`)
-3. **The choice.** Before the day's first race the owner TAKES it on the desk, as a horse to make the main one.
+3. **The choice.** Before the day's first race the owner says YES to it, on the Briefing, the Desk or the phone, as a
+   horse to make the main one.
 
 The likeliest winners of those, by the model, are the day's strikes, one to a race: two a day until set otherwise.
 Each is a quarter to win, half to place, and a quarter on the quinella place with the two shortest-priced others.
@@ -22,7 +23,8 @@ Code: `hkrd/query/day_one.py` (the rule and its record), `hkrd/jobs/day_one.py` 
 `hkrd/store/day_one.py` and two tables in `schema.sql` (`day_list`, `day_stake`), `hkrd/jobs/fetch_run_races.py`
 (the dividends, during the meeting). What is waiting for a yes: `hkrd/query/day_picks.py`, each horse one line from
 `hkrd/query/desk_line.py`. The page: `web/assets/picks.js` with `picks-row.js` and `picks-bets.js`, the same section at
-the top of the Briefing and of the Desk. Tests: `tests/test_day_one.py`, `tests/test_day_picks.py`.
+the top of the Briefing and of the Desk. The phone, 21:00 the evening before: `hkrd/jobs/notify_picks.py` (`docs/notify.md`,
+phase 5). Tests: `tests/test_day_one.py`, `tests/test_day_picks.py`, `tests/test_notify_picks.py`.
 
 ---
 

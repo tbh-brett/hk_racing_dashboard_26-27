@@ -14,19 +14,22 @@ no list to go through, which the page says instead of showing an empty one.
 
 `others` are the horses the owner said yes to that cannot be a strike, each with
 what stops it: said, so a yes never looks lost.
+
+The phone asks with the same list (`jobs/notify_picks`), and `said_yes` is what its race
+calls and night summary read back: his yeses, and which of them are the bets.
 """
 from __future__ import annotations
 
 from typing import Any
 
-from hkrd.query import book_tier, suggest
+from hkrd.query import book_tier, day_one, suggest
 from hkrd.query.banker_facts import evidence
 from hkrd.query.desk_line import line, trial_days
 from hkrd.store import tickets as store
 from hkrd.store.connect import Connection, get_conn
 from hkrd.store.tips import races_gone_off
 
-__all__ = ["waiting"]
+__all__ = ["waiting", "said_yes"]
 
 
 def waiting(date: str, *, conn: Connection | None = None) -> dict[str, Any]:
@@ -61,6 +64,27 @@ def waiting(date: str, *, conn: Connection | None = None) -> dict[str, Any]:
                 "horses": sorted((r for k, r in rows.items() if k in top),
                                  key=lambda r: (-r["win_pct"], r["race_no"], r["horse_no"])),
                 "others": sorted(yes, key=lambda r: (r["race_no"], r["horse_no"]))}
+    finally:
+        if own:
+            conn.close()
+
+
+def said_yes(date: str, *, conn: Connection | None = None) -> list[dict[str, Any]]:
+    """The owner's yeses at one meeting in race order, each with whether it is one of
+    the day's bets and where it finished. A withdrawn horse is not among them."""
+    own = conn is None
+    conn = conn or get_conn()
+    try:
+        rows = [dict(r) for r in conn.execute(
+            "SELECT d.race_no, d.banker_no AS horse_no, u.horse_name, u.place "
+            "FROM ticket_decision d JOIN runners u ON u.race_date = d.race_date "
+            " AND u.race_no = d.race_no AND u.horse_no = d.banker_no "
+            "WHERE d.race_date = ? AND d.late = 0 AND d.decision IN ('accepted', 'edited') "
+            " AND lower(coalesce(d.account, 'brett')) <> 'kelvin' "
+            " AND coalesce(u.place_code, '') NOT LIKE 'W%' ORDER BY 1, 2", (date,))]
+        bets = {(s["race_no"], s["horse_no"]) for s in day_one.today(date, conn=conn)["strikes"]
+                } if rows else set()
+        return [{**r, "bet": (r["race_no"], r["horse_no"]) in bets} for r in rows]
     finally:
         if own:
             conn.close()

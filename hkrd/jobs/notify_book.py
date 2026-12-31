@@ -28,7 +28,8 @@ from typing import Any
 
 from hkrd.derive import circumstances
 from hkrd.jobs import write_book, write_notes
-from hkrd.jobs.notify_common import compact, date_of, e, picked, stamp, toggle
+from hkrd.jobs.notify_common import (compact, date_of, e, field, picked, picker, stamp,
+                                     toggle)
 from hkrd.notify import telegram
 from hkrd.notify.links import play, race_replay, trial_replay
 from hkrd.store import notify as outbox
@@ -49,20 +50,6 @@ FROM_RECORD = {"traffic": "traffic", "start": "slow_start", "wide": "bad_run",
                "ride": "jockey_error", "pace": "pace_not_suited"}
 # Taps on an entry rather than a run: ad|bb_0405, dr|..., rt|..., kp|...
 ENTRY_TAPS = ("ad", "dr", "rt", "kp")
-
-
-def _field(conn: Connection, date: str, race_no: int) -> list[dict[str, Any]]:
-    return [dict(r) for r in conn.execute(
-        "SELECT horse_no, horse_name, place FROM runners WHERE race_date = ? AND race_no = ?"
-        " AND coalesce(place_code, '') NOT LIKE 'W%' ORDER BY coalesce(place, 99), horse_no",
-        (date, race_no))]
-
-
-def _picker(kind: str, d: str, race_no: int, field: list[dict[str, Any]]) -> list[list[dict[str, str]]]:
-    taps = [{"text": (f"{r['place']}. " if r["place"] else "") + f"#{r['horse_no']} "
-             + r["horse_name"][:14], "callback_data": f"{kind}|{d}|{race_no}|{r['horse_no']}"}
-            for r in field]
-    return [taps[i:i + 2] for i in range(0, len(taps), 2)]
 
 
 def _horse(conn: Connection, date: str, race_no: int, horse_no: int) -> str | None:
@@ -176,10 +163,10 @@ def tap(conn: Connection, data: list[str], cq: dict[str, Any], db: Path | None,
     kind, d, race_no = data[0], data[1], int(data[2])
     date, mid = date_of(d), (cq.get("message") or {}).get("message_id")
     if kind in ("bk", "nk"):
-        field = _field(conn, date, race_no)
         what = "book" if kind == "bk" else "note"
         telegram.send(f"R{race_no}: which horse to {what}?", ping=False, reply_to=mid,
-                      buttons=_picker("bb" if kind == "bk" else "nr", d, race_no, field))
+                      buttons=picker("bb" if kind == "bk" else "nr", date, race_no,
+                                     field(conn, date, race_no)))
         telegram.answer(cq["id"])
         return f"{what} picker"
     horse = int(data[3])

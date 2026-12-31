@@ -10,7 +10,8 @@ minute, and the job decides. It asks `query/alerts` what is broken now and
 result when the placings land, the night's summary), has `notify/compose` and
 `notify/compose_race` word anything new, queues it in the outbox
 (`store/notify`) so that each key is said once, sends what the outbox holds,
-and then edits the live race calls with the late money. A tick with nothing
+and then edits the live race calls with the late money and the owner's list with
+his answers (`jobs/notify_picks`). A tick with nothing
 new and nothing to retry is a few reads and no network.
 
 QUIET HOURS. 00:30 to 07:30 in Hong Kong a message still goes, but silently: a
@@ -32,7 +33,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from hkrd.jobs import notify_meeting, notify_race, notify_topics, notify_unstick
+from hkrd.jobs import (notify_meeting, notify_picks, notify_race, notify_topics,
+                       notify_unstick)
 from hkrd.notify import SendError, compose, telegram, transport
 from hkrd.query import alerts as alerts_q
 from hkrd.store import job_log
@@ -173,6 +175,13 @@ def run(db: Path | None = None, *, now: dt.datetime | None = None,
         # run. On 9 Dec five one-minute edit hiccups each buzzed "notify failed"
         # and then "working again": ten messages for nothing.
         report.edited, report.edit_errors = notify_race.edit(conn, channel, now=now)
+        try:
+            edited, errors = notify_picks.refresh(conn, channel, now=now)
+        except Exception as exc:                    # noqa: BLE001 — recorded, not swallowed
+            edited, errors = [], []
+            report.errors.append(f"the YES or NO list: {type(exc).__name__}: {exc}")
+        report.edited += edited
+        report.edit_errors += errors
         if via == "telegram":
             gone, missed = notify_unstick.unstick_once(conn, now)
             report.unstuck = gone + [f"not deleted {m}" for m in missed]

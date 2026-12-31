@@ -8,7 +8,8 @@ from typing import Any
 from hkrd.query import race_calls
 from hkrd.store.connect import Connection
 
-__all__ = ["HK", "e", "date_of", "compact", "stamp", "runner", "shut", "toggle", "picked"]
+__all__ = ["HK", "e", "date_of", "compact", "stamp", "runner", "shut", "toggle", "picked",
+           "field", "picker"]
 
 HK = race_calls.HK
 
@@ -37,6 +38,24 @@ def runner(conn: Connection, date: str, race_no: int, horse_no: int) -> dict[str
     if row is None or str(row["place_code"] or "").startswith("W"):
         return None
     return {"horse_name": row["horse_name"]}
+
+
+def field(conn: Connection, date: str, race_no: int) -> list[dict[str, Any]]:
+    """A race's runners, in finishing order once it has run and by number before."""
+    return [dict(r) for r in conn.execute(
+        "SELECT horse_no, horse_name, place FROM runners WHERE race_date = ? AND race_no = ?"
+        " AND coalesce(place_code, '') NOT LIKE 'W%' ORDER BY coalesce(place, 99), horse_no",
+        (date, race_no))]
+
+
+def picker(kind: str, date: str, race_no: int, runners: list[dict[str, Any]]
+           ) -> list[list[dict[str, str]]]:
+    """A button a horse, two to a row: kind|date|race|horse."""
+    taps = [{"text": (f"{r['place']}. " if r["place"] else "") + f"#{r['horse_no']} "
+             + r["horse_name"][:14],
+             "callback_data": f"{kind}|{compact(date)}|{race_no}|{r['horse_no']}"}
+            for r in runners]
+    return [taps[i:i + 2] for i in range(0, len(taps), 2)]
 
 
 def shut(conn: Connection, date: str, race_no: int, now: dt.datetime) -> bool:

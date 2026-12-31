@@ -3,14 +3,14 @@
 `api/routes/telegram` hands every update here; this is its only write path.
 Three things arrive:
 
-  A TAP on a button: the desk's banker claim, tap by tap (`jobs/notify_desk`),
-  or the review's verdicts and circumstances (`jobs/notify_review`).
+  A TAP on a button: YES or NO to one of his horses (`jobs/notify_picks`), the
+  desk's banker claim, tap by tap (`jobs/notify_desk`), or the review's
+  verdicts and circumstances (`jobs/notify_review`).
 
   A REPLY to a question the bot asked (`notify_prompts` says which): the
-  reason for a banker, its partners, an "other" banker's number, the night's
-  note.
+  reason for a banker, its partners, the night's note.
 
-  A COMMAND: /next, /race N, /quiet [minutes], /loud, /status, /help.
+  A COMMAND: /picks, /next, /race N, /quiet [minutes], /loud, /status, /help.
 
 Every rule the desk and the review hold still holds, because the writes are
 theirs: a decision after the pool shut is refused or marked late, a claim
@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from hkrd.jobs import (notify_ask, notify_book, notify_desk, notify_horse, notify_notes,
-                       notify_review, notify_topics)
+                       notify_picks, notify_review, notify_topics)
 from hkrd.jobs.notify_common import HK, shut, stamp
 from hkrd.notify import compose_race, setting, telegram
 from hkrd.query import alerts as alerts_q, ask, freshness, race_calls
@@ -38,6 +38,7 @@ from hkrd.store.connect import get_conn, init_db, transaction
 __all__ = ["handle", "secret_ok", "configured", "HELP"]
 
 HELP = ("<b>hkrd messenger</b>\n"
+        "/picks: your horses for the next meeting, YES or NO\n"
         "/next: the next race's call, now\n"
         "/race 6: race 6's call\n"
         "/quiet 60: everything silent for an hour (/loud ends it)\n"
@@ -50,7 +51,7 @@ HELP = ("<b>hkrd messenger</b>\n"
         "/runs run run smart st turf: its runs on a course, trip, class or going\n"
         "…or just type it: <i>replay storming dragon vs meowth</i>\n"
         "/setup: split the messages into topics in a group (/setup private undoes it)\n"
-        "Tap <b>Banker</b> on a race call to take the desk's ticket on it.")
+        "Tap <b>Take a banker</b> on a race call to put the desk's ticket on a horse.")
 
 
 def configured() -> bool:
@@ -65,7 +66,7 @@ def secret_ok(header: str | None) -> bool:
 
 
 # ── taps and replies: the desk's and the review's ────────────────────────────
-DESK_TAPS = ("b", "s", "p", "r", "k", "x", "o")
+DESK_TAPS = ("w", "b", "s", "p", "r", "k")
 REVIEW_TAPS = ("v", "c")
 BOOK_TAPS = ("bk", "nk", "bb", "nr", "bt")
 # A text that replies to no question goes to the newest one still open this long.
@@ -76,6 +77,8 @@ UNANSWERED = {"not a number", "not numbers", "empty note", "not in race", "unkno
 
 def _tap(conn, cq: dict[str, Any], db: Path | None, now: dt.datetime) -> str:
     data = str(cq.get("data") or "").split("|")
+    if data[0] == "y" and len(data) == 5:
+        return notify_picks.tap(conn, data, cq, db, now)
     if data[0] in DESK_TAPS and len(data) >= 3:
         return notify_desk.tap(conn, data, cq, db, now)
     if data[0] in REVIEW_TAPS and len(data) >= 5:
@@ -119,9 +122,9 @@ def _send_call(conn, race_no: int | None, now: dt.datetime) -> str:
         telegram.send(f"There is no race {race_no} today.", ping=False)
         return "no such race"
     facts = race_facts.call(conn, today, race_no)
-    shut = shut(conn, today, race_no, now)
+    gone = shut(conn, today, race_no, now)
     telegram.send(compose_race.call(facts), ping=False,
-                  buttons=None if shut else compose_race.call_buttons(facts))
+                  buttons=None if gone else compose_race.call_buttons(facts))
     return f"call R{race_no}"
 
 
@@ -150,6 +153,8 @@ def _command(conn, text: str, now: dt.datetime, msg: dict[str, Any]) -> str:
     word = word.split("@")[0].lower()
     if word == "/setup":
         return notify_topics.setup(conn, msg, rest, now)
+    if word in ("/picks", "/pick"):
+        return notify_picks.command(conn, now)
     if word == "/next":
         return _send_call(conn, None, now)
     if word == "/race":
@@ -261,7 +266,7 @@ def _dispatch(conn, cq: dict[str, Any] | None, msg: dict[str, Any], db: Path | N
             with transaction(conn):
                 outbox.prompt_answered(conn, prompt["message_id"], at=stamp(now))
         return did
-    telegram.send("I couldn't tell what that was for. Tap ✎, 📓 or Banker first, "
+    telegram.send("I couldn't tell what that was for. Tap ✎, 📓 or Take a banker first, "
                   "then send your words; /help lists the commands.", ping=False)
     return "unplaced text"
 

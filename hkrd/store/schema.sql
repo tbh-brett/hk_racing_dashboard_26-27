@@ -1554,8 +1554,9 @@ CREATE TABLE IF NOT EXISTS notify_claim_draft (
 );
 
 -- Every race answered before the off (the owner's rule, 8 Dec 2026): a banker
--- taken, or a pass. The last answer before the pool shut stands; the night's
--- summary counts them, and a race still unanswered at T-15 is asked about.
+-- taken, or a pass. NOT WRITTEN SINCE 31 DEC 2026: 68 races were asked about and 5
+-- answered, so the phone asks for his horses once, the evening before, and the
+-- answers are ticket_decision's (jobs/notify_picks). Kept for the five on record.
 CREATE TABLE IF NOT EXISTS notify_race_answer (
   race_date  TEXT    NOT NULL,
   race_no    INTEGER NOT NULL,

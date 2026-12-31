@@ -164,7 +164,6 @@ def test_no_call_once_the_pool_has_shut_and_an_unsent_one_expires(db, facts, mon
 
 def test_late_money_edits_the_call_and_the_off_closes_it(db, facts, phone):
     job.run(now=at("18:10"))
-    outbox.answer_put(db, DAY, 1, "pass", None)          # answered: no T-15 reminder
     job.run(now=at("18:15"))
     assert phone["edit"] == []                        # nothing to add before T-10
     facts["now"] = [{"horse_no": 2, "from": 5.0, "now": 4.6, "pct": -8.0, "direction": "shortened"}]
@@ -185,7 +184,6 @@ def test_late_money_never_buzzes_however_big(db, facts, phone):
     # 88% of races since 1 Oct had a top-four horse move 25% in the last ten
     # minutes: a buzz for it would fire in most races and say nothing.
     job.run(now=at("18:10"))
-    outbox.answer_put(db, DAY, 1, "pass", None)
     facts["now"] = [{"horse_no": 2, "from": 8.0, "now": 3.0, "pct": -62.5, "direction": "shortened"}]
     job.run(now=at("18:22"))
     job.run(now=at("18:24"))
@@ -241,7 +239,6 @@ def test_ntfy_gets_calls_and_results_but_no_edits(db, facts, monkeypatch):
     nt.send = lambda text, *, ping=True: sent.append(text) or "x"
     monkeypatch.setattr(transport, "active", lambda: nt)
     job.run(now=at("18:10"))
-    outbox.answer_put(db, DAY, 1, "pass", None)
     facts["now"] = [{"horse_no": 2, "from": 5.0, "now": 4.6, "pct": -8.0, "direction": "shortened"}]
     r = job.run(now=at("18:21"))
     assert len(sent) == 1 and r.edited == []
@@ -311,6 +308,33 @@ def test_a_call_reads_on_a_phone():
     assert text.index("📊") < text.index("<blockquote expandable>") < text.index("💬")
 
 
+def test_a_call_names_the_horses_he_said_yes_to():
+    f = {"race_date": DAY, "race_no": 6, "venue": "HV", "distance": 1650, "race_class": "3",
+         "surface": "Turf", "off_time": "20:45", "field_size": 12, "pairs": [], "money": {},
+         "band": None, "watch": [], "runners": [_runner(4, screen_rank=1)]}
+    assert "You said YES" not in compose_race.call(f)
+    text = compose_race.call({**f, "yes": [
+        {"horse_no": 4, "horse_name": "FOUR & CO", "bet": True},
+        {"horse_no": 9, "horse_name": "NINE", "bet": False}]})
+    assert "✅ <b>You said YES</b>: #4 FOUR &amp; CO (a bet), #9 NINE\n" in text
+
+
+def test_the_night_says_how_his_yeses_ran():
+    group = {"runs": 0, "won": 0, "placed": 0, "exp_won": 0.0, "exp_placed": 0.0}
+    night = {"race_date": DAY, "venue": "HV", "races": 9, "winners": [], "to_review": [],
+             "groups": {k: group for k in ("book", "screen", "top")}}
+    assert "You said YES" not in compose_race.night({**night, "yes": []})
+    text = compose_race.night({**night, "yes": [
+        {"race_no": 2, "horse_no": 5, "horse_name": "TWO", "place": 1, "placed": True, "bet": True},
+        {"race_no": 4, "horse_no": 1, "horse_name": "FOUR", "place": 3, "placed": False, "bet": False},
+        {"race_no": 7, "horse_no": 3, "horse_name": "SEVEN", "place": 11, "placed": False, "bet": True},
+        {"race_no": 8, "horse_no": 3, "horse_name": "EIGHT", "place": None, "placed": False, "bet": False}]})
+    assert "✅ <b>You said YES to 4</b>: 1 placed" in text
+    assert "R2 #5 TWO: won ✓ · a bet" in text
+    assert "R4 #1 FOUR: 3rd\n" in text                    # third of six is not a place
+    assert "R7 #3 SEVEN: 11th · a bet" in text and "R8 #3 EIGHT: no placing" in text
+
+
 def test_a_result_names_the_book_and_drops_routine_incidents():
     f = {"race_date": DAY, "race_no": 6, "venue": "HV",
          "runners": [
@@ -333,11 +357,11 @@ def test_no_buttons_until_the_webhook_is_set_up(db, facts, phone):
     assert phone["send"][0]["buttons"] is None
 
 
-def test_the_call_keeps_its_banker_buttons_until_the_off(db, facts, phone, monkeypatch):
+def test_the_call_keeps_its_banker_button_until_the_off(db, facts, phone, monkeypatch):
     monkeypatch.setenv("TELEGRAM_WEBHOOK_SECRET", "s")
     job.run(now=at("18:10"))
     taps = [b["callback_data"] for row in phone["send"][0]["buttons"] for b in row]
-    assert taps == [f"o|{DAY.replace('-', '')}|1", f"x|{DAY.replace('-', '')}|1"]
+    assert taps == [f"w|{DAY.replace('-', '')}|1"]        # one, which offers and does not ask
     facts["now"] = [{"horse_no": 2, "from": 5.0, "now": 4.6, "pct": -8.0, "direction": "shortened"}]
     job.run(now=at("18:21"))
     assert phone["edit"][-1]["buttons"] == phone["send"][0]["buttons"]
@@ -346,23 +370,14 @@ def test_the_call_keeps_its_banker_buttons_until_the_off(db, facts, phone, monke
     assert phone["edit"][-1]["buttons"] is None
 
 
-def test_an_unanswered_race_is_asked_about_at_t_minus_15(db, facts, phone, monkeypatch):
+def test_no_race_is_asked_about(db, facts, phone, monkeypatch):
+    """68 races were asked "Banker or Pass?" at T-15 and 5 were answered. The horses he
+    would back are asked for once, the evening before (test_notify_picks.py)."""
     monkeypatch.setenv("TELEGRAM_WEBHOOK_SECRET", "s")
-    job.run(now=at("18:10"))
-    job.run(now=at("18:14"))
-    assert len(phone["send"]) == 1                        # not yet: T-16
-    job.run(now=at("18:15"))
-    job.run(now=at("18:16"))
-    nudges = [m for m in phone["send"] if "Banker or Pass" in m["text"]]
-    assert len(nudges) == 1 and nudges[0]["ping"]
-    assert nudges[0]["buttons"] == phone["send"][0]["buttons"]
-
-
-def test_an_answered_race_is_not_asked_about(db, facts, phone):
-    job.run(now=at("18:10"))
-    outbox.answer_put(db, DAY, 1, "banker", 2)
-    job.run(now=at("18:15"))
-    assert not any("Banker or Pass" in m["text"] for m in phone["send"])
+    for hhmm in ("18:10", "18:14", "18:15", "18:16", "18:25"):
+        job.run(now=at(hhmm))
+    assert len(phone["send"]) == 1
+    assert "Pass" not in str(phone["send"][0]["buttons"])
 
 
 def test_an_edit_that_fails_does_not_fail_the_run(db, facts, monkeypatch):
@@ -376,7 +391,6 @@ def test_an_edit_that_fails_does_not_fail_the_run(db, facts, monkeypatch):
     tg.edit = edit
     monkeypatch.setattr(transport, "active", lambda: tg)
     job.run(now=at("18:10"))
-    outbox.answer_put(db, DAY, 1, "pass", None)
     facts["now"] = [{"horse_no": 2, "from": 5.0, "now": 4.6, "pct": -8.0, "direction": "shortened"}]
     r = job.run(now=at("18:21"))
     assert r.failed == [] and r.edit_errors and "ReadTimeout" in r.edit_errors[0]

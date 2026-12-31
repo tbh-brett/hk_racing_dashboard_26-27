@@ -9,9 +9,11 @@ Under test, each because the easy version is wrong:
   * the reason, replied, is the claim's sentence, and a banker someone else
     picked stays theirs after the reason is written;
   * a tap or a reason after the pool shut takes nothing, and says so;
-  * Other asks for a number and checks it is running;
+  * Take a banker offers the race's runners, and a button from before
+    31 Dec 2026 (Other, Pass) is answered and does nothing;
+  * /next and /race send the call;
   * a verdict tap goes to the review and takes that horse's row of buttons away;
-  * the race call carries Banker buttons until the off, and edits keep them;
+  * the race call carries its banker button until the off, and edits keep it;
   * /quiet makes the minute job deliver silently until it runs out;
   * a failure answering the phone is recorded and answered 200, so Telegram
     does not deliver the same tap twice.
@@ -152,7 +154,6 @@ def test_banker_how_sure_who_reasons_then_a_reason(db, tg, desk):
     assert desk["save"] == [{"horse": 4, "picked_by": "kelvin"}]
     assert "Built on: Run, Draw" in tg["edit"][-1]["text"]
     assert tg["edit"][-1]["buttons"][0][0]["callback_data"] == "k|20261209|6|4"
-    assert outbox.answer_get(db, DAY, 6)["answer"] == "banker"
     ask = tg["send"][-1]
     assert not ask["force_reply"] and "Why #4" in ask["text"]
     inbound.handle(say("Drawn 1 and the only speed", reply_to=str(100 + len(tg["send"]))),
@@ -198,26 +199,26 @@ def test_a_desk_refusal_comes_back_as_a_sentence(db, tg, monkeypatch):
     monkeypatch.setattr(decide_ticket, "decide", refuse)
     inbound.handle(tap("r|20261209|6|4|0|d", mid=101), now=at("20:30"))
     assert "not taken" in tg["edit"][-1]["text"] and "no price" in tg["edit"][-1]["text"]
-    assert outbox.answer_get(db, DAY, 6) is None          # refused: the race is not answered
 
 
-def test_other_asks_for_a_number_and_checks_it(db, tg, desk):
-    inbound.handle(tap("o|20261209|6"), now=at("20:30"))
+def test_take_a_banker_offers_the_runners(db, tg, desk):
+    db.execute("UPDATE runners SET place_code = 'WV' WHERE race_date = ? AND horse_no = 1", (DAY,))
+    inbound.handle(tap("w|20261209|6"), now=at("20:30"))
     ask = tg["send"][-1]
-    assert not ask["force_reply"] and "number" in ask["text"]
-    inbound.handle(say("9", reply_to="101"), now=at("20:31"))
-    assert "#9 is not running" in tg["send"][-1]["text"]
-    inbound.handle(say("#7", reply_to="101"), now=at("20:31"))
+    assert "which horse is your banker" in ask["text"]
+    assert [b["callback_data"] for row in ask["buttons"] for b in row] == [
+        "b|20261209|6|4", "b|20261209|6|7"]
+    inbound.handle(tap("b|20261209|6|1"), now=at("20:31"))
+    assert tg["answer"][-1] == "#1 is not running in R6."
+    inbound.handle(tap("b|20261209|6|7"), now=at("20:31"))
     assert "banker #7 HORSE 7: how sure?" in tg["send"][-1]["text"]
 
 
-def test_pass_answers_the_race_and_undoes_an_earlier_banker(db, tg, desk):
-    inbound.handle(tap("x|20261209|6"), now=at("20:30"))
-    assert desk["decide"] == [] and tg["answer"] == ["Passed R6."]
-    assert outbox.answer_get(db, DAY, 6)["answer"] == "pass"
-    outbox.answer_put(db, DAY, 6, "banker", 4)
-    inbound.handle(tap("x|20261209|6"), now=at("20:31"))
-    assert desk["decide"][-1]["decision"] == "reject" and desk["decide"][-1]["horse"] == 4
+def test_a_button_from_before_the_change_is_answered_and_does_nothing(db, tg, desk):
+    for old in ("x|20261209|6", "o|20261209|6"):
+        inbound.handle(tap(old), now=at("20:30"))
+        assert tg["answer"][-1] == "That button is from an older version."
+    assert desk["decide"] == [] and tg["send"] == []
 
 
 # ── the review, in taps ──────────────────────────────────────────────────────
@@ -258,6 +259,23 @@ def test_quiet_makes_the_minute_silent_until_it_runs_out(db, tg):
 def test_race_asks_for_a_number(db, tg):
     inbound.handle(say("/race six"), now=at("20:00"))
     assert "Which race" in tg["send"][-1]["text"]
+
+
+def test_next_and_race_send_the_call_until_its_pool_shuts(db, tg, monkeypatch):
+    """Until 31 Dec 2026 both failed on every race day: a local named `shut` hid the
+    function it was meant to call, and no test had asked."""
+    from hkrd.query import race_facts
+    monkeypatch.setattr(race_facts, "call", lambda conn, date, race_no: {
+        "race_date": date, "race_no": race_no, "venue": "HV", "distance": 1200, "race_class": "4",
+        "surface": "Turf", "off_time": "20:45", "field_size": 3, "runners": [], "pairs": [],
+        "money": {}, "band": None, "watch": []})
+    assert inbound.handle(say("/next"), now=at("20:00"))["did"] == "call R6"
+    assert "R6" in tg["send"][-1]["text"] and tg["send"][-1]["buttons"]
+    assert inbound.handle(say("/race 6"), now=at("20:00"))["did"] == "call R6"
+    db.execute("INSERT INTO market_close VALUES (?, 6, ?, 'STOP_SELL')", (DAY, f"{DAY}T20:46:00"))
+    inbound.handle(say("/race 6"), now=at("20:47"))
+    assert tg["send"][-1]["buttons"] is None
+    assert inbound.handle(say("/next"), now=at("20:47"))["did"] == "all run"
 
 
 def test_status_answers(db, tg):

@@ -10,6 +10,9 @@
     comments_in   HKJC's comments on running, when they land, for the book
                   horses and bankers of that meeting, and the auto-book's new
                   entries
+    picks         the owner's horses for the meeting, with YES and NO
+                  (`jobs/notify_picks`). When it buzzes the eve overview does not:
+                  nine o'clock is one buzz, and it is the message that asks
 
 The ✎ buttons on trials write the owner's trial note by reply
 (`jobs/notify_notes`), dated when written: before the race it is counted for.
@@ -20,6 +23,7 @@ import datetime as dt
 from types import ModuleType
 from typing import Any
 
+from hkrd.jobs import notify_picks
 from hkrd.jobs.notify_race import RaceTick
 from hkrd.notify import compose_brief
 from hkrd.query import meeting_calls
@@ -37,6 +41,8 @@ def _facts() -> ModuleType:
 
 def _build(conn: Connection, c: dict[str, Any]) -> dict[str, Any]:
     """Text, buttons, live context and buzz for one due message."""
+    if c["kind"] == "picks":
+        return notify_picks.build(conn, c)
     f = _facts()
     d = c["race_date"]
     if c["kind"] == "card_out":
@@ -113,4 +119,8 @@ def plan(conn: Connection, *, now: dt.datetime, quiet: bool) -> RaceTick:
         tick.fresh.append({**c, "ping": ping and not quiet, "text": built["text"],
                            "live": built.get("live"), "live_closed": built.get("live_closed"),
                            "buttons": built.get("buttons")})
+    asked = {m["race_date"] for m in tick.fresh if m["kind"] == "picks" and m["ping"]}
+    for m in tick.fresh:
+        if m["kind"] == "eve" and m["race_date"] in asked:
+            m["ping"] = False
     return tick

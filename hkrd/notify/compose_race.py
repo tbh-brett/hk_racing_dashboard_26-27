@@ -17,7 +17,7 @@ from hkrd.notify import setting
 from hkrd.notify.links import below, play, race_replay, trial_replay
 
 __all__ = ["call", "call_buttons", "late_block", "off_stamp", "change", "result",
-           "result_buttons", "night", "nudge", "page_link", "VERDICT_BUTTONS"]
+           "result_buttons", "night", "page_link", "VERDICT_BUTTONS"]
 
 # The banker review's verdicts as buttons, by whether the banker placed; the
 # keys are query/banker_review.VERDICTS', which also refuses one the result
@@ -93,11 +93,15 @@ def _book_line(r: dict[str, Any]) -> str:
 
 
 def call(f: dict[str, Any], *, link: bool = True) -> str:
-    """The race call, in sections: the book, the Screen's four against the
-    pools, then -- collapsed, one tap to open -- what was said, trials worth a
+    """The race call, in sections: the horses he said YES to, the book, the
+    Screen's four against the pools, then -- collapsed, one tap to open -- what was said, trials worth a
     look and the money in the pools. Asleep book horses share one line."""
     runners = f["runners"]
     lines = [f"🏇 {_head(f)}"]
+    if f.get("yes"):
+        lines += ["", "✅ <b>You said YES</b>: " + ", ".join(
+            f"#{y['horse_no']} {_e(y['horse_name'])}" + (" (a bet)" if y["bet"] else "")
+            for y in f["yes"])]
     book = [r for r in runners if r["book"]]
     awake = [r for r in book if r["book"].get("state") != "ASLEEP"]
     asleep = [r for r in book if r["book"].get("state") == "ASLEEP"]
@@ -149,18 +153,12 @@ def _compact(date: str) -> str:
 
 
 def call_buttons(f: dict[str, Any]) -> list[list[dict[str, str]]]:
-    """Banker taps for the horses the call named (the Screen's four first, then
-    the book), Other for any number, and Pass. Callback data stays well inside
-    Telegram's 64 bytes: kind|date|race|horse."""
-    d, n = _compact(f["race_date"]), f["race_no"]
-    named = sorted((r for r in f["runners"] if r["book"] or r["screen_rank"]),
-                   key=lambda r: (r["screen_rank"] or 9, r["horse_no"]))[:6]
-    taps = [{"text": f"Banker #{r['horse_no']}", "callback_data": f"b|{d}|{n}|{r['horse_no']}"}
-            for r in named]
-    rows = [taps[i:i + 3] for i in range(0, len(taps), 3)]
-    rows.append([{"text": "Other #", "callback_data": f"o|{d}|{n}"},
-                 {"text": "Pass", "callback_data": f"x|{d}|{n}"}])
-    return rows
+    """One button, which offers and does not ask (`jobs/notify_desk`): the race's
+    runners to pick a banker from. Until 31 Dec 2026 this was a row a horse, an
+    Other and a Pass on every race. Callback data stays well inside Telegram's 64
+    bytes: kind|date|race."""
+    return [[{"text": "Take a banker",
+              "callback_data": f"w|{_compact(f['race_date'])}|{f['race_no']}"}]]
 
 
 def result_buttons(f: dict[str, Any]) -> list[list[dict[str, str]]] | None:
@@ -264,11 +262,6 @@ def result(f: dict[str, Any], *, link: bool = True) -> str:
     return "\n".join(lines)
 
 
-def nudge(race_no: int) -> str:
-    return (f"⏳ <b>R{race_no}</b> is 15 minutes out and has no answer from you: "
-            "Banker or Pass?")
-
-
 def night(f: dict[str, Any], *, link: bool = True) -> str:
     """The meeting counted against what the final prices expected."""
     lines = [f"🌙 <b>{_e(f['venue'])} {f['race_date']}</b>", f"<i>{f['races']} races run</i>",
@@ -287,14 +280,14 @@ def night(f: dict[str, Any], *, link: bool = True) -> str:
             lines.append(f"{label[key]} ({x['runs']} ran)\n   won <b>{x['won']}</b> v {x['exp_won']}"
                          f" · placed <b>{x['placed']}</b> v {x['exp_placed']}")
     lines.append("<i>v = what the final win and place pools expected.</i>")
-    a = f.get("answers")
-    if a:
-        lines += ["", "🙋 <b>You</b>"]
-        lines.append(f"Answered {a['answered']} of {f['races']} races: "
-                     f"{a['banker']} banker{'s' if a['banker'] != 1 else ''}, "
-                     f"{a['pass']} pass{'es' if a['pass'] != 1 else ''}"
-                     + (f" · R{', R'.join(map(str, a['unanswered']))} unanswered"
-                        if a["unanswered"] else ""))
+    yes = f.get("yes") or []
+    if yes:
+        placed = sum(y["placed"] for y in yes)
+        lines += ["", f"✅ <b>You said YES to {len(yes)}</b>: {placed} placed"]
+        lines += [f"R{y['race_no']} #{y['horse_no']} {_e(y['horse_name'])}: "
+                  + ({1: "won", 2: "2nd", 3: "3rd"}.get(y["place"]) or
+                     (f"{y['place']}th" if y["place"] else "no placing"))
+                  + (" ✓" if y["placed"] else "") + (" · a bet" if y["bet"] else "") for y in yes]
     if f.get("to_review"):
         lines.append(f"Reviews waiting: {len(f['to_review'])} "
                      f"({', '.join(f['to_review'])}): the buttons are under each result.")

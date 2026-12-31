@@ -25,8 +25,8 @@ class Topic:
 
 TOPICS: dict[str, Topic] = {
     "race": Topic("🏇 Race day",
-                  "Race calls, the T-15 reminder, results and the night summary. "
-                  "The Banker and review buttons are here. Keep this one loud.", 0x6FB9F0),
+                  "Your horses the evening before, to say YES or NO to; then race calls, "
+                  "results and the night summary. Keep this one loud.", 0x6FB9F0),
     "brief": Topic("🌙 Briefings",
                    "Card out, the eve briefing (one message a race) and race morning.",
                    0xFFD67E),
@@ -44,7 +44,7 @@ TOPICS: dict[str, Topic] = {
 }
 
 _KIND_TOPIC = {
-    "race_call": "race", "answer_nudge": "race", "result": "race", "night": "race",
+    "picks": "race", "race_call": "race", "result": "race", "night": "race",
     "change": "race",
     "card_out": "brief", "eve": "brief", "eve_race": "brief", "morning": "brief",
     "trials_book": "book", "comments_in": "book", "book_declared": "book",

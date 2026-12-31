@@ -1,25 +1,27 @@
 """The desk on the phone: a banker claimed tap by tap (phase 2 and 2b).
 
-Asked for on 8 Dec 2026, when the desk page had been used once: the owner's
-banker choices are to be made from Telegram, on every race, before the off.
+Asked for on 8 Dec 2026, when the desk page had been used once: a banker for one
+race, claimed from Telegram before its off, with the desk's ticket on it.
 
-    Banker #N   -> how sure (Strong / Fair / Weak)
-                -> who picked it (Me / Kelvin / Someone else)
-                -> what it is built on: the desk's reasons, tapped, then Done
-                   = the desk's ticket is taken (the engine's partners)
-                -> Change partners, by reply, if wanted
-                -> Why? one line, by reply
-    Other #     -> a number by reply, then as Banker
-    Pass        -> the race is answered with no banker
+    Take a banker -> the race's runners, one to tap
+                  -> how sure (Strong / Fair / Weak)
+                  -> who picked it (Me / Kelvin / Someone else)
+                  -> what it is built on: the desk's reasons, tapped, then Done
+                     = the desk's ticket is taken (the engine's partners)
+                  -> Change partners, by reply, if wanted
+                  -> Why? one line, by reply
+
+IT IS OFFERED, NEVER ASKED. Until 31 Dec 2026 every race call carried a row of
+Banker buttons and a Pass, and a race with neither was asked about at T-15: 68
+times, for 5 answers. The horses he would back are asked for once now, the
+evening before (`jobs/notify_picks`), which is also the only answer the strikes
+count. This stays for a banker of the moment, or one of Kelvin's.
 
 Every step calls `jobs/decide_ticket.decide` with the WHOLE claim so far (kept
 in `notify_claim_draft`), because the desk replaces a decision whole: a reason
 written without the reasons tapped before it would erase them. So every rule
 the desk holds still holds -- a change after the pool shut is refused, a claim
 written in time is never rewritten -- and its refusals come back as a sentence.
-
-Each race's answer (`notify_race_answer`) is what the T-15 reminder and the
-night's summary read: a banker taken, or a pass.
 """
 from __future__ import annotations
 
@@ -28,8 +30,8 @@ from pathlib import Path
 from typing import Any
 
 from hkrd.jobs import decide_ticket, review_banker
-from hkrd.jobs.notify_common import (compact, date_of, e, picked, runner, shut, stamp,
-                                     toggle)
+from hkrd.jobs.notify_common import (compact, date_of, e, field, picked, picker, runner,
+                                     shut, stamp, toggle)
 from hkrd.notify import telegram
 from hkrd.query import banker_record, suggest
 from hkrd.query.banker_review import CONFIDENCE, PICKED_BY
@@ -89,33 +91,18 @@ def _summary(draft: dict[str, Any], name: str, got: dict[str, Any]) -> str:
 
 def tap(conn: Connection, data: list[str], cq: dict[str, Any], db: Path | None,
         now: dt.datetime) -> str:
-    """A tap on the claim's buttons: b, s, p, r, k, x, o."""
+    """A tap on the claim's buttons: w, b, s, p, r, k."""
     kind, d, race_no = data[0], data[1], int(data[2])
     date, mid = date_of(d), (cq.get("message") or {}).get("message_id")
     at = stamp(now)
     if shut(conn, date, race_no, now):
         telegram.answer(cq["id"], f"R{race_no}'s pool has shut: nothing taken.")
         return "late tap"
-    if kind == "x":
-        prior = outbox.answer_get(conn, date, race_no)
-        if prior and prior["answer"] == "banker" and prior["horse_no"]:
-            try:
-                decide_ticket.decide(date, race_no, prior["horse_no"], decision="reject",
-                                     db=db, now=now)
-            except REFUSALS as exc:
-                telegram.answer(cq["id"], f"Not passed: {exc}"[:190])
-                return "refused"
-        with transaction(conn):
-            outbox.answer_put(conn, date, race_no, "pass", None, at=at)
-        telegram.answer(cq["id"], f"Passed R{race_no}.")
-        return "pass"
-    if kind == "o":
-        sent = telegram.send(f"R{race_no}: send your banker's number.", ping=False,
-                             reply_to=mid)
-        with transaction(conn):
-            outbox.prompt_put(conn, sent, "other", date, race_no, None, {}, at=at)
+    if kind == "w":
+        telegram.send(f"R{race_no}: which horse is your banker?", ping=False, reply_to=mid,
+                      buttons=picker("b", date, race_no, field(conn, date, race_no)))
         telegram.answer(cq["id"])
-        return "other asked"
+        return "banker picker"
     horse = int(data[3])
     run = runner(conn, date, race_no, horse)
     if run is None:
@@ -161,7 +148,6 @@ def tap(conn: Connection, data: list[str], cq: dict[str, Any], db: Path | None,
             return "refused"
         with transaction(conn):
             outbox.draft_put(conn, draft, at=at)
-            outbox.answer_put(conn, date, race_no, "banker", horse, at=at)
         telegram.edit(mid, _summary(draft, name, got), buttons=[[
             {"text": "Change partners", "callback_data": f"k|{d}|{race_no}|{horse}"}]])
         asked = telegram.send(f"Why #{horse}? Send one line (or leave it).",
@@ -186,25 +172,13 @@ def reply(conn: Connection, msg: dict[str, Any], prompt: dict[str, Any], db: Pat
     """A reply to one of the claim's questions, or None if it is not one."""
     text, mid = (msg.get("text") or "").strip(), msg["message_id"]
     date, race_no, horse = prompt["race_date"], prompt["race_no"], prompt["horse_no"]
-    if prompt["kind"] not in ("other", "partners", "reason"):
+    if prompt["kind"] not in ("partners", "reason"):
         return None
     if shut(conn, date, race_no, now):
         telegram.send(f"R{race_no} had gone: nothing changed"
                       + (f"; #{horse}'s claim stands as written." if horse else "."),
                       ping=False, reply_to=mid)
         return "late reply"
-    if prompt["kind"] == "other":
-        try:
-            horse = int(text.lstrip("#").split()[0])
-        except (ValueError, IndexError):
-            telegram.send(f"R{race_no}: a number, please (like 7).", ping=False, reply_to=mid)
-            return "not a number"
-        run = runner(conn, date, race_no, horse)
-        if run is None:
-            telegram.send(f"#{horse} is not running in R{race_no}.", ping=False, reply_to=mid)
-            return "not in race"
-        ask_how_sure(date, race_no, horse, run["horse_name"], mid)
-        return "banker"
     draft = outbox.draft_get(conn, date, race_no, horse)
     if prompt["kind"] == "partners":
         try:

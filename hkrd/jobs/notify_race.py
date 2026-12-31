@@ -73,9 +73,6 @@ def _build(conn: Connection, c: dict[str, Any]) -> Built:
         return compose_race.result(facts), facts["context"], compose_race.result_buttons(facts)
     if c["kind"] == "night":
         return compose_race.night(race_facts.night(conn, c["race_date"])), None, None
-    if c["kind"] == "answer_nudge":
-        call = f"race_call:{c['race_date']}:R{c['race_no']}"
-        return compose_race.nudge(c["race_no"]), None, outbox.buttons_get(conn, call)
     raise ValueError(f"no wording for race-day message {c['kind']!r}")
 
 
@@ -204,7 +201,9 @@ def edit(conn: Connection, channel: ModuleType, *, now: dt.datetime) -> tuple[li
     """Bring every sent, live message up to date. (edited keys, errors). A
     channel that cannot edit (ntfy) edits nothing; its live rows are closed."""
     today = now.astimezone(race_calls.HK).date().isoformat()
-    rows = [r for r in outbox.live_open(conn, today) if r["status"] == "sent"]
+    # The owner's list is kept by `jobs/notify_picks`, on a clock of its own.
+    rows = [r for r in outbox.live_open(conn, today)
+            if r["status"] == "sent" and r["kind"] != "picks"]
     edited, errors = [], []
     can_edit = hasattr(channel, "edit")
     card = {r["race_no"]: r for r in race_calls.races(conn, today, now=now)}

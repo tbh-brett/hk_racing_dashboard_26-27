@@ -14,10 +14,10 @@ from .connect import Connection
 
 __all__ = ["known", "queue", "sendable", "mark_sent", "mark_failed",
            "expire", "expire_keys", "recent", "MAX_ATTEMPTS",
-           "live_put", "live_open", "live_edited", "live_context", "live_error",
+           "live_put", "live_open", "live_of", "live_edited", "live_context", "live_error",
            "live_close", "sent_id", "key_for_message", "buttons_put", "buttons_get",
            "prompt_put", "prompt_get", "pref_get", "pref_set", "draft_get", "draft_put",
-           "answer_put", "answer_get", "answers", "live_contexts", "prompt_latest", "prompts_since",
+           "live_contexts", "prompt_latest", "prompts_since",
            "prompt_answered", "skip"]
 
 # A send that fails is retried each minute until it expires or has failed
@@ -65,7 +65,9 @@ def sendable(conn: Connection, *, now: str | None = None) -> list[dict[str, Any]
         " WHERE status IN ('due', 'failed') AND expires_at > ? AND attempts < ?"
         # Alerts first, then by race -- R5's result before R6's call when both
         # fall due in the same minute -- and the night's summary last.
-        " ORDER BY created_at, kind = 'night', coalesce(race_no, 0), key",
+        # The owner's horses go after the eve's race messages, not above them:
+        # the list has the buttons, and belongs where his thumb is.
+        " ORDER BY created_at, kind IN ('night', 'picks'), coalesce(race_no, 0), key",
         (now or _now(), MAX_ATTEMPTS))]
 
 
@@ -131,6 +133,16 @@ def live_open(conn: Connection, race_date: str) -> list[dict[str, Any]]:
         d["context"] = json.loads(d.pop("context_json"))
         out.append(d)
     return out
+
+
+def live_of(conn: Connection, kind: str) -> list[dict[str, Any]]:
+    """Live messages of one kind, whatever meeting they are about, oldest first."""
+    rows = conn.execute(
+        "SELECT l.*, o.status, o.channel, o.channel_message_id, o.sent_at"
+        " FROM notify_live l JOIN notify_outbox o ON o.key = l.key"
+        " WHERE l.kind = ? AND l.closed = 0 ORDER BY o.sent_at, l.rowid", (kind,)).fetchall()
+    return [{**{k: v for k, v in dict(r).items() if k != "context_json"},
+             "context": json.loads(r["context_json"])} for r in rows]
 
 
 def live_edited(conn: Connection, key: str, text: str, *, at: str | None = None,
@@ -207,7 +219,7 @@ def pref_set(conn: Connection, name: str, value: str | None, *, at: str | None =
                  " updated_at = excluded.updated_at", (name, value, at or _now()))
 
 
-# ── a claim made tap by tap, and every race answered ─────────────────────────
+# ── a claim made tap by tap ─────────────────────────────────────────────────
 def draft_get(conn: Connection, race_date: str, race_no: int, horse_no: int) -> dict[str, Any]:
     row = conn.execute("SELECT * FROM notify_claim_draft WHERE race_date = ? AND race_no = ?"
                        " AND horse_no = ?", (race_date, race_no, horse_no)).fetchone()
@@ -234,29 +246,6 @@ def draft_put(conn: Connection, draft: dict[str, Any], *, at: str | None = None)
          draft.get("picked_by"), json.dumps(sorted(draft.get("reasons") or [])),
          json.dumps(draft["partners"]) if draft.get("partners") else None,
          draft.get("reason"), at or _now()))
-
-
-def answer_put(conn: Connection, race_date: str, race_no: int, answer: str,
-               horse_no: int | None, *, at: str | None = None) -> None:
-    if answer not in ("banker", "pass"):
-        raise ValueError(f"an answer is banker or pass, not {answer!r}")
-    conn.execute(
-        "INSERT INTO notify_race_answer (race_date, race_no, answer, horse_no, answered_at)"
-        " VALUES (?,?,?,?,?) ON CONFLICT (race_date, race_no) DO UPDATE SET"
-        " answer = excluded.answer, horse_no = excluded.horse_no,"
-        " answered_at = excluded.answered_at",
-        (race_date, race_no, answer, horse_no, at or _now()))
-
-
-def answer_get(conn: Connection, race_date: str, race_no: int) -> dict[str, Any] | None:
-    row = conn.execute("SELECT * FROM notify_race_answer WHERE race_date = ? AND race_no = ?",
-                       (race_date, race_no)).fetchone()
-    return dict(row) if row else None
-
-
-def answers(conn: Connection, race_date: str) -> dict[int, dict[str, Any]]:
-    return {r["race_no"]: dict(r) for r in conn.execute(
-        "SELECT * FROM notify_race_answer WHERE race_date = ?", (race_date,))}
 
 
 def live_contexts(conn: Connection, keys: list[str]) -> dict[str, dict[str, Any]]:

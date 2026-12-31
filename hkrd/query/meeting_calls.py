@@ -17,18 +17,22 @@ Light, like `query/race_calls`: asked every minute, a few indexed reads.
                   since, or added to the field)
     auto_added    the automatic book's picks of the last three days, to adopt or drop
     sweep         Monday 10:00: the horses gone asleep, to retire or keep
+    picks         the owner's horses for the meeting, to say YES or NO to: from the
+                  eve, once the model has rated the card, until race 1 is due. A
+                  second copy on race morning only if he has answered nothing
 
 Each is keyed by its date, so it is said once. Nothing here builds a message.
 """
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 from typing import Any
 
 from hkrd.store.connect import Connection
 
-__all__ = ["due", "HK", "EVE_AT", "MORNING_LEAD"]
+__all__ = ["due", "HK", "EVE_AT", "MORNING_LEAD", "rated", "picks_mark"]
 
 HK = dt.timezone(dt.timedelta(hours=8))
 AHEAD_DAYS = 4
@@ -85,6 +89,7 @@ def due(conn: Connection, *, now: dt.datetime) -> list[dict[str, Any]]:
         if day == today and first and first - MORNING_LEAD <= now < first:
             out.append({"kind": "morning", "key": f"morning:{d}", "ping": True,
                         "race_date": d, "race_no": None, "expires_at": _iso(first)})
+        out += _picks(conn, d, now, eve_at, first)
     out += _book(conn, now, local, today, meetings)
     if local.time() >= CARD_HOURS[0]:
         since = (today - dt.timedelta(days=TRIAL_DAYS)).isoformat()
@@ -108,6 +113,67 @@ def due(conn: Connection, *, now: dt.datetime) -> list[dict[str, Any]]:
                         "race_date": d, "race_no": None,
                         "expires_at": _iso(now + dt.timedelta(days=1))})
     return out
+
+
+def rated(conn: Connection, date: str) -> bool:
+    """The model has given the card its chances: until then there is no list."""
+    return conn.execute("SELECT 1 FROM runner_gbm WHERE race_date = ? AND stage = 'latest'"
+                        " LIMIT 1", (date,)).fetchone() is not None
+
+
+def _picks(conn: Connection, d: str, now: dt.datetime, eve_at: dt.datetime,
+           first: dt.datetime | None) -> list[dict[str, Any]]:
+    """The list of his horses (`jobs/notify_picks`), and its one reminder: race
+    morning, when the list was sent and no horse on it has been answered."""
+    if first is None or not eve_at <= now < first or not rated(conn, d):
+        return []
+    call = {"kind": "picks", "ping": True, "race_date": d, "race_no": None,
+            "expires_at": _iso(first)}
+    out = [{**call, "key": f"picks:{d}"}]
+    morning = first - MORNING_LEAD
+    if now >= morning and not conn.execute(
+            "SELECT 1 FROM ticket_decision WHERE race_date = ?"
+            " AND lower(coalesce(account, 'brett')) <> 'kelvin' LIMIT 1", (d,)).fetchone():
+        sent = conn.execute("SELECT sent_at FROM notify_outbox WHERE key = ?"
+                            " AND status = 'sent'", (f"picks:{d}",)).fetchone()
+        if sent and sent[0] < _iso(morning):
+            out.append({**call, "key": f"picks:{d}:again"})
+    return out
+
+
+# Everything the list shows, as one row: his answers, the model's rating, the card, his
+# book and notes, how many are played, and whether race 1 has gone.
+_PICKS_MARK = """
+SELECT (SELECT group_concat(k, ';') FROM (SELECT race_no || ',' || banker_no || ',' || decision
+          || ',' || coalesce(account, '') || ',' || decided_at AS k
+          FROM ticket_decision WHERE race_date = :d ORDER BY race_no, banker_no)),
+       (SELECT group_concat(k, ';') FROM (SELECT race_no || ',' || horse_no || ','
+          || coalesce(confidence, '') AS k
+          FROM banker_review WHERE race_date = :d ORDER BY race_no, horse_no)),
+       (SELECT max(scored_at) FROM runner_gbm WHERE race_date = :d AND stage = 'latest'),
+       (SELECT group_concat(k, ';') FROM (SELECT race_no || ',' || coalesce(off_time, '') || ','
+          || coalesce(race_class, '') AS k FROM races WHERE race_date = :d ORDER BY race_no)),
+       (SELECT group_concat(k, ';') FROM (SELECT race_no || ',' || horse_no || ',' || horse_name
+          || ',' || coalesce(draw, '') || ',' || coalesce(jockey, '') || ',' || coalesce(gear, '')
+          || ',' || coalesce(place_code, '') AS k
+          FROM runners WHERE race_date = :d ORDER BY race_no, horse_no)),
+       (SELECT count(*) || ',' || coalesce(max(added_date), '') || ',' || coalesce(max(closed_date), '')
+          || ',' || coalesce(max(renewed_date), '') || ',' || count(adopted_date) || ','
+          || total(status = 'active') || ',' || total(length(reasoning)) FROM blackbook),
+       (SELECT count(*) || ',' || coalesce(max(written_at), '') || ',' || total(length(note))
+          FROM run_notes),
+       (SELECT count(*) || ',' || coalesce(max(written_at), '') || ',' || total(length(note))
+          FROM trial_notes),
+       (SELECT strikes FROM day_stake WHERE race_date <= :d ORDER BY race_date DESC LIMIT 1),
+       EXISTS (SELECT 1 FROM market_close WHERE race_date = :d)
+         OR EXISTS (SELECT 1 FROM runners WHERE race_date = :d AND place IS NOT NULL)
+"""
+
+
+def picks_mark(conn: Connection, date: str) -> str:
+    """A fingerprint of what the list was built from. The same mark, the same list."""
+    row = conn.execute(_PICKS_MARK, {"d": date}).fetchone()
+    return hashlib.sha1(repr(tuple(row)).encode("utf-8")).hexdigest()[:16]
 
 
 def _book(conn: Connection, now: dt.datetime, local: dt.datetime, today: dt.date,

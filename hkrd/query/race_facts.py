@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from hkrd.query import (banker_review, book_tier, horses, pools, raceday,
+from hkrd.query import (banker_review, book_tier, day_picks, horses, pools, raceday,
                         screen as screen_q, tips_summary, trial_card)
 from hkrd.query.race_calls import field
 from hkrd.store.connect import Connection
@@ -152,6 +152,7 @@ def call(conn: Connection, date: str, race_no: int) -> dict[str, Any]:
                                       for p in pairs if p.get("prob") is not None],
         "money": {k: money[k] for k in ("WIN", "PLA", "QIN", "QPL") if money.get(k)},
         "band": (card.get("concentration") or {}).get("band"),
+        "yes": [y for y in day_picks.said_yes(date, conn=conn) if y["race_no"] == race_no],
         "watch": _to_watch(conn, date, race_no),
         # What the call was built from, kept with it (notify_live): the field it
         # showed, to notice a change, and the prices it showed, for the ledger.
@@ -217,7 +218,7 @@ def night(conn: Connection, date: str) -> dict[str, Any]:
         "SELECT race_no FROM races WHERE race_date = ? ORDER BY race_no", (date,))]
     groups = {k: {"runs": 0, "won": 0, "placed": 0, "exp_won": 0.0, "exp_placed": 0.0}
               for k in ("book", "screen", "top")}
-    winners, venue = [], ""
+    winners, venue, pays = [], "", {}
     for n in races:
         card = raceday.build_card(date, n, conn=conn)
         venue = card.get("venue") or venue
@@ -225,7 +226,7 @@ def night(conn: Connection, date: str) -> dict[str, Any]:
         place = {p["horse_no"]: p for p in
                  pools.place_probabilities(date, n, conn=conn).get("runners", [])}
         ran = [r for r in card.get("runners", []) if r.get("place") is not None]
-        paid = pools.places_paid(len(ran))
+        paid = pays[n] = pools.places_paid(len(ran))
         for r in ran:
             if r["place"] == 1:
                 winners.append({"race_no": n, "horse_no": r["horse_no"],
@@ -246,18 +247,15 @@ def night(conn: Connection, date: str) -> dict[str, Any]:
                     g["exp_placed"] += p_place
     for g in groups.values():
         g["exp_won"], g["exp_placed"] = round(g["exp_won"], 1), round(g["exp_placed"], 1)
-    # Every race answered before the off (the owner's rule, 8 Dec), and the
-    # bankers the review still has no verdict on.
-    said = {r["race_no"]: r["answer"] for r in conn.execute(
-        "SELECT race_no, answer FROM notify_race_answer WHERE race_date = ?", (date,))}
-    answers = {"answered": len(said), "banker": sum(v == "banker" for v in said.values()),
-               "pass": sum(v == "pass" for v in said.values()),
-               "unanswered": [n for n in races if n not in said]}
+    # The horses he said YES to and how they ran, and the bankers the review
+    # still has no verdict on.
+    yes = [{**y, "placed": bool(y["place"] and y["place"] <= pays.get(y["race_no"], 0))}
+           for y in day_picks.said_yes(date, conn=conn)]
     judged = {(r[0], r[1]) for r in conn.execute(
         "SELECT race_no, horse_no FROM banker_review WHERE race_date = ?"
         " AND verdict IS NOT NULL", (date,))}
     to_review = [f"R{k[1]} #{k[2]}" for k in sorted(banker_review.key_horses(conn, date, date))
                  if (k[1], k[2]) not in judged]
     return {"race_date": date, "venue": venue, "races": len(races),
-            "winners": winners, "groups": groups, "answers": answers,
+            "winners": winners, "groups": groups, "yes": yes,
             "to_review": to_review}

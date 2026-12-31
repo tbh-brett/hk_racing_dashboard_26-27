@@ -152,7 +152,7 @@ def test_a_message_goes_to_its_conversation_and_is_named_by_chat(env, api):
 
 
 def test_each_kind_has_its_topic():
-    assert {topic_for(k) for k in ("race_call", "answer_nudge", "result", "night")} == {"race"}
+    assert {topic_for(k) for k in ("picks", "race_call", "result", "night")} == {"race"}
     assert topic_for("card_out") == topic_for("eve_race") == "brief"
     assert topic_for("trials_book") == topic_for("book_declared") == "book"
     assert topic_for("job_failed") == topic_for("raceday_check") == "system"

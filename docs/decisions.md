@@ -1903,3 +1903,21 @@ Happy Valley and nowhere else, so every race's Race Shape panel now shows its tr
   better, so the table is context for a reader and the panel says so.
 - **The straight is kept apart,** and says low and high rather than inside and wide: its low gates are the far side.
 - **A past season's race shows no table.** The record is one season to date; on an older race "this season" would be wrong.
+
+## The phone asks once, the evening before
+
+31 Dec 2026. The rule of 8 December was that every race is answered before the off, Banker or Pass, and a race that was not
+was asked about at T-15. It asked 68 times and got 5 answers, on evenings with 45 messages and 34 buzzes, while the strikes
+count only a YES given before race 1. Asked which of nine jobs to build first, the owner chose this one.
+
+- **One list, not a question a race.** His horses in the model's top three, YES and NO on each: 5 to 13 a meeting since
+  October, about 9 on average.
+- **Nine o'clock the night before, because the list is settled by then.** The horses in the model's top three when the card
+  was first rated were still there at the off 96 times in 100.
+- **It is the Briefing's list and the Briefing's write.** A second list or a second way to save an answer would one day
+  disagree with the first.
+- **One buzz at nine.** The eve overview gives up its own.
+- **The keyboard never moves.** How sure he is was asked under each YES in the first version; the row that came and went
+  moved the next horse's button from under the thumb, so it stays on the page.
+- **A banker is offered on a race call and never asked for.** `notify_race_answer` keeps its five rows and is not written.
+- **One reminder, on race morning, only when nothing at all was answered.** A NO to one horse is an answer.
