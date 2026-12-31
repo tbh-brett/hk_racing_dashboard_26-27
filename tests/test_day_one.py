@@ -509,3 +509,23 @@ def test_the_stake_route_refuses_with_real_status_codes(client, db):
     _shut(db, 1)
     late = client.post(url, json={"stake": 5000})
     assert late.status_code == 409 and "$160 a strike stands" in late.json()["detail"]
+
+
+def test_a_strike_in_an_abandoned_race_is_money_back_and_no_test(db):
+    """HKJC refunds every bet on the race alone. Read as a race still to come, the
+    day would never have settled; read as a loss, the record would be wrong."""
+    from hkrd.store import no_result
+    _take(1, 1, confidence="strong")
+    _take(2, 2)
+    _shut(db, 1)
+    _shut(db, 2)
+    _run(db, 2, [2, 1, 3], places={2: 18.0, 1: 14.0, 3: 24.0})
+    _pay(db, 2, WIN={2: 54.0}, QPL={(1, 2): 30.0, (2, 3): 40.0})
+    with transaction(db):
+        no_result.declare(db, DAY, 1, "abandoned")
+    off, ran = day_one.today(DAY, conn=db)["strikes"]
+    assert (off["refunded"], off["back"], off["profit"]) == ("abandoned", off["staked"], 0.0)
+    assert all(p["back"] == p["amount"] for p in off["parts"])
+    assert ran["refunded"] is None and ran["back"] > 0
+    got = day_one.score(conn=db)["strikes"]
+    assert (got["n"], got["waiting"], got["placed"]) == (1, 0, 1)

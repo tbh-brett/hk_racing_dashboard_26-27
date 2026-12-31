@@ -38,6 +38,7 @@ from typing import Any
 
 from hkrd.query import (background, formguide, market, money, movement, screen,
                         tips_summary, tips_talk)
+from hkrd.store import no_result
 from hkrd.store.connect import Connection, get_conn
 
 __all__ = ["meeting", "CLOCK", "Due", "LATE_FIRMING", "MARKET_APART"]
@@ -318,9 +319,10 @@ def _meeting(conn: Connection, date: str, now: dt.datetime) -> dict[str, Any]:
     figs = formguide.recent_figures(
         [s["horse_name"] for sr in scr["races"] for s in sr["runners"]],
         before=date, conn=conn)
-    races = []
+    races, off = [], no_result.declared(conn, date)
     for sr in scr["races"]:
         no = sr["race_no"]
+        over = sr["run"] or no in off
         tr = by_race.get(no) or {"picks": [], "interviews": [], "comments": [],
                                  "odds": {}, "overround": {}}
         picks = {p["horse_no"]: p for p in tr["picks"]}
@@ -352,7 +354,10 @@ def _meeting(conn: Connection, date: str, now: dt.datetime) -> dict[str, Any]:
             **{k: sr[k] for k in ("race_no", "venue", "course", "surface",
                                   "going", "distance", "race_class",
                                   "restricted", "off_time", "field_size",
-                                  "run", "pace", "book_line")},
+                                  "pace", "book_line")},
+            # Over, by its result or by HKJC calling it off: a race that will never
+            # have a result would otherwise be RUNNING for the rest of the day.
+            "run": over, "no_result": off.get(no),
             "off_time": sr["off_time"] or tr.get("off_time"),
             "minutes_to_off": _minutes_to(date, sr["off_time"]
                                           or tr.get("off_time"), now)
@@ -370,7 +375,7 @@ def _meeting(conn: Connection, date: str, now: dt.datetime) -> dict[str, Any]:
                        "comments": tr["comments"]},
             "runners": runners,
         }
-        race["reasons"] = ([] if sr["run"] else _reasons(
+        race["reasons"] = ([] if over else _reasons(
             race, runners, tr["interviews"], tips["edges"], race_day, tipped))
         races.append(race)
 

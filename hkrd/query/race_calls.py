@@ -7,7 +7,7 @@ part, and it is done only for a message that is due and has never been sent.
     race_call  T-20 for EVERY race (the owner chose every race), until its pool shuts
     change     the field a sent call showed has changed (a scratching, a new rider)
     result     the race's placings are stored
-    night      every race of the meeting has its placings
+    night      every race of the meeting has its placings, or was called off
 
 All of it is triggered by the database, never by the clock alone: the pool
 shutting (`market_close`) is the off, and a placing stored is the result, so a
@@ -66,7 +66,7 @@ def races(conn: Connection, date: str, *, now: dt.datetime) -> list[dict[str, An
         " (SELECT m.closed_at FROM market_close m WHERE m.race_date = r.race_date"
         "   AND m.race_no = r.race_no AND m.closed_at <= ?) AS closed_at,"
         " EXISTS (SELECT 1 FROM runners x WHERE x.race_date = r.race_date"
-        "   AND x.race_no = r.race_no AND x.place IS NOT NULL) AS has_result"
+        "   AND x.race_no = r.race_no AND x.place IS NOT NULL) AS has_result, r.no_result"
         " FROM races r WHERE r.race_date = ? ORDER BY r.race_no", (stamp, date)).fetchall()
     out = []
     for r in rows:
@@ -74,7 +74,9 @@ def races(conn: Connection, date: str, *, now: dt.datetime) -> list[dict[str, An
         out.append({"race_no": r["race_no"], "venue": r["venue"] or "",
                     "off_time": r["off_time"], "off": off,
                     "to_off": None if off is None else (off - now).total_seconds() / 60.0,
-                    "closed_at": r["closed_at"], "has_result": bool(r["has_result"])})
+                    "closed_at": r["closed_at"], "has_result": bool(r["has_result"]),
+                    # Called off by HKJC: void or abandoned. A result outranks it.
+                    "no_result": None if r["has_result"] else r["no_result"]})
     return out
 
 
@@ -88,7 +90,7 @@ def due(conn: Connection, *, now: dt.datetime) -> list[dict[str, Any]]:
     out = []
     for r in card:
         n, key = r["race_no"], f"{today}:R{r['race_no']}"
-        open_ = not r["closed_at"] and not r["has_result"]
+        open_ = not (r["closed_at"] or r["has_result"] or r["no_result"])
         if (open_ and r["to_off"] is not None
                 and -CALL_GRACE_MIN < r["to_off"] <= LEAD_MIN):
             out.append({"kind": "race_call", "key": f"race_call:{key}", "ping": True,
@@ -97,7 +99,8 @@ def due(conn: Connection, *, now: dt.datetime) -> list[dict[str, Any]]:
         if r["has_result"]:
             out.append({"kind": "result", "key": f"result:{key}", "ping": True,
                         "race_date": today, "race_no": n, "expires_at": _iso(now + KEEP)})
-    if all(r["has_result"] for r in card):
+    if (any(r["has_result"] for r in card)
+            and all(r["has_result"] or r["no_result"] for r in card)):
         out.append({"kind": "night", "key": f"night:{today}", "ping": True,
                     "race_date": today, "race_no": None, "expires_at": _iso(now + KEEP)})
     return out

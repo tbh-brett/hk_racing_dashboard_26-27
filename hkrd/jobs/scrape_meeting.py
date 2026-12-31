@@ -31,7 +31,7 @@ from hkrd.ingest import (corunning, dividends as dividends_ingest,
                          results as results_ingest, vet as vet_ingest)
 from hkrd.ingest._client import FetchError
 from hkrd.query import market as market_q
-from hkrd.store import job_log
+from hkrd.store import job_log, no_result
 from hkrd.store import upsert
 from hkrd.store.connect import (StoreError, db_path, get_conn, init_db,
                                 transaction)
@@ -195,6 +195,12 @@ def scrape_meeting(date: str, venue: str, *, post_race: bool = False,
         # with it, and the card finished the night with 0 of 120 results
         # stored. A race is an independent fact and it is stored as one.
         for race in races:
+            if race.get("no_result"):
+                with transaction(conn):
+                    no_result.declare(conn, date, race["race_no"], race["no_result"])
+                report.warnings.append(f"results R{race['race_no']}: declared "
+                                       f"{race['no_result']} by HKJC, no result to store")
+                continue
             # A race with nobody in it is not a race. The results walk asks for
             # race numbers until one fails, and an eleventh on a ten-race card
             # came back parseable and EMPTY — which wrote a `races` row with a

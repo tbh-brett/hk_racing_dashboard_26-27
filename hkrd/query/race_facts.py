@@ -18,6 +18,7 @@ from typing import Any
 from hkrd.query import (banker_review, book_tier, day_picks, horses, pools, raceday,
                         screen as screen_q, tips_summary, trial_card)
 from hkrd.query.race_calls import field
+from hkrd.store import no_result
 from hkrd.store.connect import Connection
 
 __all__ = ["call", "result", "night"]
@@ -214,8 +215,10 @@ def night(conn: Connection, date: str) -> dict[str, Any]:
     model's top pick against what the final prices expected of them, in the
     win and the place pools. Counts against expectation, never a hit rate a
     short favourite could inflate."""
+    off = no_result.declared(conn, date)                 # called off: no part of the count
     races = [r["race_no"] for r in conn.execute(
-        "SELECT race_no FROM races WHERE race_date = ? ORDER BY race_no", (date,))]
+        "SELECT race_no FROM races WHERE race_date = ? ORDER BY race_no", (date,))
+        if r["race_no"] not in off]
     groups = {k: {"runs": 0, "won": 0, "placed": 0, "exp_won": 0.0, "exp_placed": 0.0}
               for k in ("book", "screen", "top")}
     winners, venue, pays = [], "", {}
@@ -249,13 +252,14 @@ def night(conn: Connection, date: str) -> dict[str, Any]:
         g["exp_won"], g["exp_placed"] = round(g["exp_won"], 1), round(g["exp_placed"], 1)
     # The horses he said YES to and how they ran, and the bankers the review
     # still has no verdict on.
-    yes = [{**y, "placed": bool(y["place"] and y["place"] <= pays.get(y["race_no"], 0))}
+    yes = [{**y, "off": off.get(y["race_no"]),
+            "placed": bool(y["place"] and y["place"] <= pays.get(y["race_no"], 0))}
            for y in day_picks.said_yes(date, conn=conn)]
     judged = {(r[0], r[1]) for r in conn.execute(
         "SELECT race_no, horse_no FROM banker_review WHERE race_date = ?"
         " AND verdict IS NOT NULL", (date,))}
     to_review = [f"R{k[1]} #{k[2]}" for k in sorted(banker_review.key_horses(conn, date, date))
                  if (k[1], k[2]) not in judged]
-    return {"race_date": date, "venue": venue, "races": len(races),
+    return {"race_date": date, "venue": venue, "races": len(races), "off": off,
             "winners": winners, "groups": groups, "yes": yes,
             "to_review": to_review}

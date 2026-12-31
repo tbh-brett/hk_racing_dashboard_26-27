@@ -295,7 +295,7 @@ function raceView(r, ctx) {
   }
   return {
     no, label: `R${no}`, off: r.off_time || DASH, mins: minsL, running, isNext,
-    minsStrong: running || isNext, run: r.run,
+    minsStrong: running || isNext, run: r.run, calledOff: !!r.no_result,
     dist: `${r.distance}m`, raceClass: r.race_class, restricted: !!r.restricted,
     course: r.course || DASH, going: r.going || DASH, field: `${r.field_size} run`,
     fieldN: r.field_size,
@@ -328,7 +328,7 @@ function raceView(r, ctx) {
                                    sub: cap[k] ? hm(cap[k]) + (k === 'tote' && toteEarly ? ' thin' : '') : '',
                                    stale })),
     runners, openRunner, openRunnerM,
-    winner: winner ? `1st #${winner.horse_no} ${winner.horse_name}`
+    winner: r.no_result ? `declared ${r.no_result}, bets on it refunded` : winner ? `1st #${winner.horse_no} ${winner.horse_name}`
       + (winner.price && winner.price.tote && winner.price.tote.win ? ` · tote ${px(winner.price.tote.win)}` : '')
       : 'result pending',
     verdict,

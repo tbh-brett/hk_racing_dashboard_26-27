@@ -31,7 +31,7 @@ from pathlib import Path
 from hkrd.ingest import dividends as dividends_ingest, results as results_ingest
 from hkrd.ingest._client import FetchError, NotFound
 from hkrd.jobs.scrape_meeting import _is_same_meeting, _store_race
-from hkrd.store import job_log, upsert
+from hkrd.store import job_log, no_result, upsert
 from hkrd.store.connect import StoreError, db_path, get_conn, init_db, transaction
 
 __all__ = ["fetch", "fetch_paid", "FetchReport", "PAID_POOLS"]
@@ -40,8 +40,9 @@ PAID_POOLS = ("WIN", "PLACE", "QIN", "QPL")
 
 _HK = dt.timezone(dt.timedelta(hours=8))
 # From cron, a race is asked about for this long after its pool shut and then
-# left to the evening's full scrape. Results are up within minutes; a race
-# still without one after three hours was voided or is under a long inquiry.
+# left to the evening's full scrape. Results are up within minutes, and a race
+# HKJC called off says so on its page; one still without either after three
+# hours is under a long inquiry.
 GIVE_UP = dt.timedelta(hours=3)
 
 
@@ -49,12 +50,14 @@ GIVE_UP = dt.timedelta(hours=3)
 class FetchReport:
     stored: list[int] = field(default_factory=list)
     paid: list[int] = field(default_factory=list)          # races whose dividends came in
+    off: list[str] = field(default_factory=list)           # called off: there is no result
     waiting: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
 
     def render(self) -> str:
         bits = [f"stored R{', R'.join(map(str, self.stored))}"] if self.stored else []
         bits += [f"dividends R{', R'.join(map(str, self.paid))}"] if self.paid else []
+        bits += self.off
         bits = bits or ["nothing new to store"]
         bits += self.waiting + self.errors
         return "; ".join(bits)
@@ -71,7 +74,7 @@ def fetch(date: str, db: Path | None = None, *, session=None,
         init_db(conn)
         rows = conn.execute("""
             SELECT r.race_no, r.venue FROM races r
-             WHERE r.race_date = ?
+             WHERE r.race_date = ? AND r.no_result IS NULL
                AND EXISTS (SELECT 1 FROM market_close m WHERE m.race_date = r.race_date AND m.race_no = r.race_no
                               AND m.closed_at >= ?)
                AND NOT EXISTS (SELECT 1 FROM runners u WHERE u.race_date = r.race_date AND u.race_no = r.race_no
@@ -83,6 +86,14 @@ def fetch(date: str, db: Path | None = None, *, session=None,
         for race_no, venue in rows:
             try:
                 race = results_ingest.fetch_race(date, venue, race_no, session=session)
+            except results_ingest.VoidRace as e:
+                if e.word is None:              # a page that is not shown to be this race's
+                    report.waiting.append(f"R{race_no}: result not up yet (VoidRace)")
+                    continue
+                with transaction(conn):
+                    no_result.declare(conn, date, race_no, e.word)
+                report.off.append(f"R{race_no}: declared {e.word}, no result")
+                continue
             except (NotFound, FetchError, results_ingest.ResultsError) as e:
                 report.waiting.append(f"R{race_no}: result not up yet ({type(e).__name__})")
                 continue

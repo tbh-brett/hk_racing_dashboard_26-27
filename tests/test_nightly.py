@@ -171,6 +171,21 @@ def test_a_race_still_waiting_on_last_nights_results_is_not_void(db):
     assert p.act and "without results" in p.reason
 
 
+def test_a_race_hkjc_called_off_is_not_waited_for_even_the_same_night(db):
+    """The rule above has to wait two days, because nothing said why the race had no
+    result. HKJC's own word does (`store/no_result`)."""
+    from hkrd.store import no_result
+    _meeting(db, "2026-08-25", "ST")
+    _void_race(db, "2026-08-25", 4)
+    assert _plans(db)["2026-08-25"].act
+    conn = get_conn(db)
+    with transaction(conn):
+        no_result.declare(conn, "2026-08-25", 4, "abandoned")
+    conn.close()
+    p = _plans(db)["2026-08-25"]
+    assert not p.act and "settled, 3 races" in p.reason
+
+
 def test_a_meeting_missing_dividends_is_picked_up(db):
     _meeting(db, "2026-08-24", "HV", dividends=False)
     p = _plans(db)["2026-08-24"]

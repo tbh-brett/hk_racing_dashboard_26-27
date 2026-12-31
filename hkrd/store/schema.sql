@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS races (
   restricted INTEGER,                   -- 1 = eligibility narrower than a
                                          -- rating band: "(Restricted)", the
                                          -- 4YO series, Griffin. NULL = unknown
+  no_result  TEXT,                      -- void | abandoned: HKJC called it off and
+                                         -- there will be no placings (store/no_result)
   PRIMARY KEY (race_date, race_no)
 );
 

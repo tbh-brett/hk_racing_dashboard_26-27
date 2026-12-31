@@ -264,7 +264,8 @@ def result(f: dict[str, Any], *, link: bool = True) -> str:
 
 def night(f: dict[str, Any], *, link: bool = True) -> str:
     """The meeting counted against what the final prices expected."""
-    lines = [f"🌙 <b>{_e(f['venue'])} {f['race_date']}</b>", f"<i>{f['races']} races run</i>",
+    lines = [f"🌙 <b>{_e(f['venue'])} {f['race_date']}</b>", f"<i>{f['races']} races run" + "".join(
+        f" · R{n} {word}" for n, word in sorted((f.get("off") or {}).items())) + "</i>",
              "", "🏆 <b>Winners</b>", "<pre>"]
     for w in f["winners"]:
         rank = f"S{w['screen_rank']}" if w.get("screen_rank") else "  "
@@ -286,7 +287,8 @@ def night(f: dict[str, Any], *, link: bool = True) -> str:
         lines += ["", f"✅ <b>You said YES to {len(yes)}</b>: {placed} placed"]
         lines += [f"R{y['race_no']} #{y['horse_no']} {_e(y['horse_name'])}: "
                   + ({1: "won", 2: "2nd", 3: "3rd"}.get(y["place"]) or
-                     (f"{y['place']}th" if y["place"] else "no placing"))
+                     (f"{y['place']}th" if y["place"] else
+                      f"race {y['off']}" if y.get("off") else "no placing"))
                   + (" ✓" if y["placed"] else "") + (" · a bet" if y["bet"] else "") for y in yes]
     if f.get("to_review"):
         lines.append(f"Reviews waiting: {len(f['to_review'])} "

@@ -105,7 +105,8 @@ def _results_owed(conn: Connection, *, now: dt.datetime) -> list[str]:
     """Meetings whose last race went off over an hour ago with no result.
 
     The LAST race, so a meeting part-way through its results (the 22:45 run
-    on a Happy Valley night) is owed and a void race mid-card is not. A race
+    on a Happy Valley night) is owed and a void race mid-card is not; the last
+    that will have a result, so one HKJC called off is never owed either. A race
     with no off time is due at the end of its day.
     """
     today = now.astimezone(HK).date()
@@ -113,7 +114,7 @@ def _results_owed(conn: Connection, *, now: dt.datetime) -> list[str]:
         "SELECT ra.race_date, ra.off_time FROM races ra"
         " WHERE ra.race_date BETWEEN ? AND ?"
         "   AND ra.race_no = (SELECT max(r2.race_no) FROM races r2"
-        "                      WHERE r2.race_date = ra.race_date)"
+        "                      WHERE r2.race_date = ra.race_date AND r2.no_result IS NULL)"
         "   AND NOT EXISTS (SELECT 1 FROM runners ru"
         "                    WHERE ru.race_date = ra.race_date"
         "                      AND ru.race_no = ra.race_no"

@@ -133,7 +133,7 @@ function runRow(r, ctx) {
   const row = el('div', `bf-ranrow bf-ran-go${r.open ? ' bf-ran-open' : ''}`);
   row.addEventListener('click', () => ctx.act.race(r.no));
   row.append(el('span', 'lbl', r.label), el('span', 'off', r.off),
-             el('span', 'ran', 'RAN'), el('span', 'win', r.winner));
+             el('span', 'ran', r.calledOff ? '' : 'RAN'), el('span', 'win', r.winner));
   if (r.verdict) {
     const v = el('span', 'bf-verdict');
     v.append(el('span', 'sc', r.verdict.screen), ...r.verdict.marks.map(markEl),

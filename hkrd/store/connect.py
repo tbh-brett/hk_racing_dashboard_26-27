@@ -146,6 +146,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
         _migrate_blackbook_prefs(conn)
         _migrate_blackbook_origin(conn)
         _migrate_races_restricted(conn)
+        _migrate_races_no_result(conn)
         _migrate_book_tiers(conn)
         _migrate_vet_note_key(conn)
         _migrate_et_time_figure(conn)
@@ -386,6 +387,14 @@ def _migrate_races_restricted(conn: sqlite3.Connection) -> None:
     cols = _columns(conn, "races")
     if cols and "restricted" not in cols:
         conn.execute("ALTER TABLE races ADD COLUMN restricted INTEGER")
+
+
+def _migrate_races_no_result(conn: sqlite3.Connection) -> None:
+    """`races.no_result`: HKJC's word for a race it called off (`store/no_result`).
+    NULL on every existing row: a job asks HKJC, nothing is guessed here."""
+    cols = _columns(conn, "races")
+    if cols and "no_result" not in cols:
+        conn.execute("ALTER TABLE races ADD COLUMN no_result TEXT")
 
 
 def _migrate_blackbook_prefs(conn: sqlite3.Connection) -> None:

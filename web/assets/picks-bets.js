@@ -42,7 +42,9 @@ function betEl(s, day, h, next) {
       s.ran || s.gone ? s.off_time : [s.off_time, m !== null && m > 0 ? until(day.race_date, s.off_time) : null].filter(Boolean).join(' · ')), name);
   hd.append(el('span', 'end', s.back !== null ? '' : s.ran ? `ran ${ordinal(s.place)}` : s.gone ? 'running' : money(s.staked)));
   li.append(hd);
-  if (s.back !== null) {
+  if (s.refunded) {
+    li.append(el('div', 'pk-result', `Race ${s.refunded}. ${money(s.back)} given back.`));
+  } else if (s.back !== null) {
     const r = el('div', `pk-result${s.profit > 0 ? ' won' : ''}`);
     r.append(el('span', null, `Ran ${ordinal(s.place)}. ${money(s.back)} back from ${money(s.staked)}`), el('b', null, gain(s.profit)));
     li.append(r);

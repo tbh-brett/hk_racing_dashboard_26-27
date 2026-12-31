@@ -151,7 +151,7 @@ function renderPicker() {
     // A race not yet run is dimmed and still clickable: the page has something
     // to say about it, which is that it has not been run.
     b.title = r.run ? `R${r.race_no} · ${r.distance}m · Class ${r.race_class}`
-      : `R${r.race_no} has not been run`;
+      : r.no_result ? `R${r.race_no} was declared ${r.no_result}` : `R${r.race_no} has not been run`;
     b.addEventListener('click', () => context.setRace(r.race_no));
     return b;
   }));
@@ -163,6 +163,8 @@ function renderPicker() {
     return box;
   };
   $('re-sum').append(stat(`${m.run} OF ${m.total}`, 'RUN'));
+  m.races.filter((r) => r.no_result).forEach((r) => $('re-sum')
+    .append(stat(`R${r.race_no}`, r.no_result.toUpperCase())));
   const money_ = state.result?.money;
   if (money_ && money_.bets) {
     $('re-sum').append(stat(String(money_.bets), 'BETS ON THIS RACE'));
@@ -227,7 +229,7 @@ function renderRaceLine() {
   }
   host.append(el('span', 'right',
     r.run ? 'every figure on this page is computed once, in query/'
-      : 'not run'));
+      : r.no_result ?? 'not run'));
 }
 
 /* ── the finishing order ─────────────────────────────────────────────────── */
@@ -495,10 +497,14 @@ function renderResult() {
   if (!r.run) {
     head.replaceChildren();
     const box = el('div', 'not-run');
-    box.append(document.createTextNode(
-      `RACE ${r.race.race_no} HAS NOT BEEN RUN.`));
-    box.append(el('span', 'sub', 'Nothing to review yet — this is not a race '
-      + 'in which nobody finished, and the page will not draw it as one.'));
+    box.append(document.createTextNode(r.no_result
+      ? `RACE ${r.race.race_no} WAS DECLARED ${r.no_result.toUpperCase()}.`
+      : `RACE ${r.race.race_no} HAS NOT BEEN RUN.`));
+    box.append(el('span', 'sub', r.no_result
+      ? 'There is no result. HKJC refunded the bets on this race alone, and a double '
+        + 'or Six Up running through it counted any horse here.'
+      : 'Nothing to review yet — this is not a race '
+        + 'in which nobody finished, and the page will not draw it as one.'));
     host.replaceChildren(box);
     return;
   }

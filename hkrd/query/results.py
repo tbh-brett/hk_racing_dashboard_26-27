@@ -29,6 +29,7 @@ from hkrd.query import book_state
 from hkrd.query import formguide as fg_q
 from hkrd.query import pace as pace_q
 from hkrd.query.race import get_race
+from hkrd.store import no_result
 from hkrd.store.connect import Connection, get_conn
 
 __all__ = ["meeting_results", "race_result", "dividends", "stewards",
@@ -39,9 +40,10 @@ def meeting_results(date: str, *, conn: Connection | None = None
                     ) -> dict[str, Any]:
     """Every race on the card and whether it has been run.
 
-    A race with no finishing positions has not been run; the page says so and
-    offers nothing else, rather than rendering an empty result grid that reads
-    as a race in which nobody finished.
+    A race with no finishing positions has not been run, or was called off
+    (`no_result`: HKJC's own word); the page says which and offers nothing else,
+    rather than rendering an empty result grid that reads as a race in which
+    nobody finished. A race with nobody in it does not exist and is not listed.
     """
     own = conn is None
     conn = conn or get_conn()
@@ -56,8 +58,9 @@ def meeting_results(date: str, *, conn: Connection | None = None
                      WHERE r.race_date = a.race_date AND r.race_no = a.race_no
                        AND r.place IS NOT NULL) finished
             FROM races a WHERE a.race_date = ? ORDER BY a.race_no""", (date,))]
+        rows, off = [r for r in rows if r["field_size"]], no_result.declared(conn, date)
         for r in rows:
-            r["run"] = r["finished"] > 0
+            r["run"], r["no_result"] = r["finished"] > 0, off.get(r["race_no"])
         return {
             "race_date": date,
             "races": rows,
@@ -226,6 +229,7 @@ def race_result(date: str, race_no: int, *, conn: Connection | None = None
                 "runners": [r.to_dict() for r in race.runners],
             },
             "run": run,
+            "no_result": no_result.declared(conn, date).get(race_no),
         }
         if not run:
             # A race that has not been run is not a race in which nobody

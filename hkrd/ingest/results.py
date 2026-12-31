@@ -24,7 +24,8 @@ from bs4 import BeautifulSoup
 
 from hkrd.ingest._client import FetchError, fetch_html, urls
 
-__all__ = ["ResultsError", "VoidRace", "parse_race_header", "parse_results_table",
+__all__ = ["ResultsError", "VoidRace", "declared_off", "parse_race_header",
+           "parse_results_table",
            "parse_sectional_table", "parse_sectional_page",
            "parse_incident_report", "fetch_incidents", "fetch_sectionals",
            "fetch_race", "fetch_meeting", "meeting_venue"]
@@ -35,12 +36,41 @@ class ResultsError(ValueError):
 
 
 class VoidRace(ResultsError):
-    """HKJC voided the race. There is no result, and that is not a fault.
+    """HKJC called the race off. There is no result, and that is not a fault.
+
+    `word` is what HKJC called it, 'void' or 'abandoned', and None when the page does
+    not show that it is the race asked for (`declared_off`): then nothing is known.
 
     A subclass so a caller that only wants to skip it can catch this, and one
     that is watching for a scraper break still sees a ResultsError and is not
     fooled into treating a layout change as routine.
     """
+
+    def __init__(self, message: str, word: str | None = None) -> None:
+        super().__init__(message)
+        self.word = word
+
+
+# HKJC says it in one sentence on the race's own page, whatever else the page has. Race
+# 8 of 15 Nov 2025 was "declared void" over a table reading VOID in every place; race 6
+# of 14 Nov 2026 was "declared abandoned" with no table at all, the same as the page of
+# a race that does not exist.
+_CALLED_OFF = re.compile(r"This race is declared (void|abandoned)\b", re.I)
+
+
+def declared_off(html: str, date: str, race_no: int) -> str | None:
+    """'void' or 'abandoned' when this page says so about this race, else None.
+
+    Asked for a race that has not been run, HKJC answers with ANOTHER RACE'S page, and
+    that one may have been called off. So the page has to show it is the one asked for:
+    its row of races links the others of its own meeting, and draws its own number
+    "on". Read from the page's text: its source has carried the same sentence in a
+    comment."""
+    if (f"racedate={date.replace('-', '/')}" not in html
+            or f"racecard_rt_{race_no}_o.gif" not in html):
+        return None
+    said = _CALLED_OFF.search(" ".join(BeautifulSoup(html, "html.parser").stripped_strings))
+    return said.group(1).lower() if said else None
 
 
 GOING_ABBREV = {
@@ -390,6 +420,8 @@ def fetch_race(date: str, venue: str, race_no: int, *, session=None) -> dict[str
     params = {"racedate": date, "Racecourse": venue, "RaceNo": str(race_no)}
     html = fetch_html(urls.localresults, params, session=session)
     source = f"{urls.localresults} {date} {venue} R{race_no}"
+    if word := declared_off(html, date, race_no):
+        raise VoidRace(f"{source}: race declared {word} by HKJC, no result to store", word)
 
     header = parse_race_header(html)
     runners = parse_results_table(html, source=source)
@@ -465,7 +497,9 @@ def meeting_venue(date: str, *, session=None) -> str | None:
 
 def fetch_meeting(date: str, venue: str, *, max_races: int = 11,
                   session=None) -> list[dict[str, Any]]:
-    """Every race on a card. Stops when a race does not exist."""
+    """Every race on a card. Stops when a race does not exist. One that HKJC called off
+    is on the card, with `no_result` and no runners: raised instead, it took the other
+    races of the meeting with it."""
     from hkrd.ingest._client import NotFound
 
     out: list[dict[str, Any]] = []
@@ -474,4 +508,7 @@ def fetch_meeting(date: str, venue: str, *, max_races: int = 11,
             out.append(fetch_race(date, venue, race_no, session=session))
         except NotFound:
             break
+        except VoidRace as off:
+            out.append({"race_date": date, "race_no": race_no, "venue": venue,
+                        "runners": [], "no_result": off.word})
     return out

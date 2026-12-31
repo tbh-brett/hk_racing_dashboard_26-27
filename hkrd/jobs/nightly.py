@@ -152,7 +152,8 @@ def _decide(conn, date: str, *, future: bool, far: bool = False,
         "                    AND rc.comment_text IS NOT NULL"
         "                    AND rc.comment_text NOT LIKE 'No Comments on Running%')"
         "           AS commented"
-        "  FROM races ra WHERE ra.race_date = ?"
+        # One HKJC called off has nothing to wait for (`store/no_result`).
+        "  FROM races ra WHERE ra.race_date = ? AND ra.no_result IS NULL"
         ") r", (date,)).fetchone()
 
     races = row["races"] or 0

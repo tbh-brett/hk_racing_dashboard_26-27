@@ -55,6 +55,7 @@ from hkrd.query import banker_review, book_tier, review_record, suggest, ticket_
 from hkrd.query.banker_facts import evidence
 from hkrd.query.pools import PLACE_PAYING_FIELD
 from hkrd.query.ticket_build import BESIDE, MODEL_TOP, shortest_others
+from hkrd.store import no_result
 from hkrd.store.connect import Connection, get_conn
 from hkrd.store.tips import races_gone_off
 
@@ -167,6 +168,7 @@ def _races(conn: Connection, keys: set[tuple[str, int]]) -> dict[tuple, dict[str
     still to run also carries the place prices and the quinella place ones, which is
     what the page shows a strike returning."""
     out = {}
+    off = {d: no_result.declared(conn, d) for d in {k[0] for k in keys}}
     for d, n in keys:
         field = conn.execute(
             "SELECT horse_no, horse_name, place FROM runners WHERE race_date = ? AND "
@@ -184,7 +186,7 @@ def _races(conn: Connection, keys: set[tuple[str, int]]) -> dict[tuple, dict[str
                 "NULL GROUP BY 1, 2", (d, n)):
             paid.setdefault(pool, {})[frozenset(map(int, re.findall(r"\d+", combo)))] = div / 10.0
         out[(d, n)] = {"size": len(field), "ran": ran, "win": win, "place": place, "qpl": qpl,
-                       "names": names, "paid": paid}
+                       "names": names, "paid": paid, "off": off[d].get(n)}
     return out
 
 
@@ -221,6 +223,11 @@ def _play(strikes: list[dict[str, Any]], plan: dict[str, Any],
                 p["name"] = race["names"].get(p["beside"])
                 p["odds"] = price(p["pool"], p["beside"])
             staked = sum(p["amount"] for p in parts)
+            # Called off, HKJC gives back every bet on the race alone.
+            if race["off"]:
+                for p in parts:
+                    p["back"] = p["amount"]
+                return parts, staked, staked
             # The placings land minutes before the dividends: a race without
             # its dividends cannot say a strike went unpaid.
             if not race["ran"] or not race["paid"].get("PLACE"):
@@ -235,6 +242,7 @@ def _play(strikes: list[dict[str, Any]], plan: dict[str, Any],
         out.append({**s, "ran": race["ran"], "share": share, "roll": roll, "parts": parts,
                     "staked": staked, "back": back,
                     "profit": None if back is None else round(back - staked, 2),
+                    "refunded": race["off"],
                     "flat": {"staked": flat, "back": flat_back}})
     return out
 
@@ -282,6 +290,8 @@ def score(*, conn: Connection | None = None) -> dict[str, Any]:
     conn = conn or get_conn()
     try:
         played = [s for _, strikes, _ in _days(conn, START, _END) for s in strikes]
+        # Money back is not a strike that was tested, and not one still to come.
+        played = [s for s in played if not s["refunded"]]
         done = [s for s in played if s["back"] is not None]
         chances = ticket_ledger.place_chances(
             conn, START, {(s["race_date"], s["race_no"]) for s in done}) if done else {}
