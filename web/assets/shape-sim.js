@@ -20,7 +20,7 @@
  * sim_app.js); the look is the Speed Map's.
  */
 import { api } from './api.js';
-import { tripFacts } from './shape-facts.js';
+import { gateSeason, tripFacts } from './shape-facts.js';
 import { createScenario } from './shape-scenario.js';
 import { el, DASH } from './vocab.js';
 
@@ -102,7 +102,7 @@ export function createShapePanel(host) {
   /* ── the panel ──────────────────────────────────────────────────────── */
   function render() {
     // no scenario without the borrowed clocks (the lab's imported 19 Oct record does not carry them)
-    host.replaceChildren(metaLine(), ...onDay(), ...[tripFacts(data)].filter(Boolean), paceMix(), table(), trust(),
+    host.replaceChildren(metaLine(), ...onDay(), ...[tripFacts(data), gateSeason(data)].filter(Boolean), paceMix(), table(), trust(),
                          ...(data.templates.length ? [scenarioWrap] : []), watch());
   }
 

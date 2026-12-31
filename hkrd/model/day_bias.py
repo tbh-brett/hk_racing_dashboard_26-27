@@ -28,7 +28,8 @@ races have not predicted its later ones either (leaders r +0.11) and carrying th
 made the next race's chances no better than the price's (log loss +0.0013 +/- 0.011 a race, better
 in two seasons of seven) -- but 32 nights reliably show only a night effect of
 about 8 lengths between leading and racing last, so this rules out very little. `trip_facts`
-keeps what the archive says of each course and trip, which the Speed Map shows on an AWT race.
+keeps what the archive says of each course and trip, which the Speed Map shows on an AWT race, and
+`gate` how much the gate is counting this season beside the usual (model/gate_season).
 
 Pure: frames in, numbers out. jobs/fit_day_bias stores the record; query/shape_day reads the day.
 """
@@ -40,12 +41,14 @@ import numpy as np
 import pandas as pd
 
 from hkrd.derive.pace import classify_style
+from hkrd.model import gate_season
 
 __all__ = ["COLS", "covariates", "fit", "persistence", "prediction", "record", "trip_facts", "logit_to_lengths"]
 
 COLS = ("front", "inside", "rail")
-VERSION = "daybias-1.2"      # 1.1 (26 Oct): the AWT's own record, base rates by surface, each trip's facts;
-#                              1.2 (30 Oct): every trip's facts by running profile and its halves, body weight by venue
+VERSION = "daybias-1.3"      # 1.1 (26 Oct): the AWT's own record, base rates by surface, each trip's facts;
+#                              1.2 (30 Oct): every trip's facts by running profile and its halves, body weight by venue;
+#                              1.3 (31 Dec): the gate this season beside the usual, by track
 
 # The smallest day effect the persistence test finds reliably at the archive's size: a day sd of
 # 0.6 on the winner's log odds, leading against racing last, in lengths on the simulator's noise
@@ -237,7 +240,7 @@ def record(d: pd.DataFrame) -> dict:
     """The whole record: persistence on all going and on rain-affected going, the prediction test,
     the AWT's own (`by_surface`, its full nights' AWT races alone), the base rates the day's read is
     set against (winners from the front third, placegetters on the rail turning in) by venue and
-    surface, and each trip's facts."""
+    surface, each trip's facts, and the gate this season."""
     wet = d.going.fillna("G").str.upper().str.strip().isin(WET)
     win = d[d.won == 1]
     placed = d[d.place.between(1, 3) & d.rail_obs.notna()]
@@ -252,4 +255,5 @@ def record(d: pd.DataFrame) -> dict:
                               detectable_lengths=AWT_DETECTABLE_LENGTHS, min_races=AWT_MIN_RACES)} if len(full) else {}
     return dict(version=VERSION, seasons=[int(d.season.min()), int(d.season.max())], persistence=persistence(d),
                 persistence_wet=persistence(d[wet], min_races=6), prediction=prediction(d), base_rates=base,
-                detectable_lengths=DETECTABLE_LENGTHS, by_surface=by_surface, trips=trip_facts(d))
+                detectable_lengths=DETECTABLE_LENGTHS, by_surface=by_surface, trips=trip_facts(d),
+                gate=gate_season.facts(d))
