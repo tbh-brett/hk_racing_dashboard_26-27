@@ -756,6 +756,53 @@ def test_a_bet_placed_before_the_booking_is_not_the_entry_s_money(booked):
     assert d["totals"]["roi"] is None
 
 
+def _same_day(conn, entry_id: str, source_date: str):
+    """FAST ONE booked on 1 May, the day it ran race 1 with a ticket on it."""
+    with transaction(conn):
+        conn.execute(
+            "INSERT INTO blackbook (id, horse_name, status, confidence, added_date, "
+            "source_date, source_race_no, reasoning) VALUES (?, 'FAST ONE', 'active', "
+            "'high', '2026-05-01', ?, 1, 'checked')", (entry_id, source_date))
+        _bet(conn, "that_day", "2026-05-01", 1, 1, stake=120.0, returned=990.0)
+
+
+def test_a_ticket_on_the_day_it_was_booked_is_the_entry_s_money(db):
+    """MASSIVE SOVEREIGN was booked on 14 Oct 2026 and won that night with four
+    tickets on it, and its panel began in November: the record counted from the
+    booking day and the money from the day after."""
+    conn = get_conn(db)
+    _same_day(conn, "bb-same", "2026-03-01")
+    d = bb.entry_bets("bb-same", conn=conn)
+    conn.close()
+    first = d["runs_since"][0]
+    assert (first["race_date"], first["staked"], first["returned"]) == ("2026-05-01", 120.0, 990.0)
+    assert first["is_source"] is False
+    assert d["totals"]["bets"] == 1 and d["unmatched_bets"] == 0
+
+
+def test_a_source_run_on_the_booking_day_keeps_its_money_and_its_mark(db):
+    conn = get_conn(db)
+    _same_day(conn, "bb-anchor", "2026-05-01")
+    d = bb.entry_bets("bb-anchor", conn=conn)
+    record = bb.entry_detail("bb-anchor", conn=conn)
+    conn.close()
+    assert [(r["race_date"], r["is_source"]) for r in d["runs_since"]][0] == ("2026-05-01", True)
+    assert "2026-05-01" not in [r["race_date"] for r in record["runs"]]    # shown, never evidence
+
+
+@pytest.mark.parametrize("source_date", ["2026-03-01", "2026-05-01", "2026-06-01"])
+def test_backed_and_missed_cover_the_runs_the_record_counts(db, source_date):
+    """The two read one rule. On 31 Dec 2026 the record said 1,292 runs since booking
+    and backed plus missed said 1,270: the 22 on a booking day were in neither."""
+    from hkrd.query import bets as bets_q
+    conn = get_conn(db)
+    _same_day(conn, "bb-x", source_date)
+    sides = bets_q.backed_and_missed(entry_id="bb-x", conn=conn)
+    record = bb.entry_detail("bb-x", conn=conn)
+    conn.close()
+    assert sides["backed"]["runs"] + sides["missed"]["runs"] == record["runs_since"]
+
+
 def test_an_entry_with_no_bets_reports_zero_rather_than_an_roi(booked):
     conn = get_conn(booked)
     d = bb.entry_bets("bb_1", conn=conn)

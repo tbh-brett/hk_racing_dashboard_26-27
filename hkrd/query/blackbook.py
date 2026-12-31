@@ -54,35 +54,14 @@ _PLACES_SQL = """
     CASE WHEN r.place <= (CASE WHEN f.field_size >= 7 THEN 3 ELSE 2 END)
          THEN 1 ELSE 0 END"""
 
-# Every run of a booked horse from the day it was booked onward. `f` carries the
+# Every run of a booked horse from the day it was booked onward, by the one rule
+# `query/bets` reads too (`blackbook_origin.RUNS_SINCE`). `f` carries the
 # field size because the place rule depends on it, and the race's book — the sum
 # of 1/odds over the whole field — because an implied probability has to be
 # de-vigged against the race it came from, not against 1.0.
-#
-# `>=`, not `>`. A horse is very often booked off a trial for an engagement it
-# runs THAT DAY: I EXCELLE and POSITIVE SMILE were both booked on 2026-09-06 off
-# 25 August trials and both ran on 2026-09-06, and both showed "0 runs · NO
-# RUNS" afterwards — the tracker's whole purpose, silently not tracking. The
-# rest of this file already treats same-day as booked before the race
-# (`b.added_date <= r.race_date` is what `booked_before_race` means), so `>`
-# here disagreed with it.
-#
-# What `>` was ALSO doing is excluded properly by the clause below: the run the
-# entry is anchored to is named by (source_date, source_race_no) and dropped by
-# name, not by being on or before a date.
-_RUNS_SINCE_FROM = """
+_RUNS_SINCE_FROM = f"""
     FROM blackbook b
-    JOIN runners r ON r.horse_name = b.horse_name AND r.race_date >= b.added_date
-                  -- The run the entry is ANCHORED to is not a test of it. In
-                  -- 71 of the 193 legacy entries with a source date the source
-                  -- run falls after the booking date -- the entry was written
-                  -- off a trial or the card, naming the engagement it was
-                  -- booked for -- so without this the run that created the
-                  -- thesis is counted as evidence for it. It is shown in full
-                  -- as the source run instead.
-                  AND NOT (b.source_date IS NOT NULL
-                           AND r.race_date = b.source_date
-                           AND r.race_no = b.source_race_no)
+    JOIN runners r ON r.horse_name = b.horse_name AND {origin.RUNS_SINCE}
     JOIN (SELECT race_date, race_no, count(*) field_size,
                  sum(CASE WHEN win_odds > 0 THEN 1.0 / win_odds END) book,
                  count(win_odds) priced
@@ -482,6 +461,9 @@ def entry_bets(entry_id: str, *, conn: Connection | None = None) -> dict[str, An
     excluded there -- but the money on it was real, and dropping it stranded
     133 tickets across the book, 8 of them on one entry whose panel then read
     "no bets" against a horse that had been backed eight times.
+
+    It starts on the day the entry was booked, as the record does: a horse booked
+    in the morning for that night's race is backed that night.
     """
     from hkrd.query import bets as bets_q
 
@@ -503,7 +485,7 @@ def entry_bets(entry_id: str, *, conn: Connection | None = None) -> dict[str, An
                        AND f.race_no = r.race_no) field_size
             FROM runners r
             JOIN races a ON a.race_date = r.race_date AND a.race_no = r.race_no
-            WHERE r.horse_name = ? AND r.race_date > ?
+            WHERE r.horse_name = ? AND r.race_date >= ?
             ORDER BY r.race_date, r.race_no
         """, (entry["source_date"], entry["source_date"],
               entry["source_race_no"], entry["horse_name"],

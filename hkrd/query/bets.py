@@ -215,6 +215,7 @@ def bets_for_horse(horse_name: str, *, since: str | None = None,
     off the ticket would strand every all-up leg away from the run it was
     actually on. `legs` says how many races the ticket spanned, because a
     three-leg all-up's stake is not money on this horse alone.
+    `since` is the first day counted, the booking day for the blackbook.
     """
     own = conn is None
     conn = conn or get_conn()
@@ -233,7 +234,7 @@ def bets_for_horse(horse_name: str, *, since: str | None = None,
             WHERE r.horse_name = ?"""
         params: list[Any] = [horse_name.strip().upper()]
         if since:
-            sql += " AND b.race_date > ?"
+            sql += " AND b.race_date >= ?"
             params.append(since)
         return _rows(conn, sql + " ORDER BY b.race_date DESC, s.race_no", params)
     finally:
@@ -241,16 +242,11 @@ def bets_for_horse(horse_name: str, *, since: str | None = None,
             conn.close()
 
 
-# Every run of a booked horse after the day it was booked, excluding the run
-# the entry was written from, with whether a bet touched it. Mirrors the FROM
-# clause in query/blackbook.py deliberately -- the two must agree on what "a
-# run since booking" is or backed + missed will not sum to it.
-_RUNS_SINCE = """
+# Every run of a booked horse since it was booked, with whether a bet touched it: by
+# the rule the record reads, or backed + missed would not sum to it.
+_RUNS_SINCE = f"""
     FROM blackbook b
-    JOIN runners r ON r.horse_name = b.horse_name AND r.race_date > b.added_date
-                  AND NOT (b.source_date IS NOT NULL
-                           AND r.race_date = b.source_date
-                           AND r.race_no = b.source_race_no)
+    JOIN runners r ON r.horse_name = b.horse_name AND {origin.RUNS_SINCE}
     LEFT JOIN (
         SELECT DISTINCT bt.race_date, s.race_no, s.horse_no
         FROM bets bt JOIN bet_selections s ON s.bet_id = bt.bet_id
