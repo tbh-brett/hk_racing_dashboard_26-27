@@ -1886,3 +1886,20 @@ the note a bet rests on was two taps away; and the bets appeared at the top whil
 - **It stays behind the Bets password.** The Briefing does not, and other people read it: without the password it shows
   one line with a way in. It is a read of its own, so the Briefing never waits for it.
 - **The bankers' record by fact is folded.** Its marks could not be told from noise (20 Nov).
+
+## The gate this season stands beside the usual, and moves nothing
+
+31 Dec 2026. The owner thought the gate had stopped deciding races this season. Measured on 6,108 races he was right about
+Happy Valley and nowhere else, so every race's Race Shape panel now shows its track's season beside its usual.
+
+- **The measure is head to head, not winners.** Of two horses drawn six or more gates apart, how often the inside one
+  finished in front. Gates are drawn by lot, so it needs no allowance for ability, and it reads every finisher: winners alone
+  need 2.8 times the races at Happy Valley, and 5.5 times on Sha Tin's turf, to show the same effect.
+- **By track, not by trip.** A season holds 140 races at Happy Valley by the new year and 43 at its 1650 m. The trip's own
+  share is quoted once it has 40.
+- **The words were set before they were shown.** Six past seasons replayed: a gap of three standard errors never came up by
+  chance and is said plainly; two came up in 5 of 24 track-seasons and is a "maybe"; under 40 races nothing is said.
+- **It is not a weight.** v2 is unchanged. Seven ways of learning the gate's weight from earlier races predicted the next ones no
+  better, so the table is context for a reader and the panel says so.
+- **The straight is kept apart,** and says low and high rather than inside and wide: its low gates are the far side.
+- **A past season's race shows no table.** The record is one season to date; on an older race "this season" would be wrong.

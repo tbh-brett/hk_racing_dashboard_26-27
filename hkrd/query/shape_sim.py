@@ -22,7 +22,7 @@ from typing import Any
 
 from hkrd.derive.pace import section_lengths
 from hkrd.model.sim_tables import VERSION as TABLES_VERSION
-from hkrd.model import sim_tables
+from hkrd.model import gate_season, sim_tables
 from hkrd.model.sim_tables import cost_group
 from hkrd.store import day as day_store
 from hkrd.store import sim as store
@@ -153,10 +153,23 @@ def _actual(conn: Connection, date: str, race_no: int, runners: list[dict]) -> d
                 missing=[dict(no=h["no"], name=h["name"]) for h in runners if names.get(h["no"]) != h["name"]])
 
 
-def _trip_facts(conn: Connection, rc: dict) -> dict | None:
+def _gate(rec: dict, rc: dict, date: str) -> dict | None:
+    """How much the gate is counting this season at the race's track, beside the usual (model/gate_season,
+    stored by jobs/fit_day_bias), with its own trip's; None before the record has it, and on a race of
+    another season than the record's: "this season" would not be that race's."""
+    gate = rec.get("gate") or {}
+    track = gate_season.track_of(rc["venue"], rc["surface"], rc["distance"])
+    own = (gate.get("tracks") or {}).get(track)
+    if not own or gate["season"] != gate_season.season_of(date):
+        return None
+    head = {k: gate[k] for k in ("season", "label", "first", "last", "gap", "min_races")}
+    return dict(own, **head, track=track, trip=(gate.get("trips") or {}).get(rc["template_key"]))
+
+
+def _trip_facts(rec: dict, rc: dict) -> dict | None:
     """What the archive says of the race's course and trip (model/day_bias.trip_facts, stored by
     jobs/fit_day_bias), with the turf trips' range beside it; None before the record has them."""
-    trips = (day_store.latest_record(conn) or {}).get("trips") or {}
+    trips = rec.get("trips") or {}
     own = trips.get(rc["template_key"])
     return dict(own, key=rc["template_key"], turf=trips.get("_turf"),
                 body=(trips.get("_body") or {}).get(rc["venue"])) if own else None
@@ -182,6 +195,7 @@ def race(date: str, race_no: int, *, conn: Connection | None = None) -> dict | N
     templates = T.get("templates", {}).get(rc["template_key"], [])
     used = set(res["templates"])
     gone = store.gone(conn, date, race_no)
+    archive = day_store.latest_record(conn) or {}
     return dict(
         # after the off the row is the record: nothing has "changed since", it is never simulated again
         meta=dict(simulated_at=sim["simulated_at"], fingerprint=sim["fingerprint"], cpu_seconds=sim["cpu_seconds"],
@@ -196,7 +210,8 @@ def race(date: str, race_no: int, *, conn: Connection | None = None) -> dict | N
         tables={k: v for k, v in sim_tables.for_race(T, rc["cost_group"]).items()
                 if k in ("calls", "traffic", "slow", "noise", "contacts")}
         | {"costs": {rc["cost_group"]: T.get("costs", {}).get(rc["cost_group"])}},
-        actual=_actual(conn, date, race_no, runners), trip_facts=_trip_facts(conn, rc))
+        actual=_actual(conn, date, race_no, runners), trip_facts=_trip_facts(archive, rc),
+        gate=_gate(archive, rc, date))
 
 
 def noise(conn: Connection, date: str) -> dict | None:

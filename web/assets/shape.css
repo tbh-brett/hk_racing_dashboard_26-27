@@ -22,6 +22,28 @@
 .shape-section .shape-line .warn { color: var(--edge); }
 .shape-section .shape-empty { padding: 14px 12px; font: 400 11px/1.5 var(--font-mono); color: var(--text-muted); }
 
+/* ── the gate this season beside the usual ─────────────────────────────── */
+.shape-section .shape-gate { padding: 8px 12px 4px; border-bottom: 1px solid var(--line); }
+.shape-section .shape-gate .shape-line { padding: 6px 0; border-bottom: 0; }
+.shape-section .shape-gate .sc-head .label { margin-right: 0; }
+.shape-section .gate-read {
+  font: 500 9px/1 var(--font-mono); letter-spacing: .08em; padding: 4px 6px;
+  border: 1px solid var(--line-3); color: var(--text-muted);
+}
+.shape-section .gate-read.said { color: var(--text); border-color: var(--text-muted); }
+.shape-section .gate-grid { border-collapse: collapse; font: 400 11px/1.3 var(--font-mono); }
+.shape-section .gate-grid th {
+  font: 500 9px/1.2 var(--font-mono); letter-spacing: .08em; color: var(--text-faint);
+  text-align: right; padding: 4px 16px 5px 0; border-bottom: 1px solid var(--line-2); white-space: nowrap;
+}
+.shape-section .gate-grid td { padding: 4px 16px 4px 0; border-bottom: 1px solid var(--line); text-align: right; color: var(--text-muted); white-space: nowrap; }
+.shape-section .gate-grid .l { text-align: left; }
+.shape-section .gate-grid tr:first-child th { border-bottom: 0; padding-bottom: 0; }
+.shape-section .gate-grid .by { text-align: center; }
+.shape-section .gate-grid .dim { color: var(--text-dim); }
+.shape-section .gate-grid .now td { color: var(--text-2); }
+.shape-section .gate-grid .now .main { color: var(--text); font-weight: 600; }
+
 /* ── the pace mix ──────────────────────────────────────────────────────── */
 .shape-section .shape-pace {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;

@@ -20,9 +20,10 @@ from types import SimpleNamespace
 import pytest
 
 from hkrd.jobs import import_sim_record, sim_card
-from hkrd.model import sim_tables
+from hkrd.model import gate_season, sim_tables
 from hkrd.query import shape_record, shape_sim
 from hkrd.store import gbm as gbm_store
+from hkrd.store import day as day_store
 from hkrd.store import job_log, upsert
 from hkrd.store import shape as shape_store
 from hkrd.store import sim as store
@@ -159,6 +160,21 @@ def test_next_simulates_one_race_a_tick_earliest_first_then_nothing(env: SimpleN
     out = sim_card.next_tick(env.db, today=DATE)
     assert out.did.startswith("nothing to simulate")
     assert env.calls == [1, 2]                                       
+
+
+def test_a_races_page_carries_its_tracks_gate_this_season(env: SimpleNamespace) -> None:
+    sim_card.next_tick(env.db, today=DATE)
+    conn = get_conn(env.db)
+    race = shape_sim.race(DATE, 1, conn=conn)
+    assert race["gate"] is None and race["trip_facts"] is None                    # no record fitted yet
+    track = gate_season.track_of(race["race"]["venue"], race["race"]["surface"], race["race"]["distance"])
+    gate = dict(season=2026, label="2026/27", first="2019/20", last="2025/26", gap=6, min_races=40, trips={},
+                tracks={track: dict(read="same", now=dict(share=0.54, races=127))})
+    with transaction(conn):
+        day_store.save_record(conn, fitted_at="2026-10-22T04:25:00+00:00", through="2026-10-21", record=dict(gate=gate))
+    got = shape_sim.race(DATE, 1, conn=conn)["gate"]
+    assert got["track"] == track and got["read"] == "same" and got["now"]["races"] == 127 and got["last"] == "2025/26"
+    conn.close()
 
 
 def test_a_race_that_has_gone_off_is_never_simulated(env: SimpleNamespace) -> None:

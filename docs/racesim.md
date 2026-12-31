@@ -119,6 +119,24 @@ Sha Tin horses 1.06 / 1.08); none improved on the price or v2 when tried on late
 line is context, not a rating. The scenario
 sliders reach further where results spread more (4 L at AWT 1650, 3.5 at AWT 1200, 3 on turf).
 
+## The gate this season (31 Dec, `daybias-1.3`)
+
+Under that line, THE GATE THIS SEASON sets the season to date beside every season before it, at the race's
+track: Happy Valley, Sha Tin's turf round the bend, its straight 1000 m, the all-weather. The measure
+(`model/gate_season`) is every pair of runners drawn six or more gates apart, and how often the one drawn
+inside finished in front; 50% is no gate effect. Win and place rates by group of gates stand beside it, and the
+trip's own share once it has 40 races.
+
+What may be said of the gap was set by replaying 2020-21 to 2025-26 meeting by meeting (24 track-seasons, 526
+meetings with 40 races behind them): 3 standard errors never came up by chance and is said plainly, 2 came up in
+5 of the 24 and is said as a maybe, and under 40 races nothing is said. To 29 Dec 2026 Happy Valley reads 54%
+in 142 races against 60% (z -3.2; each past season 59-61%), Sha Tin's turf 54% against 56% (z -1.7, no clear
+change), the all-weather and the straight too few.
+
+It moves nothing. Learning the gate's weight from earlier races was tried seven ways -- by course and trip, by
+track, by the current season, fading -- and none predicted the next races better than v2 as it stands (best
++0.0006 log loss a race, t 1.2). A race of a past season shows no table: "this season" would not be its own.
+
 ## Happy Valley's own course (29 Oct, `simtables-1.2`)
 
 Until 29 Oct the engine drew and ran Happy Valley as Sha Tin's shape made smaller: two 310 m straights

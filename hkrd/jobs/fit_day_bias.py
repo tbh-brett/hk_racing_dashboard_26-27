@@ -4,10 +4,11 @@
 
 On every settled meeting from 2019 (model/day_bias): each meeting's first half against its second,
 on all going and on rain-affected going, and the day's read carried into the next race's chances
-against the price alone; the AWT's full nights on their own; and each trip's facts. About forty
-seconds, before dawn from cron, and a run with no new settled meeting since the newest row (at this
-version) says so and writes nothing. The Speed Map's TODAY'S RACES box shows the newest row beside
-the day's own read, and an AWT race's Race Shape panel its trip's facts.
+against the price alone; the AWT's full nights on their own; each trip's facts; and how much the
+gate is counting this season beside the usual (model/gate_season). About forty seconds, before dawn
+from cron, and a run with no new settled meeting since the newest row (at this version) says so and
+writes nothing. The Speed Map's TODAY'S RACES box shows the newest row beside the day's own read,
+and every race's Race Shape panel its trip's facts and its track's gate.
 """
 from __future__ import annotations
 
@@ -61,11 +62,13 @@ def run(db: Path | None = None, *, today: str | None = None) -> str:
             store.save_record(conn, fitted_at=now, through=str(d.race_date.max()), record=rec)
     finally:
         conn.close()
-    p, q = rec["persistence"], rec["prediction"]
+    p, q, gate = rec["persistence"], rec["prediction"], rec["gate"]
     return (f"fit_day_bias: {p['meetings']} meetings; first half vs second r = "
             + ", ".join(f"{c} {p[c]['r']:+.3f}" for c in day_bias.COLS)
             + f"; the day's read on the next race {q['gain_per_race']:+.4f} log loss a race (+/- {q['se']})"
-            + f"; {len(rec['trips']) - 2} trips' facts; 1 row written")
+            + f"; {len(rec['trips']) - 2} trips' facts; the inside gates in {gate['label']}: "
+            + ", ".join(f"{k} {t['read']} ({t['now']['races']} races)" for k, t in gate["tracks"].items())
+            + "; 1 row written")
 
 
 def main(argv: list[str] | None = None) -> int:
