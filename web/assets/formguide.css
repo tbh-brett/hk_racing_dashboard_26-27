@@ -26,7 +26,7 @@
      ESZ — are whole numbers and are sized past their widest. POSITIONS holds
      four calls, which is every sprint and most routes; the five-call 2000m
      line is the one that ellipsises. */
-  --run-grid: 30px 250px 78px 104px 96px 36px 26px 50px 94px 40px 186px 1fr;
+  --run-grid: 30px 250px 78px 104px 96px 36px 26px 50px 94px 40px 186px minmax(118px,1fr);
 }
 
 /* ── strip additions ─────────────────────────────────────────────────────── */
@@ -99,13 +99,26 @@
 /* ── layout ──────────────────────────────────────────────────────────────── */
 
 .fg-body { display: flex; align-items: stretch; min-height: calc(100vh - 140px); }
-.fg-main { flex: 1; min-width: 0; overflow: auto; }
+/* A container, because what the run rows have to fit is this pane and not the
+   window: the fit panel takes 296px of it and is opened and shut at will. */
+.fg-main { flex: 1; min-width: 0; overflow: auto; container: fg-main / inline-size; }
 
 .fg-head, .fg-row, .run-head, .run-row {
   display: grid; align-items: center; font-family: var(--font-mono);
 }
 .fg-head, .fg-row { grid-template-columns: var(--fg-grid); }
 .run-head, .run-row { grid-template-columns: var(--run-grid); }
+
+/* The full row needs 1390px. Short of that the columns give up the room nothing in
+   them uses (widths read off 347 rows of six 2027-01-01 cards: a trainer needs 82 of
+   96, a style 66 of 78), so the last cell keeps the trip tags, the pen and the replay.
+   Before this, at 1440 with the panel open, every run lost all three off the edge of
+   the row, and at 1280 with it shut every other run lost the pen. */
+@container fg-main (max-width: 1390px) {
+  .run-head, .run-row {
+    --run-grid: 30px 230px 68px 86px 76px 36px 26px 46px 84px 36px 186px minmax(118px,1fr);
+  }
+}
 .fg-head {
   height: 26px; position: sticky; top: 0; z-index: 3;
   background: var(--surface); border-bottom: 1px solid var(--line-3);
@@ -400,6 +413,11 @@
 .run-row .fig-group .t { width: 54px; text-align: right; color: var(--text-muted); }
 .run-row .above { color: var(--win); }
 .run-row .below { color: var(--loss); }
+/* In this cell the pen and the replay never give way: they are the two things on the
+   row you press, and 118px is them and the pace. The gear gives way first and then the
+   trip tags, each with the whole of itself on its tooltip. The shrink factors are a
+   million to one so that the order is strict: at a hundred to one a tag lost a sixth of
+   a pixel while there was gear left to lose, and "wide" was printed "wi...". */
 .run-row .trail { display: flex; gap: 6px; align-items: center; min-width: 0; }
 /* Wide enough for "V.Slow (+1.30)" whole — the number is what makes the band
    checkable, and a band whose number is cut off is just an adjective. */
@@ -412,16 +430,32 @@
 /* Gear yields before the trip tags do. A tag is a finding; gear is context
    for one, and on a row too narrow for both the finding is the one to keep. */
 .run-row .gear {
-  flex: 0 3 130px; min-width: 0; white-space: nowrap; overflow: hidden;
+  flex: 0 1000000 130px; min-width: 0; white-space: nowrap; overflow: hidden;
   color: var(--gear);
 }
-/* The tags do not shrink; the gear does. Two whole tags and a "+2" is a
+/* The gear goes before the tags do. Two whole tags and a "+2" is a
    reading; "bum…", "raced kee…" is not, and the gear string beside them is
    context for a finding rather than a finding itself. 210px is the widest
-   two-tag run measured across the sample, so in practice nothing here clips
-   — the cap is there so a vocabulary that grows cannot silently push the
-   replay button off the row. */
-.run-row .trip-tags { flex: 0 0 auto; max-width: 210px; }
+   two-tag run measured across the sample, so on a full-width row nothing here
+   clips. On a short one the tags do give way, after the gear and before the pen:
+   until 31 Dec 2026 they could not, and pushed the pen and the replay off the row. */
+.run-row .trip-tags { flex: 0 1 auto; min-width: 0; max-width: 210px; overflow: hidden; }
+/* The first tag is the one worth keeping (`tripTagChips` puts a vet finding first),
+   and the count says how many more there are: the one between gives way. */
+.run-row .trip-tag { flex-shrink: 1000000; }
+.run-row .trip-tag:first-child, .run-row .trip-tag.more { flex-shrink: 1; }
+/* On a pane shorter still, the pace keeps its word and leaves its number to the
+   tooltip, and the figures close up. After the rules it changes, or they win. */
+@container fg-main (max-width: 1240px) {
+  .run-head, .run-row {
+    --run-grid: 30px 226px 66px 84px 74px 36px 26px 46px 82px 34px 176px minmax(118px,1fr);
+  }
+  .run-head { letter-spacing: 0; }
+  .run-row .fig-group { gap: 5px; }
+  .run-row .trail { gap: 4px; }
+  .run-row .pace { width: 46px; }
+  .run-row .pace .z { display: none; }
+}
 .run-row .trip {
   flex: 1; min-width: 0; font-size: var(--fs-xs); color: var(--incident);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;

@@ -328,6 +328,26 @@ def test_the_run_row_has_a_grid_of_its_own() -> None:
         "the run rows are not using --run-grid")
 
 
+def test_the_pen_and_the_replay_are_never_what_the_run_row_gives_up() -> None:
+    """On 31 Dec 2026, at 1440 wide with the fit panel open, all 52 runs of a race had
+    lost their pen and their replay off the end of the row: the trip tags could not
+    shrink and the columns did not know how wide their pane was."""
+    css = (ASSETS / "formguide.css").read_text(encoding="utf-8")
+    grids = re.findall(r"--run-grid:\s*([^;]+);", css)
+    assert len(grids) == 3, "the full row and its two shorter ones"
+    for grid in grids:
+        columns = grid.split()
+        assert len(columns) == 12, f"{len(columns)} columns for RUN_HEAD's 12: {grid}"
+        # The pace, the pen and the replay fit in the last cell whatever the pane.
+        assert columns[-1] == "minmax(118px,1fr)"
+    rule = {m.group(1): m.group(2) for m in re.finditer(
+        r"^\.run-row \.(marks|trip-tags|gear) \{([^}]*)\}", css, re.M | re.S)}
+    assert "flex: none" in rule["marks"]
+    for gives_way in ("trip-tags", "gear"):
+        assert "min-width: 0" in rule[gives_way] and re.search(r"flex: 0 [1-9]", rule[gives_way])
+    assert re.search(r"\.fg-main \{[^}]*container: fg-main / inline-size", css)
+
+
 def test_the_draw_is_rendered_through_one_function() -> None:
     """Four files, five spellings, three of them a truthiness test.
 
