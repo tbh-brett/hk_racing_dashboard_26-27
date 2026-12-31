@@ -30,6 +30,7 @@ from typing import Any
 from hkrd.derive import pace_profile
 from hkrd.model import pace_view as pv
 from hkrd.model import race_shape as rs
+from hkrd.query import lead
 from hkrd.store import aerial as aerial_store
 from hkrd.store import pace_view as store
 from hkrd.store.coerce import parse_running_positions, parse_section_times
@@ -250,7 +251,7 @@ def race_view(date: str, race_no: int, *, conn: Connection | None = None) -> dic
         r["calls"] = parse_running_positions(r["running_positions"])
         r.update({k: (lanes.get(r["horse_no"]) or {}).get(k) for k in ("lane_settle", "lane_turn")})
         r["way"] = ways.get(r["horse_no"])
-    placed = sorted((r for r in card if r["settle"] is not None), key=lambda r: (r["settle"], r["horse_no"]))
+    placed = lead.order([r for r in card if r["settle"] is not None])      # one order, every page
     for i, r in enumerate(placed):
         r["settle_rank"] = i + 1
         r["third"] = pv.third_of((i + 1) / len(placed))
@@ -265,7 +266,9 @@ def race_view(date: str, race_no: int, *, conn: Connection | None = None) -> dic
             "horse_no": r["horse_no"], "horse_name": r["horse_name"], "draw": r["draw"],
             "settle": None if r["settle"] is None else round(r["settle"], 3),
             "settle_rank": r.get("settle_rank"), "third": third, "source": r["source"],
-            "p_lead": None if r["p_lead"] is None else round(r["p_lead"], 3),
+            # Not to three places: the page rounds it to a whole per cent, and rounded twice
+            # it was a point away from the Speed Map's.
+            "p_lead": None if r["p_lead"] is None else round(r["p_lead"], 6),
             "profile": r["profile"], "shape": r.get("shape"),
             # The cells were measured on horses with a running habit to rank by. One with no run
             # on record can still be placed by the shape model, but reading its third's figures

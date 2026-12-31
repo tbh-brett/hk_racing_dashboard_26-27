@@ -46,7 +46,7 @@ from hkrd.derive.features import reads_trials as _reads_trials
 from hkrd.derive.tags import shown
 from hkrd.model import gbm_unseen
 from hkrd.model import screen as model
-from hkrd.query import blackbook_band, book_tier
+from hkrd.query import blackbook_band, book_tier, lead
 from hkrd.query import gbm as gbm_q
 from hkrd.query.formguide import notes_for_horses
 from hkrd.query.screen_inputs import gather
@@ -149,18 +149,18 @@ def _nth(n: int) -> str:
     return f"{n}{'th' if teen else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
-def _pace(runners: list[dict[str, Any]]) -> dict[str, Any]:
+def _pace(runners: list[dict[str, Any]], leads: dict[str, Any] | None) -> dict[str, Any]:
+    """Who leads is the pace model's to say (`query/lead`): `likely` and `clear`. `usual`
+    and `counts` are how the field has run before, which is history and not a forecast."""
     by = {s: [r for r in runners if r["style"] == s]
           for s in ("Leader", "On-Pace", "Midfield", "Closer")}
-    leaders = [{"horse_no": r["horse_no"], "horse_name": r["horse_name"],
-                "draw": r["draw"]} for r in by["Leader"]]
-    # leader_x was the old Screen's multiplier for a lone leader; the model
-    # learns that interaction itself (factor review §3.6), so there is no one
-    # number to quote. The Briefing omits the figure when it is absent.
-    return {"leaders": leaders,
+    usual = [{"horse_no": r["horse_no"], "horse_name": r["horse_name"],
+              "draw": r["draw"]} for r in by["Leader"]]
+    return {"likely": leads["likely"][:3] if leads else [],
+            "clear": leads["clear"] if leads else None,
+            "usual": usual,
             "counts": {s: len(v) for s, v in by.items()},
-            "unknown": sum(1 for r in runners if not r["style"]),
-            "leader_x": None}
+            "unknown": sum(1 for r in runners if not r["style"])}
 
 
 def _setup(groups: dict[str, float]) -> tuple[float, str, list[dict[str, Any]]]:
@@ -270,7 +270,8 @@ def _book(b: dict[str, Any]) -> dict[str, Any]:
 
 
 def _race(block: dict, books: dict, notes: dict, scores: dict,
-          records: dict[str, dict], tiers: dict, reads_trials: bool = False) -> dict[str, Any]:
+          records: dict[str, dict], tiers: dict, reads_trials: bool = False,
+          leads: dict[int, dict] | None = None) -> dict[str, Any]:
     race, runners = block["race"], block["runners"]
     rev = _reversals(runners, race)
     lines = [_runner(r, scores.get((race["race_no"], r["horse_no"])),
@@ -295,7 +296,7 @@ def _race(block: dict, books: dict, notes: dict, scores: dict,
                                      "restricted")},
             "run": any(r["place"] is not None for r in runners),
             "scored": any(x["place_pct"] is not None for x in lines),
-            "pace": _pace(runners),
+            "pace": _pace(runners, (leads or {}).get(race["race_no"])),
             "book_line": book_tier.race_line(lines),
             "runners": order}
 
@@ -326,6 +327,8 @@ SELECT
     FROM runner_gbm WHERE race_date = :d),
  (SELECT coalesce(max(version || promoted_at || created_at || length(record_json)), '')
     FROM gbm_models WHERE promoted = 1),
+ (SELECT count(*) || ',' || coalesce(max(scored_at), '') || ',' || total(p_lead)
+    FROM runner_shape WHERE race_date = :d),
  (SELECT max(rowid) FROM runners), (SELECT max(rowid) FROM runner_comments),
  (SELECT max(rowid) FROM runner_tags),
  (SELECT max(rowid) FROM runner_pace),
@@ -389,7 +392,8 @@ def _meeting(conn: Connection, date: str) -> dict[str, Any]:
     # only beside a model fitted before gbm-1.1
     reads = _reads_trials((live or {}).get("features_version"))
     tiers = book_tier.for_meeting(date, conn=conn)
-    races = [_race(b, books, notes, scores, records, tiers, reads) for b in blocks]
+    leads = lead.meeting(conn, date)
+    races = [_race(b, books, notes, scores, records, tiers, reads, leads) for b in blocks]
     version = next((x["model_version"] for x in scores.values()), None)
     fit = gbm_q.version_fit(conn, version)
     return {

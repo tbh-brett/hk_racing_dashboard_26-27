@@ -58,7 +58,7 @@
 
 .rung {
   display: grid;
-  grid-template-columns: 44px minmax(180px, 1fr) 110px 96px minmax(160px, 1.4fr) 62px;
+  grid-template-columns: 44px minmax(180px, 1fr) 110px 96px minmax(160px, 1.4fr) 62px 48px;
   align-items: center;
   gap: 10px;
   padding: 5px 12px;
@@ -158,12 +158,25 @@
 }
 
 /* ── where it settles ─────────────────────────────────────────────────────
- * Slate, one family, four weights. The band is a SUMMARY of the bar plus the
- * gate plus the style, so it must not compete with any of them for attention —
- * a fifth hue here would read as a fifth independent fact.
+ * Slate, one family, three weights for the three thirds of the field. It is an
+ * answer built from the columns before it, so it takes no hue of its own.
  */
 
-.proj { text-align: right; }
+.proj, .leads { text-align: right; }
+
+.lead-pct { font: 400 11px/1 'IBM Plex Mono', monospace; color: var(--text-muted); }
+.lead-pct.first { font-weight: 600; color: var(--text); }
+.lead-pct.none { color: var(--text-faint); }
+
+/* The answer in a line, above the ladder it is read off. */
+.speedmap-page .likely {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px;
+  margin: 0; padding: 10px 12px 2px;
+}
+.speedmap-page .likely[hidden] { display: none; }
+.likely .k { font: 500 9px/1 'IBM Plex Mono', monospace; letter-spacing: .1em; color: var(--text-muted); }
+.likely .v { font: 600 13px/1.2 'IBM Plex Sans', sans-serif; color: var(--text); }
+.likely .o { font: 400 11px/1.3 'IBM Plex Mono', monospace; color: var(--text-muted); }
 
 .band {
   display: inline-block;
@@ -177,10 +190,9 @@
   text-align: center;
 }
 
-.band-lead { color: var(--text); border-color: var(--cool); background: var(--ci); }
-.band-pace { color: var(--text-2); border-color: var(--cool); }
-.band-mid  { color: var(--text-muted); }
-.band-back { color: var(--text-dim); border-color: var(--line-2); }
+.band-front { color: var(--text); border-color: var(--cool); background: var(--ci); }
+.band-mid   { color: var(--text-2); }
+.band-back  { color: var(--text-dim); border-color: var(--line-2); }
 .band-none { color: var(--text-faint); border-color: var(--line); }
 
 /* ── the ones it will not place ───────────────────────────────────────────
@@ -223,6 +235,14 @@
 }
 
 @media (max-width: 900px) {
-  .rung { grid-template-columns: 38px minmax(120px, 1fr) 84px minmax(110px, 1fr) 56px; }
+  .rung { grid-template-columns: 38px minmax(120px, 1fr) 84px minmax(110px, 1fr) 56px 40px; }
   .rung .jockey { display: none; }
+}
+
+/* On a phone the answer has to fit: where it settles and whether it leads, beside
+   how it usually runs. The early-speed bar is the one column that can wait. */
+@media (max-width: 600px) {
+  .rung { grid-template-columns: 34px minmax(0, 1fr) 62px 48px 40px; gap: 8px; }
+  .rung .away { display: none; }
+  .speedmap-page .map-section .section-foot span:first-child { display: none; }
 }

@@ -68,11 +68,9 @@ def test_the_threshold_on_the_page_is_the_one_the_rebuild_uses():
     assert rating.unrated_reason(None, prior=sarr.MIN_PRIOR - 1)["kind"] == "history"
     assert rating.unrated_reason(None, prior=sarr.MIN_PRIOR)["kind"] == "unscored"
     # And the sentence the speed map writes under the ladder.
-    short = speedmap._reason({"settle": None, "draw": 1,
-                              "n_prior": sarr.MIN_PRIOR - 1})
+    short = speedmap._away_reason({"esz_rank": None, "n_prior": sarr.MIN_PRIOR - 1})
     assert str(sarr.MIN_PRIOR) in short
-    assert speedmap._reason({"settle": None, "draw": 1,
-                             "n_prior": sarr.MIN_PRIOR}) != short
+    assert speedmap._away_reason({"esz_rank": None, "n_prior": sarr.MIN_PRIOR}) != short
 
 # ── how much history a horse brings ──────────────────────────────────────────
 

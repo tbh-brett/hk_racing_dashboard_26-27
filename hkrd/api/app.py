@@ -288,10 +288,10 @@ def race_pace(date: str, race_no: int) -> dict:
 def speed_map_meeting(date: str) -> dict:
     """The pre-race speed map for a whole card — a gate ladder per race.
 
-    Read from `runner_projection`, which `jobs/project_card` writes. Runners
-    with no gate or too little form come back with a null `settle` and a stated
-    reason rather than being dropped: a horse that cannot be projected is a fact
-    about the card, and a zero would read as "breaks at field average".
+    The gate and the early speed from `runner_projection`; where each runner
+    settles and its chance to lead from the pace model (`query/lead`). A runner
+    with no answer comes back with a null and a stated reason rather than being
+    dropped: a zero would read as "breaks at field average".
     """
     out = speedmap_q.meeting_speed_map(date)
     if not out["races"]:

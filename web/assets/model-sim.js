@@ -2,9 +2,9 @@
  *
  * Every number is read from /api/shape/record: each race's simulation as it stood at the off
  * (jobs/sim_card never simulates a race after it), scored once the race was run. Each measure
- * stands beside what it has to beat -- a guess, the season-before rate, the Speed Map, v2 -- so
- * the view says what the simulation is good at and, as plainly, what it is not: win and top 3
- * should TIE v2, because the simulation is anchored to it.
+ * stands beside what it has to beat -- a guess, the season-before rate, the old formula (the one
+ * the Speed Map drew until 31 Dec 2026), v2 -- so the view says what the simulation is good at
+ * and, as plainly, what it is not: win and top 3 should TIE v2, because it is anchored to it.
  */
 import { el, DASH, compactDate } from './vocab.js';
 
@@ -49,14 +49,14 @@ export function renderSim(host, foot, d) {
   const who = rows.map(([label]) => label);
   host.replaceChildren(
     table('WHO LEADS', 'log loss of the horse that led at the first call, horses level on time sharing it; lower is better',
-      [['', 'left'], ['RACES'], ['HORSES'], ['SIMULATION'], ['A GUESS'], ['TOP PICK LED'], ['SPEED MAP’S TOP PICK LED']],
+      [['', 'left'], ['RACES'], ['HORSES'], ['SIMULATION'], ['A GUESS'], ['TOP PICK LED'], ['OLD FORMULA’S TOP PICK LED']],
       rows.map(([, m], i) => [who[i], String(m.races), String(m.horses), r3(m.p_lead.log_loss), r3(m.p_lead.uniform),
                              pct(m.p_lead.top_pick_led, 0), pct(m.p_lead.speed_map_top_pick_led, 0)])),
     table('P(LEAD), THE SEASON', 'horses by the chance the simulation gave them to lead, and how many did',
       [['SHOWN', 'left'], ['HORSES'], ['MEAN SHOWN'], ['LED']],
       d.season.p_lead.calibration.map((c) => [c.band, String(c.horses), pct(c.mean_p, 1), String(c.led)])),
     table('WHERE THEY SETTLE', 'first-call position, the miss as a share of the field; Brier for the front and back third',
-      [['', 'left'], ['SIMULATION'], ['SPEED MAP'], ['MID-FIELD'], ['80% RANGE HELD'], ['FRONT THIRD'], ['(BASE)'],
+      [['', 'left'], ['SIMULATION'], ['OLD FORMULA'], ['MID-FIELD'], ['80% RANGE HELD'], ['FRONT THIRD'], ['(BASE)'],
        ['BACK THIRD'], ['(BASE)']],
       rows.map(([, m], i) => [who[i], pct(m.first_call.mean_miss), pct(m.first_call.speed_map),
                              pct(m.first_call.mid_field), pct(m.first_call.band80_covered, 0),

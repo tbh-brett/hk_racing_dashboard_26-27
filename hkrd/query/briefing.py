@@ -175,18 +175,13 @@ def _reasons(race: dict, runners: list[dict], interviews: list[dict],
     def who(r: dict) -> str:
         return f"#{r['horse_no']} {r['horse_name']}"
 
-    pace = race["pace"]
-    if len(pace["leaders"]) == 1:
-        lead = pace["leaders"][0]
-        # The model's own flag carries what five seasons measured for a lone
-        # leader (model/gbm_flags); quoted as it is -- a lead, not an edge.
-        flag = next((f for r in runners if r["horse_no"] == lead["horse_no"]
-                     for f in r["screen"].get("flags", []) if f["key"] == "lone_leader"), None)
-        measured = (f" (price A/E {flag['price_ae']:.2f} over {flag['runs']:,} runs "
-                    "measured: a lead, not an edge)" if flag and flag.get("price_ae") else "")
-        add("lone_leader", "computed",
-            f"#{lead['horse_no']} {lead['horse_name']} is the only habitual "
-            f"leader{measured}", lead["horse_no"])
+    # Who leads is the pace model's answer (`query/lead`), said when it is clear. Until
+    # 31 Dec 2026 this was the only habitual leader, whatever its gate or its rivals.
+    clear = race["pace"]["clear"]
+    if clear:
+        add("clear_leader", "computed",
+            f"#{clear['horse_no']} {clear['horse_name']} has a clear chance to lead, "
+            f"{clear['pct']}%: a lead, not an edge", clear["horse_no"])
     # The book's horses worth a bet (query/book_tier): the owner's trial note
     # since the last run, or a STANDOUT trial. Named first and once, because
     # that is the one book reason with a record clear of the price.

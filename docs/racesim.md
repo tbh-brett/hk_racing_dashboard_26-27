@@ -222,5 +222,5 @@ model's fit it stands down while the trial archive is short of a season it train
 ## Not built (separate tickets, or on hold)
 
 The 2D replay of run races and Brett's marking grid (`run_marks`, `race_reads`) — on hold. The
-calibration items of the spec's §14, the Speed Map decision (§13.10: the settle model beats the
-ladder, but replacing it is its own change).
+calibration items of the spec's §14. (The Speed Map decision, §13.10, was taken on 31 Dec 2026:
+the ladder reads the settle model, through `query/lead`.)

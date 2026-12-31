@@ -117,8 +117,8 @@ def eve(f: dict[str, Any]) -> str:
         bits = [f"{r['reasons']} reason{'s' if r['reasons'] != 1 else ''} to read"]
         if r["booked"]:
             bits.append(f"{r['booked']} book")
-        if r.get("lone_leader"):
-            bits.append(f"lone leader #{r['lone_leader']}")
+        if r.get("clear_leader"):
+            bits.append(f"#{r['clear_leader']['horse_no']} to lead {r['clear_leader']['pct']}%")
         lines.append(f"<b>R{r['race_no']}</b> {r.get('off_time') or ''} {r.get('distance') or ''}m "
                      f"{_e(_cls(r.get('race_class')))} · " + " · ".join(bits))
     lines.append("<i>No prices yet: the tote's first real money is after midnight.</i>")

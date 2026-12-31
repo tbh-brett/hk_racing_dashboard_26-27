@@ -74,11 +74,18 @@ def test_two_days_out_is_the_card_and_what_is_due(db):
 
 def test_the_screen_s_reasons_are_there_before_anyone_speaks(db):
     race = _race(db, TWO_DAYS_OUT)["races"][0]
-    keys = {x["key"] for x in race["reasons"]}
-    assert "lone_leader" in keys
     assert all(x["kind"] == "computed" for x in race["reasons"])
-    lone = next(x for x in race["reasons"] if x["key"] == "lone_leader")
-    assert "LONE SPEED" in lone["text"] and "measured" in lone["text"]
+
+
+def test_a_leader_is_a_reason_when_the_pace_model_is_clear_about_it(db):
+    """LONE SPEED is the only habitual leader here; that alone names nobody now."""
+    assert not [x for x in _race(db, TWO_DAYS_OUT)["races"][0]["reasons"] if "lead" in x["text"]]
+    for no, p in ((1, 0.55), (2, 0.20)):
+        db.execute("INSERT INTO runner_shape (race_date, race_no, horse_no, pred_early, p_lead, "
+                   "model_version, inputs_key, scored_at) VALUES (?, 1, ?, ?, ?, 's', 'k', 't')",
+                   (TODAY, no, 1 - p, p))
+    (clear,) = [x for x in _race(db, TWO_DAYS_OUT)["races"][0]["reasons"] if x["key"] == "clear_leader"]
+    assert clear["horse_no"] == 1 and "55%" in clear["text"] and "not an edge" in clear["text"]
 
 
 def test_a_book_horse_is_a_reason_only_when_today_suits_it(db):

@@ -276,8 +276,8 @@ def form_reads(conn: Connection, date: str) -> dict[str, dict]:
 def _reads(reads: dict[str, dict], race_no: int, horse_no: int,
            runner: dict[str, Any]) -> dict[str, Any]:
     k = (race_no, horse_no)
-    pct = {name: None if (v := reads[name].get(k)) is None else round(100 * v, 1)
-           for name in ("lead", "win", "place")}
+    pct = {name: None if (v := reads[name].get(k)) is None else round(100 * v, 4 if name == "lead" else 1)
+           for name in ("lead", "win", "place")}        # the page rounds the lead to a whole per cent
     return {"lead_pct": pct["lead"], "model_rank": reads["rank"].get(k),
             "model_win_pct": pct["win"], "model_place_pct": pct["place"],
             "finish": runner.get("place")}

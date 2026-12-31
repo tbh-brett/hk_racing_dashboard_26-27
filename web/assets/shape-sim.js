@@ -127,7 +127,7 @@ export function createShapePanel(host) {
     const p = el('p', 'shape-line');
     p.append(el('b', null, 'On the day: '),
              `${A.band ? A.band.toLowerCase() : 'unknown'} pace`,
-             A.leader ? `; ${name(A.leader)} led, which the simulation gave ${pct(A.leader.p_lead)} to lead` : '',
+             A.leader ? `; ${name(A.leader)} led, which the pace model gave ${pct(data.race.runners.find((h) => h.no === A.leader.no)?.p_lead)} to lead` : '',
              A.result.length ? `; ${A.result.map(name).join(', ')} the first three` : '',
              A.missing.length ? `. ${A.missing.map(name).join(', ')} did not run as simulated.` : '.');
     return [p];
@@ -149,9 +149,11 @@ export function createShapePanel(host) {
     return box;
   }
 
+  // No LEADS column: who leads has one answer, the pace model's, on the ladder below. The runs start
+  // from it and then allow for slow starts, so their own count could name another horse in a close pair.
   function table() {
     const cols = [['', 'l'], ['HORSE', 'l'], ['v2 WIN', 'v2'], ['v2 PLACE', ''], ['SIM WIN', ''], ['SIM TOP 3', 'sim'],
-                  ['LEADS', ''], ['EARLY POSITION', ''], ['NO COVER', ''], ['3+ WIDE', ''], ['HELD UP', ''],
+                  ['EARLY POSITION', ''], ['NO COVER', ''], ['3+ WIDE', ''], ['HELD UP', ''],
                   ['GROUND LOST', ''], ['WINS IF LED', '']];
     const t = el('table', 'shape-grid');
     const head = el('tr');
@@ -180,7 +182,7 @@ export function createShapePanel(host) {
       }
       const fmbCell = el('td'); fmbCell.append(fmb);
       tr.append(c0, who, v2, el('td', null, pct(r.v2_place, 1)), el('td', null, pct(r.sim_win, 1)),
-                el('td', 'sim', pct(r.sim_top3, 1)), el('td', null, pct(s.lead)), fmbCell,
+                el('td', 'sim', pct(r.sim_top3, 1)), fmbCell,
                 el('td', null, pct(s.nocover)), el('td', null, pct(s.wide3)), el('td', null, pct(s.held)),
                 el('td', null, `${e.ground_lengths.toFixed(1)} L`),
                 el('td', s.led_n < 100 ? 'dim' : null, s.led_n < 100 ? DASH : pct(s.win_if_led)));
@@ -215,7 +217,7 @@ export function createShapePanel(host) {
       li('RECORD', `${S.races} races scored since the record began:`,
          `the horse that led had been given a log loss of ${S.p_lead.log_loss} (${S.p_lead.uniform} for a guess); `
          + `first-call position missed by ${pct(S.first_call.mean_miss, 1)} of the field `
-         + `(the Speed Map ${pct(S.first_call.speed_map, 1)}, mid-field for everyone ${pct(S.first_call.mid_field, 1)}).`);
+         + `(the old formula ${pct(S.first_call.speed_map, 1)}, mid-field for everyone ${pct(S.first_call.mid_field, 1)}).`);
       const skill = (k, label) => {
         const b = S[k];
         if (!b) return;

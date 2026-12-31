@@ -54,8 +54,8 @@
         ANCHORED SO EVERY HORSE WINS AS OFTEN AS v2 SAYS</span>
     </div>
     <p class="note">THE SIMULATION IS TIED TO v2'S CHANCES; IT SHOWS HOW THE RACE MAY
-      BE RUN, NOT WHO WINS. ITS EARLY POSITIONS COME FROM THE SHAPE MODELS, NOT
-      THE LADDER BELOW: TWO READINGS OF THE SAME QUESTION, SHOWN ONE ABOVE THE OTHER.</p>
+      BE RUN, NOT WHO WINS. IT STARTS EACH RACE FROM THE PACE MODEL'S EARLY POSITIONS,
+      THE SAME ONES AS THE SPEED MAP BELOW.</p>
     <!-- The meeting's finished races and the record of whether a day's bias carries over. -->
     <div class="shape-day-host" id="shape-day"></div>
     <div class="shape-body" id="shape-body"></div>
@@ -64,9 +64,11 @@
   <section class="map-section">
     <div class="section-head">
       <span class="title">SPEED MAP</span>
-      <span class="sub">WHERE THE FIELD WILL BE AT THE FIRST CALL ·
-        BUILT FROM FORM AND THE GATE, BEFORE THE RACE IS RUN</span>
+      <span class="sub">WHERE THE FIELD SHOULD BE AT THE FIRST CALL, FROM THE PACE MODEL ·
+        THE SAME ANSWER ON THE FORM GUIDE, THE BRIEFING AND THE DESK</span>
     </div>
+
+    <p class="likely" id="likely" hidden></p>
 
     <!-- The precision statement is part of the reading, not a footnote. A
          speed map that implies more than this is lying, and the whole
@@ -78,8 +80,8 @@
     <div class="section-foot">
       <span>THE BAR IS EARLY SPEED ONLY — HOW QUICKLY THIS HORSE HABITUALLY GETS
         AWAY, RANKED INSIDE THIS RACE</span>
-      <span class="right">PROFILE IS ITS HABITUAL STYLE AND PROJ FOLDS IN THE
-        GATE — THEY ARE INDEPENDENT AXES AND DO NOT SHARE A HUE</span>
+      <span class="right">USUALLY IS HOW IT HAS RUN BEFORE, SETTLES AND LEADS ARE
+        TODAY, IN THIS FIELD FROM THIS GATE</span>
     </div>
 
     <!-- Named, never counted. A horse that cannot be projected is a fact about

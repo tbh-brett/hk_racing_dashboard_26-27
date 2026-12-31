@@ -199,6 +199,7 @@ function featRow(r, ctx) {
   }
 
   const c = el('div', 'c-pace');
+  c.title = r.pace.tip;
   c.append(el('div', 'cap', 'PACE'), el('div', 'head', r.pace.head), paceBar(r.pace.segs));
   const key = el('div', 'key');
   r.pace.segs.forEach((s) => key.append(el('span', styleClass(s.style, { chip: false }), s.t)));

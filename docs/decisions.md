@@ -1938,3 +1938,30 @@ count only a YES given before race 1. Asked which of nine jobs to build first, t
   forgot were wrong in silence. In the key, there is nothing to forget.
 - **HKJC's word for a race it called off is stored, not inferred.** Three places already guessed it from what was missing, each its
   own way and none at the time. Race 6 of 14 November was abandoned, not void as the audit read it; the page it came from says so.
+
+## One answer to who leads
+
+31 Dec 2026. The audit counted "who leads" answered four ways. The owner had not known there was more than one, asked what
+they were, and chose one answer. There were three: a habit label (August), the Speed Map's fixed formula (September) and the
+pace model (October), which the race simulation runs on. The pace model beat the formula the day it was built, and replacing
+the ladder was left as "a separate decision" (racesim-SPEC §13.10) that no record shows was ever put to him.
+
+- **The pace model is the answer, read in one place** (`query/lead`): the Speed Map, the Briefing and Telegram's evening
+  message now read what the Form Guide, the Desk and the simulation already did. Over 148 races to 29 December its first
+  choice led 41% of the time and the formula's 28%; they named different horses in 61% of them, and in 7 of the next card's 11.
+- **The likeliest leader settles first.** The pace model fits who leads and where each horse sits apart, and in 52 of 209
+  races they had different horses in front, which would have been two answers again. The leader goes first and the rest by
+  position, on the Speed Map and the Form Guide, as the simulation already did: 16 led against 10 where they differed.
+- **The simulation's own LEADS column is gone.** It counted the runs each horse led, after slow starts, and named another
+  horse than the pace model in 1 race in 20.
+- **It leaves nobody out.** The formula had no answer for 385 of 2,732 runners since 21 October, a horse with fewer than two
+  runs among them; the pace model reads its trial and its gate.
+- **A leader is called clear at an even chance or better.** Those were rated 63% on average and led 61% of the time, 41 races
+  of 197. Below that the page says "likeliest" and prints the chance. It takes the place of "the only habitual leader" as a reason to read a
+  race, and is not a reason to back anything: they won 8 where the price expected 5.0, which 41 races cannot tell from luck.
+- **The habit stays, as history.** The style chips are how a horse has run before, the ladder's column is headed USUALLY, and
+  the model's flag reads "only usual leader".
+- **An older card is not given the formula's answer.** Before 25 October the ladder shows the gate, the habit and the early
+  speed, and says the pace model had not started.
+- **The formula is still written** (`derive/settle`, `runner_projection.settle`), because the pace model's nightly record is
+  kept against it. Model Analysis calls it the old formula. No page shows it.
