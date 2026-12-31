@@ -115,8 +115,10 @@ On this PC: inputs 5 s and 286 MB; a fit with the record built 32 s, carried 15 
 
 Fly's database is the research copy. `.\ops\pull-db.ps1` pulls it to `hkrd-fly.db`
 (git-ignored) and keeps the previous pull as `hkrd-fly.prev.db`: SQLite's online backup at
-nice 19 into `/tmp` on the machine -- a reader, consistent at one moment -- then the download,
-then the copy deleted. Nothing is ever sent up. A Litestream restore would do the same without
+nice 19 into `/tmp` on the machine -- a reader, consistent at one moment -- then only the
+16 KB blocks that differ from the copy already here, in small checked pieces, then the machine's
+copy deleted (`ops/pull_db.py`, 31 Dec 2026: 29 MB travelled for a 962 MB file). No data is
+ever sent up, only the script and the list of blocks held. A Litestream restore would do the same without
 touching the machine, but needs the R2 keys on this PC; say so if that is wanted.
 
 Checked 29 Sep 2026 against HKJC's own list of trial days (`ingest/trials.list_days`): every
